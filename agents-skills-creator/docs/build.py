@@ -72,7 +72,9 @@ cards = "".join(
 sections = "".join(
     f'<section id="step{s["n"]}" class="is-{s["status"]}"><div class="head"><h2>段{s["n"]} {h(s["name"])}</h2><span class="tag {s["status"]}">{LABEL[s["status"]]}</span>'
     + (f'<span class="soft">コミット {h(s["commit"])}</span>' if s.get("commit") else "")
-    + f'</div><p class="soft">問い：{h(s["question"])} ／ 置く所：{PLACE[s["place"]]}</p>{body(s)}</section>'
+    + f'</div><p class="soft">問い：{h(s["question"])} ／ 置く所：{PLACE[s["place"]]}</p>'
+    + "".join(f'<p><a href="{h(v["url"])}">{h(v["title"])}</a></p>' for v in s.get("views", []))
+    + f'{body(s)}</section>'
     for s in progress["steps"]
 )
 page = f"""<title>{h(progress['title'])}</title>
