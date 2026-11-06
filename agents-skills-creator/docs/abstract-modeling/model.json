@@ -225,5 +225,225 @@
    "反証（fork）：切る軸から見直した",
    "ddd-advisor：subdomain ・ bounded-context ・ conformist ・ anticorruption-layer ほか"
   ]
+ },
+ "step3": {
+  "scope": "系は Agent Skills Creator（このリポジトリにインストールした Creator）。Creator が持つのは、Skill と Agent の型（Semantic Agent Schema の Concrete）・ 作る手順 ・ AI ツールの形へ置くこと。検証と描画は Semantic Agent Schema（外の支援アクター）が行う。AI ツールも外の支援アクター",
+  "actors": [
+   {
+    "who": "主アクター：AI",
+    "what": "人の依頼を受けて、このリポジトリで作業する AI エージェント。Creator と Semantic Agent Schema の出力（ログイベント）を読んで進める"
+   },
+   {
+    "who": "利害関係者：人",
+    "what": "作りたい Skill ・ Agent の目的を AI に伝え、AI が書いた成果物を Git の差分で承認する"
+   },
+   {
+    "who": "利害関係者：AI ツール（Claude Code ・ Codex など）",
+    "what": "置かれた Skill と Agent の定義を読み、Skill を使用する"
+   },
+   {
+    "who": "利害関係者：Skill を使用する Agent",
+    "what": "Skill の公開の顔（名前 ・ description ・ 入出力）が変わらないことを当てにする"
+   }
+  ],
+  "usecases": [
+   {
+    "id": "A1",
+    "level": "要約",
+    "name": "Agent 基盤を作る",
+    "context": "Skill ・ Agent",
+    "note": "人の目的から、必要な Skill を U1 で作り、それらを使用する Agent を U3 で作る"
+   },
+   {
+    "id": "U1",
+    "level": "ユーザー目的",
+    "name": "Skill を作る（すでにあれば直す）",
+    "context": "Skill",
+    "note": "直すは、作るの拡張で扱う"
+   },
+   {
+    "id": "U2",
+    "level": "ユーザー目的",
+    "name": "Skill を確かめる",
+    "context": "Skill",
+    "note": "作らずに、元データが型と意味の決まりを満たすかを確かめる"
+   },
+   {
+    "id": "U3",
+    "level": "ユーザー目的",
+    "name": "Agent を作る（すでにあれば直す）",
+    "context": "Agent",
+    "note": "使用する Skill を公開の顔で選び、組み合わせを書く"
+   },
+   {
+    "id": "U4",
+    "level": "ユーザー目的",
+    "name": "Skill の公開の顔を変える",
+    "context": "Skill → Agent",
+    "note": "使用している Agent に影響を知らせる。Skill と Agent の境界をまたぐ唯一の場面"
+   },
+   {
+    "id": "U5",
+    "level": "ユーザー目的",
+    "name": "パッケージを作る",
+    "context": "パッケージ",
+    "note": "O3 が決まるまで主成功シナリオだけ"
+   },
+   {
+    "id": "U6",
+    "level": "ユーザー目的",
+    "name": "パッケージをインストールする（入っていれば入れ直す）",
+    "context": "パッケージ",
+    "note": "入れ直しは拡張。O3 が決まるまで主成功シナリオだけ"
+   },
+   {
+    "id": "U7",
+    "level": "ユーザー目的",
+    "name": "パッケージを外す",
+    "context": "パッケージ",
+    "note": "置いた物と依存をどこまで消すか。O3 が決まるまで主成功シナリオだけ"
+   },
+   {
+    "id": "S1",
+    "level": "下位",
+    "name": "元データを検証させる",
+    "context": "（Semantic Agent Schema）",
+    "note": "U1 ・ U2 ・ U3 から使う。機械的な検証と意味的な検証"
+   },
+   {
+    "id": "S2",
+    "level": "下位",
+    "name": "描画させる",
+    "context": "（Semantic Agent Schema）",
+    "note": "U1 ・ U3 から使う。md の描画は O1"
+   },
+   {
+    "id": "S3",
+    "level": "下位",
+    "name": "AI ツールの形へ置く",
+    "context": "アダプター",
+    "note": "U1 ・ U3 ・ U6 から使う。Claude Code は .claude/skills ・ .claude/agents/*.md、Codex は .agents/skills ・ .codex/agents/*.toml"
+   }
+  ],
+  "u1": {
+   "goal": "単独で使用されても動く Skill を、元データから作り、このリポジトリの AI ツールで使える状態にする",
+   "trigger": "人が、作りたい Skill の目的を AI に伝えた",
+   "pre": "Creator と Semantic Agent Schema が、このリポジトリにインストールされている",
+   "success": [
+    "人：元データと描画した SKILL.md の差分を見て、承認できる",
+    "AI ツール：置き場所の SKILL.md を読み、Skill を使用できる",
+    "Agent：公開の顔（名前 ・ description ・ 入出力）が型どおりにそろっていて、組み合わせに使える",
+    "Skill は Agent にもほかの Skill にも依存しない（D2 ・ D4）。SKILL.md は元データから描画した物（D5）"
+   ],
+   "minimal": [
+    "既存の Skill の元データと置いた物は変わらない",
+    "型に合わない元データは保存しない"
+   ],
+   "steps": [
+    "AI が、人の目的を渡して、Creator に作成を依頼する",
+    "Creator が、Skill の型に沿った作成の手順を返す",
+    "AI が、手順に従って Skill の元データ（名前 ・ description ・ 入出力 ・ 手順など）を書く",
+    "Creator が、Semantic Agent Schema に元データを機械的に検証させる（S1）",
+    "Semantic Agent Schema が、意味的な検証の prompt を返す",
+    "AI が、prompt に従って判定し、返す",
+    "Creator が、元データを保存し、Semantic Agent Schema に SKILL.md を描画させる（S2）",
+    "Creator が、描画した物をこのリポジトリの AI ツールの置き場所へ置く（S3）"
+   ],
+   "extensions": [
+    {
+     "at": "1a",
+     "if": "同じ名前の Skill がすでにある",
+     "then": "直す流れに入る（元データを読み、3から）"
+    },
+    {
+     "at": "1b",
+     "if": "目的が空、または1つの Skill に収まらない（ほかの Skill や Agent を前提にしている）",
+     "then": "分け方を返す。複数の Skill に分けるか、A1（Agent 基盤を作る）へ"
+    },
+    {
+     "at": "1c",
+     "if": "Semantic Agent Schema が無い、または版が合わない",
+     "then": "入れ方を返して止める"
+    },
+    {
+     "at": "4a",
+     "if": "元データが Skill の型に違反している（name が Agent Skills の仕様の決まりに外れる、など）",
+     "then": "違反と直し方を返し、3へ"
+    },
+    {
+     "at": "4b",
+     "if": "元データが Agent や、ほかの Skill を使用する手順を持つ",
+     "then": "違反として返し、3へ（検出の方法は段5）"
+    },
+    {
+     "at": "6a",
+     "if": "判定に violated がある",
+     "then": "理由を返し、3へ"
+    },
+    {
+     "at": "6b",
+     "if": "3〜6の往復が決めた回数を超えた",
+     "then": "止めて、人に判断を返す"
+    },
+    {
+     "at": "7a",
+     "if": "md の描画ができない（O1）",
+     "then": "止める"
+    },
+    {
+     "at": "8a",
+     "if": "このリポジトリに AI ツールが見つからない、または一部のツールにしか置けない",
+     "then": "置けたツールと置けなかったツールを返す"
+    },
+    {
+     "at": "8b",
+     "if": "置き場所に、手で直された同じ名前の物がある",
+     "then": "上書きせずに止め、元データを直すよう返す"
+    }
+   ]
+  },
+  "u3_bones": [
+   "AI が、目的を渡して Creator に Agent の作成を依頼する",
+   "Creator が、使用できる Skill の公開の顔の一覧と、Agent の型に沿った手順を返す",
+   "AI が、組み合わせ（どの Skill をいつ使用し、出力をどの入力に渡すか）を書く",
+   "Creator が、検証させる（S1。使用する Skill が在るか、入出力の型がつながるか）",
+   "Creator が、描画させ（S2）、AI ツールごとの Agent の定義へ置く（S3。Claude Code は md、Codex は toml）"
+  ],
+  "facts": [
+   {
+    "what": "Agent の定義",
+    "fact": "Claude Code は .claude/agents/*.md（name ・ description が必須）。Codex は .codex/agents/*.toml（name ・ description ・ developer_instructions が必須）。形は違うが name と description は共通",
+    "source": "code.claude.com/docs/en/sub-agents.md 162-163 ・ 298-315、developers.openai.com/codex/subagents.md 341-353"
+   },
+   {
+    "what": "Skill の置き場所",
+    "fact": "どちらも Agent Skills の公開の仕様に準拠。Claude Code は .claude/skills/、Codex は .agents/skills/",
+    "source": "code.claude.com/docs/en/skills.md 19 ・ 158-162、developers.openai.com/codex/skills.md 6-8 ・ 142-146"
+   },
+   {
+    "what": "まとめて入れる仕組み",
+    "fact": "Claude Code のプラグインは skills ・ agents などをまとめられる。Codex のプラグインと、ツールに依存しない標準 Agent Plugins 1.0.0 は Skill と MCP までで、Agent を含まない",
+    "source": "code.claude.com/docs/en/plugins-reference.md 148-157、developers.openai.com/codex/plugins.md 80-99、agent-plugins.org/llms.txt 23-29"
+   }
+  ],
+  "back_to_step2": [
+   {
+    "what": "アダプター（AI ツールの形へ置く）を、パッケージの文脈から出して、Skill ・ Agent ・ パッケージの3つが使う境目に置く",
+    "why": "U1 で Skill を1つ作るたびにパッケージを通すのは無理がある（反証役）。S3 として3つのユースケースから使う"
+   },
+   {
+    "what": "Skill の公開の顔の入出力は、JSON Schema で持つ",
+    "why": "U3 で、入出力の型がつながるかを、Agent が Skill の中身を読まずに確かめるため。これで Skill と Agent を別の文脈のままにできる"
+   }
+  ],
+  "open": [
+   "U5 ・ U6 ・ U7（パッケージ）は、O3（インストールの仕組み）が決まるまで主成功シナリオだけ。原文の調べで、Agent はツール共通のプラグインの標準に入っていないと分かったので、Agent はアダプターで置く",
+   "U1 の 4b（Agent やほかの Skill を使用する手順の検出の方法）は段5で決める"
+  ],
+  "reviewed_by": [
+   "反証（fork）",
+   "usecase-advisor（primary-actor ・ stakeholder ・ design-scope ・ goal-level ・ success-guarantee ・ minimal-guarantee ・ main-success-scenario ・ extension ・ sub-use-case）",
+   "原文の調べ（Claude Code ・ Codex ・ Agent Skills ・ Agent Plugins）"
+  ]
  }
 }

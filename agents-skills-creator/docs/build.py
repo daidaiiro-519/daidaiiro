@@ -81,6 +81,31 @@ def step2(m):
         + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
     )
 
+def step3(m):
+    fig = (D / "abstract-modeling" / "figs" / "u1.svg").read_text()
+    ucs = [[h(u["id"]), h(u["level"]), h(u["name"]), h(u["context"]), h(u["note"])] for u in m["usecases"]]
+    actors = [[h(a["who"]), h(a["what"])] for a in m["actors"]]
+    u1 = m["u1"]
+    steps = "".join(f"<li>{h(x)}</li>" for x in u1["steps"])
+    ext = [[h(e["at"]), h(e["if"]), h(e["then"])] for e in u1["extensions"]]
+    facts = [[h(f["what"]), h(f["fact"]), h(f["source"])] for f in m["facts"]]
+    back = [[h(b["what"]), h(b["why"])] for b in m["back_to_step2"]]
+    return (
+        f'<p class="soft">設計スコープ：{h(m["scope"])}</p>'
+        + "<h3>主アクターと利害関係者</h3>" + table(["誰", "関心"], actors)
+        + "<h3>ユースケースの一覧</h3>" + table(["id", "目的レベル", "ユースケース", "区切られた文脈", "補足"], ucs)
+        + f'<h3>U1 Skill を作る（振る舞い）</h3><div class="fig" style="max-width:520px">{fig}</div>'
+        + table(["項目", "中身"], [["目的", h(u1["goal"])], ["引き金", h(u1["trigger"])], ["事前条件", h(u1["pre"])],
+            ["成功時保証", "<br>".join(h(x) for x in u1["success"])], ["最低保証", "<br>".join(h(x) for x in u1["minimal"])]])
+        + f"<p><b>主成功シナリオ</b></p><ol>{steps}</ol>"
+        + "<p><b>拡張（条件を先に出し切る）</b></p>" + table(["どこで", "条件", "どうする"], ext)
+        + "<h3>U3 Agent を作る（主成功シナリオ）</h3><ol>" + "".join(f"<li>{h(x)}</li>" for x in m["u3_bones"]) + "</ol>"
+        + "<h3>原文で確かめた AI ツールの事実</h3>" + table(["何", "事実", "出どころ"], facts)
+        + "<h3>段2へ戻す直し（提案）</h3>" + table(["直すこと", "理由"], back)
+        + "<h3>まだ決めていないこと</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["open"])
+        + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
+    )
+
 
 def body(step):
     if step["n"] == 1:
@@ -90,6 +115,8 @@ def body(step):
         part = json.loads(data.read_text()).get(f"step{step['n']}")
         if part and step["n"] == 2:
             return step2(part)
+        if part and step["n"] == 3:
+            return step3(part)
     return f'<p class="soft">完成イメージ：{h(step["deliverable"])}</p>'
 
 
