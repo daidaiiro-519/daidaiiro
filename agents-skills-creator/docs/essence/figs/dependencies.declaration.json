@@ -1,1 +1,9 @@
-{"layout": "grid", "nodes": [{"id": "ag", "label": "Agent"}, {"id": "src", "label": "元データ（JSON）"}, {"id": "sas", "label": "Semantic Agent Schema"}, {"id": "sk", "label": "配った Skill", "role": "focus"}], "edges": [{"from": "src", "to": "sas"}, {"from": "sas", "to": "sk", "dashed": true}, {"from": "ag", "to": "sas", "label": "使う"}, {"from": "ag", "to": "sk", "label": "呼ぶ"}], "grid": {"at": {"ag": ["M", "上"], "src": ["L", "下"], "sas": ["M", "下"], "sk": ["R", "下"]}, "cols": ["L", "M", "R"], "rows": ["上", "下"], "elbow": [["ag", "sk", "horizontal"]]}}
+{"layout":"grid","nodes":[
+{"id":"ag","label":"Agent"},
+{"id":"sk","label":"Skill","role":"focus"},
+{"id":"sas","label":"Semantic Agent Schema"}],
+"edges":[
+{"from":"ag","to":"sk","label":"呼ぶ"},
+{"from":"ag","to":"sas","label":"使う"},
+{"from":"sk","to":"sas","label":"使う"}],
+"grid":{"at":{"ag":["M","上"],"sk":["L","下"],"sas":["R","下"]},"cols":["L","M","R"],"rows":["上","下"],"elbow":[["ag","sk","horizontal"],["ag","sas","horizontal"]]}}

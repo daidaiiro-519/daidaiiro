@@ -55,6 +55,14 @@
     "Skill.mdはmdだし、aiツール的にmdで認識するものも元データはjsonのがいいです"
    ],
    "about": "元データと描画"
+  },
+  {
+   "id": "W7",
+   "date": "2026-11-06",
+   "lines": [
+    "えっと私が言った依存というのは、agentsとskills間の話です"
+   ],
+   "about": "「依存しない」が指す範囲"
   }
  ],
  "decisions": [
@@ -67,9 +75,10 @@
   },
   {
    "id": "D2",
-   "text": "Skill の不変条件は、何にも依存しないこと。配った Skill は、単独で動く",
+   "text": "Skill は Agent にも、ほかの Skill にも依存しない。Skill は単独で呼ばれても動く",
    "basis": [
-    "W3"
+    "W3",
+    "W7"
    ]
   },
   {
@@ -103,11 +112,11 @@
   },
   {
    "id": "D7",
-   "text": "作るときと動くときを分ける。作るとき（リポジトリ）は、Skill と Agent の元データを Semantic Agent Schema で検証し描画する。動くとき（配った Skill）は、描画済みの SKILL.md ・ md と実行するものだけを持ち、Semantic Agent Schema も JSON も必要としない",
+   "text": "Skill も Agent も、リポジトリにインストールした Semantic Agent Schema を使ってよい（ツールへの依存は、Agent と Skill の間の依存ではない）。元データの検証と描画は Semantic Agent Schema で行う",
    "basis": [
-    "W3",
     "W5",
-    "W6"
+    "W6",
+    "W7"
    ]
   },
   {
@@ -129,37 +138,12 @@
    ]
   },
   {
-   "from": "Agent",
-   "to": "Semantic Agent Schema",
-   "allowed": true,
-   "basis": [
-    "W5"
-   ]
-  },
-  {
-   "from": "Skill の元データ",
-   "to": "Semantic Agent Schema",
-   "allowed": true,
-   "when": "作るときだけ",
-   "basis": [
-    "W5",
-    "W6"
-   ]
-  },
-  {
-   "from": "配った Skill",
-   "to": "何か",
-   "allowed": false,
-   "basis": [
-    "W3"
-   ]
-  },
-  {
    "from": "Skill",
    "to": "Agent",
    "allowed": false,
    "basis": [
-    "W3"
+    "W3",
+    "W7"
    ]
   },
   {
@@ -168,7 +152,26 @@
    "allowed": false,
    "basis": [
     "W3",
-    "W4"
+    "W4",
+    "W7"
+   ]
+  },
+  {
+   "from": "Agent",
+   "to": "Semantic Agent Schema",
+   "allowed": true,
+   "basis": [
+    "W5"
+   ]
+  },
+  {
+   "from": "Skill",
+   "to": "Semantic Agent Schema",
+   "allowed": true,
+   "when": "リポジトリにインストールしたもの",
+   "basis": [
+    "W5",
+    "W7"
    ]
   }
  ],
