@@ -20,12 +20,12 @@
     "why": "ここでの「Skill」は、公開の顔だけを持つ参照。中身には立ち入らない"
    },
    {
-    "id": "パッケージ",
-    "name": "パッケージ",
-    "kind": "補完",
+    "id": "AI ツールの形式",
+    "name": "AI ツールの形式へ置く（Creator の中）",
+    "kind": "中核の能力の一部",
     "inside": true,
-    "does": "パッケージ ・ パッケージの版 ・ 依存 ・ 置き場所。AI ツールの形へ変換して置くアダプターを、この文脈の中に持つ",
-    "why": "ここでの「Skill」「Agent」は、パッケージに入る中身の1つ。「版」「依存」は、この文脈でだけ別の意味を持つ"
+    "does": "描画した Skill と Agent を、AI ツールごとの置き場所と形式（Claude Code の .claude/skills ・ .claude/agents/*.md、Codex の .agents/skills ・ .codex/agents/*.toml など）へ変換して置く",
+    "why": "ツールの言葉をここに閉じる。Skill と Agent の文脈には持ち込まない"
    },
    {
     "id": "X1",
@@ -56,26 +56,17 @@
    {
     "word": "Skill",
     "Skill": "中身を全部持つモデル（元データ → 描画した SKILL.md）",
-    "Agent": "公開の顔（名前 ・ description ・ 入出力）だけを持つ参照",
-    "パッケージ": "中身の1つ"
+    "Agent": "公開の顔（名前 ・ description ・ 入出力）だけを持つ参照"
    },
    {
     "word": "Agent",
     "Skill": "（使わない。Skill は Agent を知らない）",
-    "Agent": "オーケストレーター。元データは AI ツールに依存しない形で1つ",
-    "パッケージ": "中身の1つ。AI ツールごとの Agent の定義へ変換して置く"
+    "Agent": "オーケストレーター。元データは AI ツールに依存しない形で1つ"
    },
    {
     "word": "版",
     "Skill": "Abstract の版（X2 の契約）",
-    "Agent": "Abstract の版（X2 の契約）",
-    "パッケージ": "パッケージの版"
-   },
-   {
-    "word": "依存",
-    "Skill": "（使わない）",
-    "Agent": "（使わない。Agent は Skill を使用する）",
-    "パッケージ": "パッケージが必要とする物（Semantic Agent Schema の版など）"
+    "Agent": "Abstract の版（X2 の契約）"
    }
   ],
   "relations": [
@@ -86,16 +77,10 @@
     "note": "Agent は Skill の公開の顔（名前 ・ description ・ 入出力）に合わせる。Skill は Agent を知らない（依存の向き）"
    },
    {
-    "from": "パッケージ",
-    "to": "Skill ・ Agent",
-    "type": "従属",
-    "note": "描画した物を中身として受け取る。中身の内部には立ち入らない"
-   },
-   {
-    "from": "パッケージ",
+    "from": "AI ツールの形式へ置く",
     "to": "X1",
     "type": "変換して置く",
-    "note": "アダプターがツールの形へ変換する。ツールが増えても Skill ・ Agent は変わらない"
+    "note": "ツールが増えても、変換を足すだけで Skill ・ Agent は変わらない"
    },
    {
     "from": "Skill ・ Agent",
@@ -114,14 +99,8 @@
    {
     "term": "使用する",
     "means": "Agent が Skill を使うこと。Agent と Skill の間の関係はこの語で書く",
-    "not": "「依存」と書かない（パッケージの依存とまざる）",
+    "not": "「依存」と書かない",
     "proposal": false
-   },
-   {
-    "term": "依存",
-    "means": "パッケージが、ほかのパッケージやツール（Semantic Agent Schema の版など）を必要とすること。C2 の語",
-    "not": "Agent と Skill の間の関係には使わない（「使用する」と書く）",
-    "proposal": true
    },
    {
     "term": "Agent",
@@ -149,11 +128,6 @@
     "not": ""
    },
    {
-    "term": "パッケージ",
-    "means": "C2 の配る単位",
-    "not": "Claude Code の plugin とは別物"
-   },
-   {
     "term": "検証",
     "means": "X2 の言葉どおり：機械的な検証 ・ 意味的な検証",
     "not": ""
@@ -161,7 +135,7 @@
    {
     "term": "描画",
     "means": "元データから、AI ツールに依存しない形（SKILL.md ・ md ・ html）を作ること。X2 が行う",
-    "not": "AI ツールごとの形へ変換して置くことは、パッケージの文脈のアダプターが行う"
+    "not": "AI ツールごとの形式へ変換して置くことは、AI ツールの形式へ置く所が行う"
    }
   ],
   "decided": [
@@ -178,17 +152,17 @@
     "other": "ddd-advisor は名前と description だけを前提にしていた"
    },
    {
-    "point": "アダプターの置き場所",
-    "choice": "パッケージの文脈の中",
-    "why": "変換は、守られる側の文脈に置くのが本来の形（ddd-advisor）。手元で作って使う場合も、このリポジトリにインストールすると見る",
-    "other": "反証役は、独立した境目に置く案。段3の「このリポジトリで作って使う」で確かめる"
+    "point": "パッケージを文脈にするか",
+    "choice": "しない。パッケージは Creator 自身の提供の形で、Creator の責務ではない（W11）",
+    "why": "Creator の責務は、Agent と Skill を AI ツールに依存しない形で作り、それぞれの形式で作れるようにすること（D10）",
+    "other": "前の版では、パッケージを区切られた文脈にしていた"
    }
   ],
   "scenes": [
    {
     "name": "「Skill」の1語が、どれを指すか",
     "before": "作る文脈の中で、Skill の中身の話と、Agent が使う Skill の話がまざる",
-    "after": "Skill の文脈では中身、Agent の文脈では公開の顔だけ、パッケージの文脈では中身の1つ、と文脈で決まる",
+    "after": "Skill の文脈では中身、Agent の文脈では公開の顔だけ、と文脈で決まる",
     "why": "同じ語が文脈ごとに別の物を指す所で切った"
    },
    {
@@ -200,7 +174,7 @@
    {
     "name": "新しい AI ツールに対応するとき",
     "before": "Skill と Agent の作り方に、ツールごとの分岐が入る",
-    "after": "パッケージの文脈のアダプターに、そのツールへの変換を1つ足すだけ",
+    "after": "AI ツールの形式へ置く所に、そのツールへの変換を1つ足すだけ",
     "why": "ツールの言葉をアダプターに閉じる"
    }
   ],
@@ -214,9 +188,7 @@
   "usecases_next": [
    "Skill を作る ・ 直す（Skill の文脈）",
    "Agent を作る ・ 直す（Agent の文脈）",
-   "パッケージを作る ・ インストールする ・ 入れ直す（パッケージの文脈）",
-   "このリポジトリで Skill を作って、そのまま使う（アダプターの置き場所を確かめる）",
-   "Agent を Claude Code と Codex の両方に置く（Codex で Agent を表せるか）"
+   "Agent を Claude Code と Codex の両方の形式で作る"
   ],
   "open": [
    "業務領域の区分（中核か）：Creator ならではの不変条件と型を持つ Skill ・ Agent を中核の候補とした。外の利用者がいるかで判定が変わりうる"
@@ -227,7 +199,7 @@
   ]
  },
  "step3": {
-  "scope": "系は Agent Skills Creator（このリポジトリにインストールした Creator）。Creator が持つのは、Skill と Agent の型（Semantic Agent Schema の Concrete）・ 作る手順 ・ AI ツールの形へ置くこと。検証と描画は Semantic Agent Schema（外の支援アクター）が行う。AI ツールも外の支援アクター",
+  "scope": "系は Agent Skills Creator。Creator が持つのは、Skill と Agent の型（Semantic Agent Schema の Concrete）・ 作る手順 ・ AI ツールの形式へ置くこと。検証と描画は Semantic Agent Schema（外の支援アクター）が行う。AI ツールも外の支援アクター。Creator 自身をパッケージとして提供することは系の外（本質 D9 ・ P1）",
   "actors": [
    {
     "who": "主アクター：AI",
@@ -283,27 +255,6 @@
     "note": "使用している Agent に影響を知らせる。Skill と Agent の境界をまたぐ唯一の場面"
    },
    {
-    "id": "U5",
-    "level": "ユーザー目的",
-    "name": "パッケージを作る",
-    "context": "パッケージ",
-    "note": "O3 が決まるまで主成功シナリオだけ"
-   },
-   {
-    "id": "U6",
-    "level": "ユーザー目的",
-    "name": "パッケージをインストールする（入っていれば入れ直す）",
-    "context": "パッケージ",
-    "note": "入れ直しは拡張。O3 が決まるまで主成功シナリオだけ"
-   },
-   {
-    "id": "U7",
-    "level": "ユーザー目的",
-    "name": "パッケージを外す",
-    "context": "パッケージ",
-    "note": "置いた物と依存をどこまで消すか。O3 が決まるまで主成功シナリオだけ"
-   },
-   {
     "id": "S1",
     "level": "下位",
     "name": "元データを検証させる",
@@ -321,8 +272,8 @@
     "id": "S3",
     "level": "下位",
     "name": "AI ツールの形へ置く",
-    "context": "アダプター",
-    "note": "U1 ・ U3 ・ U6 から使う。Claude Code は .claude/skills ・ .claude/agents/*.md、Codex は .agents/skills ・ .codex/agents/*.toml"
+    "context": "AI ツールの形式へ置く",
+    "note": "U1 ・ U3 から使う。Claude Code は .claude/skills ・ .claude/agents/*.md、Codex は .agents/skills ・ .codex/agents/*.toml"
    }
   ],
   "u1": {
@@ -419,26 +370,17 @@
     "what": "Skill の置き場所",
     "fact": "どちらも Agent Skills の公開の仕様に準拠。Claude Code は .claude/skills/、Codex は .agents/skills/",
     "source": "code.claude.com/docs/en/skills.md 19 ・ 158-162、developers.openai.com/codex/skills.md 6-8 ・ 142-146"
-   },
-   {
-    "what": "まとめて入れる仕組み",
-    "fact": "Claude Code のプラグインは skills ・ agents などをまとめられる。Codex のプラグインと、ツールに依存しない標準 Agent Plugins 1.0.0 は Skill と MCP までで、Agent を含まない",
-    "source": "code.claude.com/docs/en/plugins-reference.md 148-157、developers.openai.com/codex/plugins.md 80-99、agent-plugins.org/llms.txt 23-29"
    }
   ],
   "back_to_step2": [
-   {
-    "what": "アダプター（AI ツールの形へ置く）を、パッケージの文脈から出して、Skill ・ Agent ・ パッケージの3つが使う境目に置く",
-    "why": "U1 で Skill を1つ作るたびにパッケージを通すのは無理がある（反証役）。S3 として3つのユースケースから使う"
-   },
    {
     "what": "Skill の公開の顔の入出力は、JSON Schema で持つ",
     "why": "U3 で、入出力の型がつながるかを、Agent が Skill の中身を読まずに確かめるため。これで Skill と Agent を別の文脈のままにできる"
    }
   ],
   "open": [
-   "U5 ・ U6 ・ U7（パッケージ）は、O3（インストールの仕組み）が決まるまで主成功シナリオだけ。原文の調べで、Agent はツール共通のプラグインの標準に入っていないと分かったので、Agent はアダプターで置く",
-   "U1 の 4b（Agent やほかの Skill を使用する手順の検出の方法）は段5で決める"
+   "U1 の 4b（Agent やほかの Skill を使用する手順の検出の方法）は段5で決める",
+   "Creator 自身をパッケージとして提供する方法は、Creator の外（本質 P1）"
   ],
   "reviewed_by": [
    "反証（fork）",

@@ -51,13 +51,14 @@ def step1():
         + "<h3>決まったこと</h3>" + table(["id", "決まったこと", "根拠"], decs)
         + "<details><summary>利用者の言葉</summary>" + table(["id", "言葉（そのまま）", "何について"], words) + "</details>"
         + "<h3>まだ決めていないこと</h3>" + table(["id", "中身"], opens)
+        + "<h3>Creator の外で決めること</h3>" + table(["id", "中身"], [[o["id"], h(o["text"])] for o in essence.get("outside", [])])
     )
 
 
 def step2(m):
     fig = (D / m["figure"]).read_text()
     ctx = [[h(c["name"]), h(c["kind"]), h(c["does"]), h(c["why"])] for c in m["contexts"]]
-    same = [[h(w["word"]), h(w["Skill"]), h(w["Agent"]), h(w["パッケージ"])] for w in m["same_word"]]
+    same = [[h(w["word"]), h(w["Skill"]), h(w["Agent"])] for w in m["same_word"]]
     rel = [[h(r["from"]) + " → " + h(r["to"]), h(r["type"]), h(r["note"])] for r in m["relations"]]
     terms = [[h(t["term"]) + ("（提案）" if t.get("proposal") else ""), h(t["means"]), h(t["not"])] for t in m["terms"]]
     dec = [[h(d["point"]), h(d["choice"]), h(d["why"]), h(d["other"])] for d in m["decided"]]
@@ -70,7 +71,7 @@ def step2(m):
         f'<p class="soft">切り方：{h(m["rule"])}</p>'
         + f'<h3>区切られた文脈の地図</h3><div class="fig">{fig}</div>'
         + table(["文脈", "区分", "中のモデルと言葉", "ここでの意味"], ctx)
-        + "<h3>同じ語が、文脈ごとに何を指すか</h3>" + table(["語", "Skill", "Agent", "パッケージ"], same)
+        + "<h3>同じ語が、文脈ごとに何を指すか</h3>" + table(["語", "Skill", "Agent"], same)
         + "<h3>文脈どうしの関係</h3>" + table(["関係", "型", "補足"], rel)
         + "<h3>この区切りで変わる場面</h3>" + scenes
         + "<h3>決めたことと、退けた案</h3>" + table(["論点", "採ったもの", "理由", "退けた案と、戻す条件"], dec)
