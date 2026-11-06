@@ -102,7 +102,8 @@ def step3(m):
         + "<p><b>拡張（条件を先に出し切る）</b></p>" + table(["どこで", "条件", "どうする"], ext)
         + "<h3>U3 Agent を作る（主成功シナリオ）</h3><ol>" + "".join(f"<li>{h(x)}</li>" for x in m["u3_bones"]) + "</ol>"
         + "<h3>原文で確かめた AI ツールの事実</h3>" + table(["何", "事実", "出どころ"], facts)
-        + "<h3>段2へ戻す直し（提案）</h3>" + table(["直すこと", "理由"], back)
+        + ("<h3>段2へ戻す直し（提案）</h3>" + table(["直すこと", "理由"], back) if back else "")
+        + "<h3>決めてほしいこと</h3>" + table(["問い", "足すと", "足さないと（足す代わりに負うもの）"], [[h(d["q"]), h(d["pro"]), h(d["con"])] for d in m.get("decide", [])])
         + "<h3>まだ決めていないこと</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["open"])
         + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
     )

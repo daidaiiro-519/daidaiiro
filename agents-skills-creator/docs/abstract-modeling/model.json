@@ -8,7 +8,7 @@
     "name": "Skill",
     "kind": "中核の候補",
     "inside": true,
-    "does": "Skill の型 ・ Skill の元データ ・ 手順 ・ 入出力 ・ 不変条件（単独で使用されても動く、ほかの Skill を使用しない）。インターフェース（名前 ・ description ・ 入出力）を出す",
+    "does": "Skill の型 ・ Skill の元データ ・ 手順 ・ 入出力 ・ 不変条件（単独で使用されても動く、ほかの Skill を使用しない）。メタデータ（name ・ description）を出す。入力と出力を足すかは段3で決める",
     "why": "ここでの「Skill」は、中身を全部持つモデル。Agent を知らない"
    },
    {
@@ -17,7 +17,7 @@
     "kind": "中核の候補",
     "inside": true,
     "does": "Agent の型 ・ Agent の元データ ・ 組み合わせ（どの Skill をいつ使用し、出力をどの Skill の入力に渡すか）",
-    "why": "ここでの「Skill」は、インターフェースだけを持つ参照。中身には立ち入らない"
+    "why": "ここでの「Skill」は、メタデータ（name ・ description）だけを持つ参照。中身には立ち入らない"
    },
    {
     "id": "AI ツールの形式",
@@ -56,7 +56,7 @@
    {
     "word": "Skill",
     "Skill": "中身を全部持つモデル（元データ → 描画した SKILL.md）",
-    "Agent": "インターフェース（名前 ・ description ・ 入出力）だけを持つ参照"
+    "Agent": "メタデータ（name ・ description）だけを持つ参照"
    },
    {
     "word": "Agent",
@@ -74,7 +74,7 @@
     "from": "Agent",
     "to": "Skill",
     "type": "従属",
-    "note": "Agent は Skill のインターフェース（名前 ・ description ・ 入出力）に合わせる。Skill は Agent を知らない（依存の向き）"
+    "note": "Agent は Skill のメタデータ（name ・ description）に合わせる。Skill は Agent を知らない（依存の向き）"
    },
    {
     "from": "AI ツールの形式へ置く",
@@ -136,6 +136,16 @@
     "term": "描画",
     "means": "元データから、AI ツールに依存しない形（SKILL.md ・ md ・ html）を作ること。X2 が行う",
     "not": "AI ツールごとの形式へ変換して置くことは、AI ツールの形式へ置く所が行う"
+   },
+   {
+    "term": "メタデータ",
+    "means": "SKILL.md の name と description。AI ツールと Agent が、Skill を使うかを決めるために読む（Agent Skills の公開の仕様の用語）",
+    "not": "先頭の欄の metadata（任意の付加情報）とは別。指すときは「メタデータ（name ・ description）」と中身を添える"
+   },
+   {
+    "term": "指示",
+    "means": "SKILL.md の本文（手順など）。使うと決めてから読む（Agent Skills の公開の仕様の用語）",
+    "not": ""
    }
   ],
   "decided": [
@@ -143,13 +153,13 @@
     "point": "Skill と Agent を別の文脈にするか",
     "choice": "別の文脈にする",
     "why": "本質で依存の向きを強調している。文脈を分ければ、Skill の文脈は Agent を知らない、が構造で守られる。利用者の「Agent の文脈の作ると Skill の文脈の作るは違う」とも合う",
-    "other": "反証役は「同じ Skill を名前で指すだけなので、1つの文脈の中の2つのモデル」と推した。段3で、Agent が Skill のインターフェースより深く読むと分かれば、1つにまとめる"
+    "other": "反証役は「同じ Skill を名前で指すだけなので、1つの文脈の中の2つのモデル」と推した。段3で、Agent が Skill のメタデータより深く読むと分かれば、1つにまとめる"
    },
    {
-    "point": "Agent が読む Skill のインターフェース",
-    "choice": "名前 ・ description ・ 入出力",
-    "why": "Agent は、ある Skill の出力を次の Skill の入力に渡す。名前と description だけでは渡せない（反証役）",
-    "other": "ddd-advisor は名前と description だけを前提にしていた"
+    "point": "Agent が読む Skill の部分",
+    "choice": "メタデータ（name ・ description）。入力と出力を足すかは段3で決める",
+    "why": "Agent Skills の公開の仕様では、SKILL.md はメタデータ（name ・ description）と指示（本文）でできていて、AI ツールは起動のときにメタデータだけを読む（agentskills.io/specification Progressive disclosure）",
+    "other": "反証役は、ある Skill の出力を次の Skill の入力に渡すため、入力と出力も必要だと指摘した（段3の決めごと）"
    },
    {
     "point": "パッケージを文脈にするか",
@@ -162,14 +172,14 @@
    {
     "name": "「Skill」の1語が、どれを指すか",
     "before": "作る文脈の中で、Skill の中身の話と、Agent が使う Skill の話がまざる",
-    "after": "Skill の文脈では中身、Agent の文脈ではインターフェースだけ、と文脈で決まる",
+    "after": "Skill の文脈では中身、Agent の文脈ではメタデータ（name ・ description）だけ、と文脈で決まる",
     "why": "同じ語が文脈ごとに別の物を指す所で切った"
    },
    {
     "name": "Skill の中身を変えたとき",
     "before": "Agent も一緒に直すことになりやすい",
-    "after": "インターフェース（名前 ・ description ・ 入出力）が変わらなければ、Agent は直さない",
-    "why": "Agent はインターフェースにだけ従属する"
+    "after": "メタデータ（name ・ description）が変わらなければ、Agent は直さない",
+    "why": "Agent はメタデータにだけ従属する"
    },
    {
     "name": "新しい AI ツールに対応するとき",
@@ -215,7 +225,7 @@
    },
    {
     "who": "利害関係者：Skill を使用する Agent",
-    "what": "Skill のインターフェース（名前 ・ description ・ 入出力）が変わらないことを当てにする"
+    "what": "Skill のメタデータ（name ・ description）が変わらないことを当てにする"
    }
   ],
   "usecases": [
@@ -245,14 +255,14 @@
     "level": "ユーザー目的",
     "name": "Agent を作る（すでにあれば直す）",
     "context": "Agent",
-    "note": "使用する Skill をインターフェースで選び、組み合わせを書く"
+    "note": "使用する Skill をメタデータで選び、組み合わせを書く"
    },
    {
     "id": "U4",
     "level": "ユーザー目的",
-    "name": "Skill のインターフェースを変える",
+    "name": "Skill のメタデータ（name ・ description）を変える",
     "context": "Skill → Agent",
-    "note": "使用している Agent に影響を知らせる。Skill と Agent の境界をまたぐ唯一の場面"
+    "note": "使用している Agent に影響を知らせる。Skill と Agent の区切りをまたぐ唯一の場面"
    },
    {
     "id": "S1",
@@ -283,7 +293,7 @@
    "success": [
     "人：元データと描画した SKILL.md の差分を見て、承認できる",
     "AI ツール：置き場所の SKILL.md を読み、Skill を使用できる",
-    "Agent：インターフェース（名前 ・ description ・ 入出力）が型どおりにそろっていて、組み合わせに使える",
+    "Agent：メタデータ（name ・ description）が型どおりにそろっていて、組み合わせに使える",
     "Skill は Agent にもほかの Skill にも依存しない（D2 ・ D4）。SKILL.md は元データから描画した物（D5）"
    ],
    "minimal": [
@@ -293,7 +303,7 @@
    "steps": [
     "AI が、人の目的を渡して、Creator に作成を依頼する",
     "Creator が、Skill の型に沿った作成の手順を返す",
-    "AI が、手順に従って Skill の元データ（名前 ・ description ・ 入出力 ・ 手順など）を書く",
+    "AI が、手順に従って Skill の元データ（name ・ description ・ 指示など）を書く",
     "Creator が、Semantic Agent Schema に元データを機械的に検証させる（S1）",
     "Semantic Agent Schema が、意味的な検証の prompt を返す",
     "AI が、prompt に従って判定し、返す",
@@ -355,9 +365,9 @@
   },
   "u3_bones": [
    "AI が、目的を渡して Creator に Agent の作成を依頼する",
-   "Creator が、使用できる Skill のインターフェースの一覧と、Agent の型に沿った手順を返す",
+   "Creator が、使用できる Skill のメタデータ（name ・ description）の一覧と、Agent の型に沿った手順を返す",
    "AI が、組み合わせ（どの Skill をいつ使用し、出力をどの入力に渡すか）を書く",
-   "Creator が、検証させる（S1。使用する Skill が在るか、入出力の型がつながるか）",
+   "Creator が、検証させる（S1。使用する Skill が在るか）",
    "Creator が、描画させ（S2）、AI ツールごとの Agent の定義へ置く（S3。Claude Code は md、Codex は toml）"
   ],
   "facts": [
@@ -372,12 +382,7 @@
     "source": "code.claude.com/docs/en/skills.md 19 ・ 158-162、developers.openai.com/codex/skills.md 6-8 ・ 142-146"
    }
   ],
-  "back_to_step2": [
-   {
-    "what": "Skill のインターフェースの入出力は、JSON Schema で持つ",
-    "why": "U3 で、入出力の型がつながるかを、Agent が Skill の中身を読まずに確かめるため。これで Skill と Agent を別の文脈のままにできる"
-   }
-  ],
+  "back_to_step2": [],
   "open": [
    "U1 の 4b（Agent やほかの Skill を使用する手順の検出の方法）は段5で決める",
    "Creator 自身をパッケージとして提供する方法は、Creator の外（本質 P1）"
@@ -386,6 +391,13 @@
    "反証（fork）",
    "usecase-advisor（primary-actor ・ stakeholder ・ design-scope ・ goal-level ・ success-guarantee ・ minimal-guarantee ・ main-success-scenario ・ extension ・ sub-use-case）",
    "原文の調べ（Claude Code ・ Codex ・ Agent Skills ・ Agent Plugins）"
+  ],
+  "decide": [
+   {
+    "q": "Skill が外に示すものを、公開の仕様のメタデータ（name ・ description）だけにするか、入力と出力の型（JSON Schema）も Creator の Skill の型に足すか",
+    "pro": "足すと、Agent を作るときに、ある Skill の出力が次の Skill の入力に合うかを機械的に確かめられる",
+    "con": "Skill を作る人が、入力と出力の形を毎回書く。公開の仕様の外の欄になる"
+   }
   ]
  }
 }
