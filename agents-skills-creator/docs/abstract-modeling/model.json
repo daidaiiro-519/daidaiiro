@@ -1,37 +1,38 @@
 {
  "step2": {
   "figure": "abstract-modeling/figs/contexts.svg",
+  "rule": "区切られた文脈は、言葉の意味（モデル）の境界。同じ語が別の物を指す所で切る。名前はモデルの名詞にし、ユースケースや活動（作る ・ 配る）で切らない（usecase-driven-modeling/plan.json 段2）",
   "contexts": [
    {
-    "id": "C1",
-    "name": "作る",
-    "kind": "中核",
+    "id": "Skill",
+    "name": "Skill",
+    "kind": "中核の候補",
     "inside": true,
-    "does": "Skill と Agent の元データを書く。Skill の型 ・ Agent の型 ・ 組み合わせ ・ 不変条件（Skill は Agent にもほかの Skill にも依存しない、など）を持つ。検証と描画は X2 に依頼する",
-    "why": "不変条件と型を必要とする、Creator ならではの部分"
+    "does": "Skill の型 ・ Skill の元データ ・ 手順 ・ 入出力 ・ 不変条件（単独で使用されても動く、ほかの Skill を使用しない）。公開の顔（名前 ・ description ・ 入出力）を出す",
+    "why": "ここでの「Skill」は、中身を全部持つモデル。Agent を知らない"
    },
    {
-    "id": "C2",
-    "name": "配る",
+    "id": "Agent",
+    "name": "Agent",
+    "kind": "中核の候補",
+    "inside": true,
+    "does": "Agent の型 ・ Agent の元データ ・ 組み合わせ（どの Skill をいつ使用し、出力をどの Skill の入力に渡すか）",
+    "why": "ここでの「Skill」は、公開の顔だけを持つ参照。中身には立ち入らない"
+   },
+   {
+    "id": "パッケージ",
+    "name": "パッケージ",
     "kind": "補完",
     "inside": true,
-    "does": "パッケージにまとめ、パッケージの版と依存を扱い、リポジトリにインストールし、入れ直す",
-    "why": "C1 とは変わる理由と時期が違う（C1 は書くとき、C2 はインストールのとき）。同じ語が別の物を指す"
-   },
-   {
-    "id": "AD",
-    "name": "AI ツールの形へ置くアダプター",
-    "kind": "境目",
-    "inside": true,
-    "does": "描画した物を、AI ツールごとの置き場所と形へ変換して置く。C1（手元で作ったとき）と C2（インストールのとき）の両方から使う",
-    "why": "ツールの言葉（subagent ・ AGENTS.md）を C1 と C2 に持ち込まないため"
+    "does": "パッケージ ・ パッケージの版 ・ 依存 ・ 置き場所。AI ツールの形へ変換して置くアダプターを、この文脈の中に持つ",
+    "why": "ここでの「Skill」「Agent」は、パッケージに入る中身の1つ。「版」「依存」は、この文脈でだけ別の意味を持つ"
    },
    {
     "id": "X1",
     "name": "AI ツール",
     "kind": "外",
     "inside": false,
-    "does": "置かれた Skill と Agent の定義を読み、Skill を使用する（Claude Code ・ Codex など）",
+    "does": "置かれた Skill と Agent の定義を読み、Skill を使用する。AI ツールごとの Agent の定義（subagent ・ AGENTS.md など）はこちらの言葉",
     "why": ""
    },
    {
@@ -39,7 +40,7 @@
     "name": "Semantic Agent Schema",
     "kind": "外（基盤）",
     "inside": false,
-    "does": "元データを JSON Schema と x-prompt で検証し、描画する",
+    "does": "Skill と Agent の元データを検証し、描画する",
     "why": ""
    },
    {
@@ -47,34 +48,66 @@
     "name": "Agent Skills の公開の仕様",
     "kind": "外",
     "inside": false,
-    "does": "SKILL.md の形（先頭の欄 ・ name の長さなど）を決める。AI ツールをまたぐ公開の仕様",
-    "why": "AI ツールに依存しない形の拠り所。AI ツール（X1）とは別に置く"
+    "does": "SKILL.md の形を決める",
+    "why": "AI ツールに依存しない形の拠り所"
+   }
+  ],
+  "same_word": [
+   {
+    "word": "Skill",
+    "Skill": "中身を全部持つモデル（元データ → 描画した SKILL.md）",
+    "Agent": "公開の顔（名前 ・ description ・ 入出力）だけを持つ参照",
+    "パッケージ": "中身の1つ"
+   },
+   {
+    "word": "Agent",
+    "Skill": "（使わない。Skill は Agent を知らない）",
+    "Agent": "オーケストレーター。元データは AI ツールに依存しない形で1つ",
+    "パッケージ": "中身の1つ。AI ツールごとの Agent の定義へ変換して置く"
+   },
+   {
+    "word": "版",
+    "Skill": "Abstract の版（X2 の契約）",
+    "Agent": "Abstract の版（X2 の契約）",
+    "パッケージ": "パッケージの版"
+   },
+   {
+    "word": "依存",
+    "Skill": "（使わない）",
+    "Agent": "（使わない。Agent は Skill を使用する）",
+    "パッケージ": "パッケージが必要とする物（Semantic Agent Schema の版など）"
    }
   ],
   "relations": [
    {
-    "from": "C1",
+    "from": "Agent",
+    "to": "Skill",
+    "type": "従属",
+    "note": "Agent は Skill の公開の顔（名前 ・ description ・ 入出力）に合わせる。Skill は Agent を知らない（依存の向き）"
+   },
+   {
+    "from": "パッケージ",
+    "to": "Skill ・ Agent",
+    "type": "従属",
+    "note": "描画した物を中身として受け取る。中身の内部には立ち入らない"
+   },
+   {
+    "from": "パッケージ",
+    "to": "X1",
+    "type": "変換して置く",
+    "note": "アダプターがツールの形へ変換する。ツールが増えても Skill ・ Agent は変わらない"
+   },
+   {
+    "from": "Skill ・ Agent",
     "to": "X2",
     "type": "顧客と供給者",
-    "note": "X2 は私たちが持ち、C1 は md の描画（O1）などを求める立場"
+    "note": "X2 は私たちが持ち、md の描画（O1）などを求める立場"
    },
    {
-    "from": "C1",
+    "from": "Skill",
     "to": "X3",
     "type": "従属",
-    "note": "公開の仕様は外の物で変えられない。Skill の型はこれに合わせる"
-   },
-   {
-    "from": "C2",
-    "to": "C1",
-    "type": "元データと描画した物を受け取る",
-    "note": "共有するのは契約（元データと描画した物の形）だけ"
-   },
-   {
-    "from": "AD",
-    "to": "X1",
-    "type": "ツールの形へ変換して置く",
-    "note": "ツールが増えても、変換を足すだけで C1 ・ C2 は変わらない"
+    "note": "公開の仕様は外の物で変えられない"
    }
   ],
   "terms": [
@@ -106,16 +139,6 @@
     "not": "状態を付けずに「Skill」とだけ言って、どれか分からなくしない"
    },
    {
-    "term": "描画",
-    "means": "元データから、AI ツールに依存しない形（SKILL.md ・ md ・ html）を作ること。X2 が行う",
-    "not": "ツールごとの置き場所へ置くことは「置く」"
-   },
-   {
-    "term": "置く",
-    "means": "描画した物を、AI ツールごとの置き場所と形へ変換して置くこと。アダプターが行う",
-    "not": ""
-   },
-   {
     "term": "版",
     "means": "必ず何の版かを付ける：パッケージの版 ・ Abstract の版 ・ Agent Skills の仕様の版 ・ AI ツールの版",
     "not": "「版」とだけ書かない"
@@ -134,25 +157,50 @@
     "term": "検証",
     "means": "X2 の言葉どおり：機械的な検証 ・ 意味的な検証",
     "not": ""
+   },
+   {
+    "term": "描画",
+    "means": "元データから、AI ツールに依存しない形（SKILL.md ・ md ・ html）を作ること。X2 が行う",
+    "not": "AI ツールごとの形へ変換して置くことは、パッケージの文脈のアダプターが行う"
+   }
+  ],
+  "decided": [
+   {
+    "point": "Skill と Agent を別の文脈にするか",
+    "choice": "別の文脈にする",
+    "why": "本質で依存の向きを強調している。文脈を分ければ、Skill の文脈は Agent を知らない、が構造で守られる。利用者の「Agent の文脈の作ると Skill の文脈の作るは違う」とも合う",
+    "other": "反証役は「同じ Skill を名前で指すだけなので、1つの文脈の中の2つのモデル」と推した。段3で、Agent が Skill の公開の顔より深く読むと分かれば、1つにまとめる"
+   },
+   {
+    "point": "Agent が読む Skill の公開の顔",
+    "choice": "名前 ・ description ・ 入出力",
+    "why": "Agent は、ある Skill の出力を次の Skill の入力に渡す。名前と description だけでは渡せない（反証役）",
+    "other": "ddd-advisor は名前と description だけを前提にしていた"
+   },
+   {
+    "point": "アダプターの置き場所",
+    "choice": "パッケージの文脈の中",
+    "why": "変換は、守られる側の文脈に置くのが本来の形（ddd-advisor）。手元で作って使う場合も、このリポジトリにインストールすると見る",
+    "other": "反証役は、独立した境目に置く案。段3の「このリポジトリで作って使う」で確かめる"
    }
   ],
   "scenes": [
    {
-    "name": "「依存」の1文が2通りに読める",
-    "before": "Creator は Semantic Agent Schema に依存する。Skill は何にも依存しない。",
-    "after": "Creator のパッケージは Semantic Agent Schema に依存する（パッケージの依存）。Skill はほかの Skill を使用しない。",
-    "why": "段1で、私が「依存しない」をツールの依存まで広げて読み違えた（W7 で直した）"
+    "name": "「Skill」の1語が、どれを指すか",
+    "before": "作る文脈の中で、Skill の中身の話と、Agent が使う Skill の話がまざる",
+    "after": "Skill の文脈では中身、Agent の文脈では公開の顔だけ、パッケージの文脈では中身の1つ、と文脈で決まる",
+    "why": "同じ語が文脈ごとに別の物を指す所で切った"
    },
    {
-    "name": "「Skill を直して」と言われたとき",
-    "before": "どのファイルを直すか分からない（skill.json か、SKILL.md か、置いた .claude/skills の物か）",
-    "after": "直すのは Skill の元データ（skill.json）。描画した Skill と置いた Skill は、描画し直して置き直す",
-    "why": "Skill を状態で言い分ける"
+    "name": "Skill の中身を変えたとき",
+    "before": "Agent も一緒に直すことになりやすい",
+    "after": "公開の顔（名前 ・ description ・ 入出力）が変わらなければ、Agent は直さない",
+    "why": "Agent は公開の顔にだけ従属する"
    },
    {
     "name": "新しい AI ツールに対応するとき",
-    "before": "Skill と Agent の作り方のあちこちに、ツールごとの分岐が入る",
-    "after": "アダプターに、そのツールへの変換を1つ足すだけ。C1 ・ C2 は変えない",
+    "before": "Skill と Agent の作り方に、ツールごとの分岐が入る",
+    "after": "パッケージの文脈のアダプターに、そのツールへの変換を1つ足すだけ",
     "why": "ツールの言葉をアダプターに閉じる"
    }
   ],
@@ -162,19 +210,19 @@
    "after": "Agent は、Skill を使用して組み合わせるオーケストレーターである。AI ツールごとの形は Agent の定義と呼び、Agent の元データから描画して置いた物である",
    "why": "D8（元データは AI ツールに依存しない形で1つ）と食い違って読めた"
   },
-  "open": [
-   "Codex のように subagent に当たる定義が無い AI ツールで、Agent を表せるか（表せなければ D8 が崩れる）。段3で確かめる",
-   "C1 を中核とするのは、Creator ならではの不変条件と型を持つから。外の利用者がいるかで判定が変わりうる"
+  "usecases_next": [
+   "Skill を作る ・ 直す（Skill の文脈）",
+   "Agent を作る ・ 直す（Agent の文脈）",
+   "パッケージを作る ・ インストールする ・ 入れ直す（パッケージの文脈）",
+   "このリポジトリで Skill を作って、そのまま使う（アダプターの置き場所を確かめる）",
+   "Agent を Claude Code と Codex の両方に置く（Codex で Agent を表せるか）"
   ],
-  "step3_checks": [
-   "このリポジトリで Skill を作り、パッケージにせずに使う（置くが C2 を通らずに済むか）",
-   "Agent を作り、Claude Code と Codex の両方に置く",
-   "パッケージを入れ直す（描画した物を手で直されていたとき）",
-   "Creator 自身をインストールする"
+  "open": [
+   "業務領域の区分（中核か）：Creator ならではの不変条件と型を持つ Skill ・ Agent を中核の候補とした。外の利用者がいるかで判定が変わりうる"
   ],
   "reviewed_by": [
-   "反証（fork）",
-   "ddd-advisor（bounded-context ・ ubiquitous-language ・ subdomain ・ conformist ・ partnership ・ open-host-service ・ context-map ほか）"
+   "反証（fork）：切る軸から見直した",
+   "ddd-advisor：subdomain ・ bounded-context ・ conformist ・ anticorruption-layer ほか"
   ]
  }
 }

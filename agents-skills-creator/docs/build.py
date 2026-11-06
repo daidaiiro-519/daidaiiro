@@ -56,23 +56,28 @@ def step1():
 
 def step2(m):
     fig = (D / m["figure"]).read_text()
-    ctx = [[h(c["id"]), h(c["name"]), h(c["kind"]), h(c["does"]), h(c["why"])] for c in m["contexts"]]
+    ctx = [[h(c["name"]), h(c["kind"]), h(c["does"]), h(c["why"])] for c in m["contexts"]]
+    same = [[h(w["word"]), h(w["Skill"]), h(w["Agent"]), h(w["パッケージ"])] for w in m["same_word"]]
     rel = [[h(r["from"]) + " → " + h(r["to"]), h(r["type"]), h(r["note"])] for r in m["relations"]]
     terms = [[h(t["term"]) + ("（提案）" if t.get("proposal") else ""), h(t["means"]), h(t["not"])] for t in m["terms"]]
+    dec = [[h(d["point"]), h(d["choice"]), h(d["why"]), h(d["other"])] for d in m["decided"]]
     scenes = "".join(
         f'<h3>{h(sc["name"])}</h3><div class="ba"><div><b>区切りが無いと</b><p>{h(sc["before"])}</p></div><div><b>区切ると</b><p>{h(sc["after"])}</p></div></div><p class="soft">{h(sc["why"])}</p>'
         for sc in m["scenes"]
     )
     fx = m["essence_fix"]
     return (
-        f'<h3>区切られた文脈の地図</h3><div class="fig">{fig}</div>'
-        + table(["id", "文脈", "区分", "何をするか", "分ける理由"], ctx)
+        f'<p class="soft">切り方：{h(m["rule"])}</p>'
+        + f'<h3>区切られた文脈の地図</h3><div class="fig">{fig}</div>'
+        + table(["文脈", "区分", "中のモデルと言葉", "ここでの意味"], ctx)
+        + "<h3>同じ語が、文脈ごとに何を指すか</h3>" + table(["語", "Skill", "Agent", "パッケージ"], same)
         + "<h3>文脈どうしの関係</h3>" + table(["関係", "型", "補足"], rel)
-        + "<h3>言葉（ユビキタス言語の候補）</h3>" + table(["語", "意味", "使わない使い方"], terms)
         + "<h3>この区切りで変わる場面</h3>" + scenes
-        + f'<h3>本質の直し（提案）</h3>' + table(["id", "いま", "直したあと", "理由"], [[fx["id"], h(fx["before"]), h(fx["after"]), h(fx["why"])]])
+        + "<h3>決めたことと、退けた案</h3>" + table(["論点", "採ったもの", "理由", "退けた案と、戻す条件"], dec)
+        + "<details><summary>言葉（ユビキタス言語の候補）</summary>" + table(["語", "意味", "使わない使い方"], terms) + "</details>"
+        + "<h3>本質の直し（提案）</h3>" + table(["id", "いま", "直したあと", "理由"], [[fx["id"], h(fx["before"]), h(fx["after"]), h(fx["why"])]])
+        + "<h3>段3で書くユースケースの候補</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["usecases_next"])
         + "<h3>まだ決めていないこと</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["open"])
-        + "<h3>段3で確かめること</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["step3_checks"])
         + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
     )
 
