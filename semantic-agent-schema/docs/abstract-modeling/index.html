@@ -227,7 +227,7 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <h3>区切られた文脈と、業務領域ごとの実装の方法</h3>
 <div class="wrap"><table class="stack">
 <tr><th>対象</th><th>決めたこと</th><th>根拠</th></tr>
-<tr><td>区切られた文脈</td><td>1つ。名前は「Semantic Agent Schema」。開発するのは1つのチームで、1つのコマンドとして配る。中核の業務領域と頻繁にやりとりする補完の業務領域を同じ文脈に入れる。名前は、文脈の能力全体（操作 ・ 描画 ・ 検証 ・ 更新 ・ 作成）を指す</td><td class="tr"><code>bounded-context</code> ・ <code>design-heuristics</code> ・ 本質 W4</td></tr>
+<tr><td>区切られた文脈</td><td>1つ。区切られた文脈は言葉の意味（モデル）の境界で、上の業務領域（事業の活動のまとまり）とは別の物である。この文脈の中では、どの業務領域でも同じ語が同じ物を指すので、1つにする。名前は「Semantic Agent Schema」。開発するのは1つのチームで、1つのコマンドとして配る。中核の業務領域と頻繁にやりとりする補完の業務領域を同じ文脈に入れる。名前は、文脈の能力全体（操作 ・ 描画 ・ 検証 ・ 更新 ・ 作成）を指す</td><td class="tr"><code>bounded-context</code> ・ <code>design-heuristics</code> ・ 本質 W4</td></tr>
 <tr><td>中核の業務領域の実装の方法</td><td>ドメインモデル ＋ ポートとアダプター。業務ルールが複雑で、JSON ドキュメントの状態は操作の記録から作り直さない</td><td class="tr"><code>domain-model</code> ・ <code>ports-and-adapters</code> ・ 本質 W2 ・ P1</td></tr>
 <tr><td>補完の業務領域の実装の方法</td><td>トランザクションスクリプト。1つのユースケースを1つの手続きで最後まで行う</td><td class="tr"><code>transaction-script</code></td></tr>
 <tr><td>外との連係</td><td>AI へは共用サービス（公開された言葉で入力 ・ 出力を決める）。デザインシステムを作る人とは従属する関係（決めた契約に合わせてもらう）</td><td class="tr"><code>open-host-service</code> ・ <code>conformist</code> ・ 本質 W4</td></tr>
