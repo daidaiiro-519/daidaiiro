@@ -9,6 +9,8 @@
       "title": "定例会議"
     },
     "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
       "templateLanguage": {
         "name": "html/template",
         "version": "go1.27"
@@ -16,116 +18,118 @@
       "templates": {
         "memo": "templates/css.html"
       },
-      "tokens": {
-        "color": {
-          "$type": "color",
-          "hex": {
-            "$value": {
-              "colorSpace": "srgb",
-              "components": [
-                0.8,
-                0,
-                0
-              ],
-              "hex": "#cc0000"
-            }
-          },
-          "translucent": {
-            "$value": {
-              "colorSpace": "srgb",
-              "components": [
-                0,
-                0,
-                0
-              ],
-              "alpha": 0.5,
-              "hex": "#000000"
-            }
-          },
-          "hsl": {
-            "$value": {
-              "colorSpace": "hsl",
-              "components": [
-                "none",
-                0,
-                100
-              ]
-            }
-          },
-          "p3": {
-            "$value": {
-              "colorSpace": "display-p3",
-              "components": [
-                1,
-                0,
-                0.5
-              ]
-            }
-          },
-          "oklch": {
-            "$value": {
-              "colorSpace": "oklch",
-              "components": [
-                0.7,
-                0.1,
-                250
-              ],
-              "alpha": 0.8
-            }
-          }
-        },
-        "space": {
-          "$type": "dimension",
-          "small": {
-            "$value": {
-              "value": 10,
-              "unit": "px"
-            }
-          }
-        },
-        "motion": {
-          "quick": {
-            "$type": "duration",
-            "$value": {
-              "value": 200,
-              "unit": "ms"
-            }
-          },
-          "ease": {
-            "$type": "cubicBezier",
-            "$value": [
-              0.5,
+      "tokens": "system.tokens.json"
+    },
+    "design/system.tokens.json": {
+      "$schema": "urn:semantic-agent-schema:design-tokens:v1",
+      "color": {
+        "$type": "color",
+        "hex": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.8,
               0,
+              0
+            ],
+            "hex": "#cc0000"
+          }
+        },
+        "translucent": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0,
+              0,
+              0
+            ],
+            "alpha": 0.5,
+            "hex": "#000000"
+          }
+        },
+        "hsl": {
+          "$value": {
+            "colorSpace": "hsl",
+            "components": [
+              "none",
+              0,
+              100
+            ]
+          }
+        },
+        "p3": {
+          "$value": {
+            "colorSpace": "display-p3",
+            "components": [
               1,
-              1
+              0,
+              0.5
             ]
           }
         },
-        "font": {
-          "body": {
-            "$type": "fontFamily",
-            "$value": [
-              "Comic Sans MS",
-              "sans-serif"
-            ]
-          },
-          "mono": {
-            "$type": "fontFamily",
-            "$value": "Menlo"
-          },
-          "bold": {
-            "$type": "fontWeight",
-            "$value": "semi-bold"
-          },
-          "heavy": {
-            "$type": "fontWeight",
-            "$value": 850
+        "oklch": {
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.7,
+              0.1,
+              250
+            ],
+            "alpha": 0.8
           }
-        },
-        "ratio": {
-          "$type": "number",
-          "$value": 1.5
         }
+      },
+      "space": {
+        "$type": "dimension",
+        "small": {
+          "$value": {
+            "value": 10,
+            "unit": "px"
+          }
+        }
+      },
+      "motion": {
+        "quick": {
+          "$type": "duration",
+          "$value": {
+            "value": 200,
+            "unit": "ms"
+          }
+        },
+        "ease": {
+          "$type": "cubicBezier",
+          "$value": [
+            0.5,
+            0,
+            1,
+            1
+          ]
+        }
+      },
+      "font": {
+        "body": {
+          "$type": "fontFamily",
+          "$value": [
+            "Comic Sans MS",
+            "sans-serif"
+          ]
+        },
+        "mono": {
+          "$type": "fontFamily",
+          "$value": "Menlo"
+        },
+        "bold": {
+          "$type": "fontWeight",
+          "$value": "semi-bold"
+        },
+        "heavy": {
+          "$type": "fontWeight",
+          "$value": 850
+        }
+      },
+      "ratio": {
+        "$type": "number",
+        "$value": 1.5
       }
     }
   },

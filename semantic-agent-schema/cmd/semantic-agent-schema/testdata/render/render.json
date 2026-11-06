@@ -5,6 +5,8 @@
       "$fixture": "memo.schema.json"
     },
     "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
       "templateLanguage": {
         "name": "html/template",
         "version": "go1.27"
@@ -12,17 +14,7 @@
       "templates": {
         "memo": "templates/system-memo.html"
       },
-      "tokens": {
-        "space": {
-          "$type": "dimension",
-          "small": {
-            "$value": {
-              "value": 4,
-              "unit": "px"
-            }
-          }
-        }
-      }
+      "tokens": "system.tokens.json"
     },
     "memo.json": {
       "$schema": "urn:example:memo:v1",
@@ -31,6 +23,18 @@
     "notes/b.json": {
       "$schema": "urn:example:memo:v1",
       "title": "<b>太字</b>"
+    },
+    "design/system.tokens.json": {
+      "$schema": "urn:semantic-agent-schema:design-tokens:v1",
+      "space": {
+        "$type": "dimension",
+        "small": {
+          "$value": {
+            "value": 4,
+            "unit": "px"
+          }
+        }
+      }
     }
   },
   "steps": [

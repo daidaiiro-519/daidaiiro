@@ -205,7 +205,7 @@ Semantic Agent Schema は上流で、AI と人は下流。AI と人へは共用�
 | rejected | `event.schema.json` の rejected と `error-codes.json`（code ごとの instruction と next の定型） | Semantic Agent Schema → AI | ある |
 | prompt | `prompt.schema.json`（`*_requested` のログイベント） | Semantic Agent Schema → AI | まだ（作成 ・ 更新 ・ 意味的な検証 ・ 検索） |
 | response | `judgment-response.schema.json` ・ `search-response.schema.json` | AI → application | まだ（意味的な検証 ・ 検索） |
-| デザインシステム | `design-system.schema.json` ・ `template-language.json` | 使う側 → rendering | まだ（描画） |
+| デザインシステム | `design-system.schema.json` | 使う側 → rendering | まだ（描画） |
 | Abstract と拡張項目 | `abstract.schema.json` ・ `vocabulary.schema.json` ・ `dialect.schema.json` | Concrete を書く人 ・ AI → application | ある |
 
 ファイルの一覧は具体「公開された言葉」による。どれもバイナリに埋め込む。
@@ -229,7 +229,7 @@ Semantic Agent Schema は上流で、AI と人は下流。AI と人へは共用�
 
 | 注入するもの | 契約（Semantic Agent Schema が決める） | 内容（使う側が渡す） | 出どころ |
 |---|---|---|---|
-| デザインシステム | `design-system.schema.json` ・ `template-language.json`。テンプレートに渡すのは `.Value` と `.Tokens` だけ | テンプレート ・ デザイントークン | 本質 W4 ・ C6 ・ 具体「公開された言葉」 ・ `conformist` |
+| デザインシステム | `design-system.schema.json`。テンプレートに渡すのは `.Value` と `.Tokens` だけ | テンプレート ・ デザイントークン | 本質 W4 ・ C6 ・ 具体「公開された言葉」 ・ `conformist` |
 | Concrete | Abstract ・ 拡張項目の vocabulary ・ dialect | 用途ごとのプロパティ ・ rule | 本質 W4 ・ C2 ・ C5 |
 
 - 拡張項目は、vocabulary として明示して登録する（`RegisterVocabulary`）。JSON Schema の実装は、明示した合意の無い拡張のキーワードを扱わない（JS Core L2253 ・ L2259 ・ 具体「使うライブラリ」）

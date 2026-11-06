@@ -155,6 +155,18 @@
         "render": "semantic-agent-schema render {paths} {schemas} --design-system {designSystem} --out {out}"
       }
     },
+    "light_dark_mismatch": {
+      "instruction": "デザイントークン {path} の color.light と color.dark で、トークンの名前がそろっていない（{message}）。片方にだけ在る名前を、もう片方にも足すか、両方から外す",
+      "next": {
+        "render": "semantic-agent-schema render {paths} {schemas} --design-system {designSystem} --out {out}"
+      }
+    },
+    "contrast_insufficient": {
+      "instruction": "デザインシステム {path} の \"{instanceLocation}\" の文字と地の組は、比が 4.5:1（WCAG 2.2 の 1.4.3）に満たない（{message}）。文字か地の色のトークンを、比が 4.5:1 以上になる値に直すか、組を別のトークンにする",
+      "next": {
+        "render": "semantic-agent-schema render {paths} {schemas} --design-system {designSystem} --out {out}"
+      }
+    },
     "out_overlap": {
       "instruction": "書き出す先 {path} が入力と重なる（{message}）。入力と重ならない --out を渡す",
       "next": {

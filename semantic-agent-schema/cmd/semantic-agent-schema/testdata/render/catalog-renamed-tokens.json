@@ -1,0 +1,164 @@
+{
+  "title": "カタログは、トークンの名前や group が何であっても描ける（Semantic Agent Schema は使う側のトークンの名前に依存しない）",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "html/template",
+        "version": "go1.27"
+      },
+      "templates": {
+        "memo": "templates/memo.html"
+      },
+      "tokens": "system.tokens.json",
+      "contrast": [
+        {
+          "text": "fg",
+          "background": "surface",
+          "use": "本文"
+        }
+      ]
+    },
+    "design/system.tokens.json": {
+      "color": {
+        "$type": "color",
+        "light": {
+          "fg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.0627,
+                0.0627,
+                0.0627
+              ],
+              "hex": "#101010"
+            }
+          },
+          "surface": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "hex": "#ffffff"
+            }
+          },
+          "brandOnly": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.2,
+                0.4,
+                0.6
+              ],
+              "hex": "#336699"
+            }
+          }
+        },
+        "dark": {
+          "fg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.9412,
+                0.9412,
+                0.9412
+              ],
+              "hex": "#f0f0f0"
+            }
+          },
+          "surface": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.0627,
+                0.0627,
+                0.0627
+              ],
+              "hex": "#101010"
+            }
+          },
+          "brandOnly": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6,
+                0.8,
+                1.0
+              ],
+              "hex": "#99ccff"
+            }
+          }
+        }
+      },
+      "typeface": {
+        "main": {
+          "$type": "fontFamily",
+          "$value": [
+            "Helvetica Neue",
+            "sans-serif"
+          ]
+        },
+        "heavy": {
+          "$type": "fontWeight",
+          "$value": "bold"
+        }
+      },
+      "ratio": {
+        "body": {
+          "$type": "number",
+          "$value": 1.5
+        }
+      },
+      "size": {
+        "$type": "dimension",
+        "tiny": {
+          "$value": {
+            "value": 2,
+            "unit": "px"
+          }
+        },
+        "huge": {
+          "$value": {
+            "value": 2,
+            "unit": "rem"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "render",
+        "design/system.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "rendered",
+          "/out": "site/design/system.html"
+        }
+      ]
+    }
+  ],
+  "raw": {
+    "design/templates/memo.html": "<h1>{{.Value.title}}</h1>"
+  }
+}

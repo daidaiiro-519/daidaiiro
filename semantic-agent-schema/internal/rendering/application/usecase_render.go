@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/daidaiiro-519/daidaiiro/semantic-agent-schema/internal/authoring/domain"
@@ -22,6 +23,8 @@ type Render struct {
 	AbstractID     string // Abstract の $id
 	DesignSystemID string // デザインシステムのスキーマ（design-system.schema.json）の $id
 	DesignTokensID string // デザイントークンのスキーマ（design-tokens.schema.json）の $id
+	// CatalogTemplate は、デザインシステムのカタログを描くテンプレートの中身。Semantic Agent Schema が持つ（バイナリに埋め込む）
+	CatalogTemplate string
 }
 
 // RenderInput は、描画の引数。
@@ -73,6 +76,13 @@ type designSystem struct {
 	tokens    any
 }
 
+// tokenSet は、読んで検証したデザイントークン。tree は別名を解いた値の木、list はトークンの並び、order は書かれた順の名前。
+type tokenSet struct {
+	tree  any
+	list  []domain.Token
+	order []string
+}
+
 // designSystem は、デザインシステムのファイルを読んで契約のスキーマで検証し、テンプレートのファイルと tokens を読んで返す。
 func (u Render) designSystem(ctx context.Context, p domain.Path) (designSystem, error) {
 	document, err := u.Documents.Read(ctx, p)
@@ -101,54 +111,106 @@ func (u Render) designSystem(ctx context.Context, p domain.Path) (designSystem, 
 		}
 		templates[name] = template
 	}
-	tokens, err := u.tokens(ctx, p, object["tokens"])
+	set, _, err := u.checkedTokens(ctx, p, object)
 	if err != nil {
 		return designSystem{}, err
 	}
-	return designSystem{templates: templates, tokens: tokens}, nil
+	return designSystem{templates: templates, tokens: set.tree}, nil
 }
 
-// tokens は、デザイントークンの、JSON Schema で書けない決まり（受け継ぐ型 ・ 別名）を確かめ、別名を解いた値の木を返す。
-// グループから型を受け継いだトークンの値は、その型の形（design-tokens.schema.json の $defs）で検証する。
-func (u Render) tokens(ctx context.Context, p domain.Path, tokens any) (any, error) {
+// checkedTokens は、デザインシステムの tokens のファイルを読んで検証し、color.light と color.dark の名前のそろいと、
+// contrast の文字と地の組の比（WCAG 2.2 の 1.4.3 の 4.5:1）を確かめる。比は組ごとの結果を返す。
+func (u Render) checkedTokens(ctx context.Context, p domain.Path, object map[string]any) (tokenSet, []domain.ContrastResult, error) {
+	relative, _ := object["tokens"].(string) // 形は design-system.schema.json が決めている
+	set, err := u.tokens(ctx, p, relative)
+	if err != nil {
+		return tokenSet{}, nil, err
+	}
+	tokensPath := path.Join(path.Dir(p.String()), relative)
+	if err := domain.CheckLightDark(set.tree, tokensPath); err != nil {
+		return tokenSet{}, nil, err
+	}
+	results, err := domain.CheckContrast(set.tree, domain.ContrastPairs(object), p.String())
+	if err != nil {
+		return tokenSet{}, nil, err
+	}
+	return set, results, nil
+}
+
+// tokens は、デザイントークンのファイル（デザインシステムのファイルのあるディレクトリからの相対の path）を読み、
+// design-tokens.schema.json で検証して、JSON Schema で書けない決まり（受け継ぐ型 ・ 別名）を確かめ、別名を解いた値の木を返す。
+// グループから型を受け継いだトークンの値は、そのトークンだけを持つ最小のファイルにして同じスキーマで検証する。
+func (u Render) tokens(ctx context.Context, designSystem domain.Path, relative string) (tokenSet, error) {
+	p, err := domain.NewPath(path.Join(path.Dir(designSystem.String()), relative))
+	if err != nil {
+		return tokenSet{}, at(designSystem, err)
+	}
+	document, err := u.Documents.Read(ctx, p)
+	if err != nil {
+		return tokenSet{}, err
+	}
+	tokens, err := domain.ParseJSON(document.Content)
+	if err != nil {
+		return tokenSet{}, at(p, err)
+	}
+	// どの契約かは、デザインシステムの tokens の欄が決める。ファイルに $schema が無ければ、検証の前に補う
+	content := document.Content
+	if object, ok := tokens.(map[string]any); ok {
+		if _, has := object["$schema"]; !has {
+			object["$schema"] = u.DesignTokensID
+			if content, err = json.Marshal(object); err != nil {
+				return tokenSet{}, err
+			}
+			delete(object, "$schema")
+		}
+	}
+	violations, err := u.Validator.Check(ctx, u.DesignTokensID, content)
+	if err != nil {
+		return tokenSet{}, at(p, err)
+	}
+	if err := domain.FailuresOf(domain.SchemaViolation, p.String(), violations); err != nil {
+		return tokenSet{}, err
+	}
 	resolved, list, err := domain.ResolveTokens(tokens)
 	if err != nil {
-		return nil, inTokens(p, err)
+		return tokenSet{}, inFile(p, err)
 	}
 	var failures []error
 	for _, token := range list {
 		if !token.Inherited || token.Alias {
-			continue // 自分の $type の値は design-tokens.schema.json が、別名の値は先のトークンが検証する
+			continue // 自分の $type の値はファイル全体の検証が、別名の値は先のトークンが検証する
 		}
-		content, err := json.Marshal(token.Value)
+		content, err := json.Marshal(map[string]any{
+			"$schema": u.DesignTokensID,
+			"token":   map[string]any{"$type": token.Type, "$value": token.Value},
+		})
 		if err != nil {
-			return nil, err
+			return tokenSet{}, err
 		}
-		violations, err := u.Validator.Check(ctx, u.DesignTokensID+"#/$defs/"+token.Type, content)
+		violations, err := u.Validator.Check(ctx, u.DesignTokensID, content)
 		if err != nil {
-			return nil, at(p, err)
+			return tokenSet{}, at(p, err)
 		}
 		for _, v := range violations {
 			failures = append(failures, &domain.Failure{
 				Code: domain.SchemaViolation, Path: p.String(),
-				InstanceLocation:        "/tokens" + token.Location.String() + "/$value" + v.InstanceLocation.String(),
+				InstanceLocation:        token.Location.String() + strings.TrimPrefix(v.InstanceLocation.String(), "/token"),
 				AbsoluteKeywordLocation: v.AbsoluteKeywordLocation, Message: v.Message,
 			})
 		}
 	}
 	if err := errors.Join(failures...); err != nil {
-		return nil, err
+		return tokenSet{}, err
 	}
-	return resolved, nil
+	return tokenSet{tree: resolved, list: list, order: domain.TokenOrder(document.Content)}, nil
 }
 
-// inTokens は、デザイントークンの中の位置の Failure を、デザインシステムの中の位置にする。
-func inTokens(p domain.Path, err error) error {
+// inFile は、デザイントークンの中の位置の Failure に、デザイントークンのファイルの path を入れる。
+func inFile(p domain.Path, err error) error {
 	for _, e := range unjoin(err) {
 		var f *domain.Failure
 		if errors.As(e, &f) {
 			f.Path = p.String()
-			f.InstanceLocation = "/tokens" + f.InstanceLocation
 		}
 	}
 	return err
@@ -218,23 +280,53 @@ func (u Render) page(ctx context.Context, p domain.Path, out domain.Path, ds des
 	if err := domain.FailuresOf(domain.SchemaViolation, p.String(), violations); err != nil {
 		return domain.Page{}, err
 	}
-	template, err := domain.SelectTemplate(p, concrete, ds.templates)
+	template, catalog, err := u.view(ctx, p, concrete, value, ds)
 	if err != nil {
 		return domain.Page{}, err
 	}
-	// 描く前に、テンプレートと JS が読む欄を、Concrete とデザイントークンに静的に照らす
+	// 描く前に、テンプレートと JS が読む欄を、Concrete とデザイントークンに静的に照らす。
+	// カタログの .Value はインスタンスでなくカタログの値なので、.Tokens の欄だけを照らす
 	references, err := u.Renderer.References(template)
 	if err != nil {
 		return domain.Page{}, err
 	}
+	if catalog != nil {
+		references = slices.DeleteFunc(references, func(r domain.Reference) bool { return r.Root != "Tokens" })
+	}
 	if err := domain.CheckReferences(template, concrete, ds.tokens, references); err != nil {
 		return domain.Page{}, err
+	}
+	if catalog != nil {
+		value = catalog
 	}
 	target, err := domain.NewPath(path.Join(out.String(), strings.TrimSuffix(p.String(), ".json")+".html"))
 	if err != nil {
 		return domain.Page{}, at(p, err)
 	}
 	return domain.Page{Out: target, Template: template, Value: value, Tokens: ds.tokens}, nil
+}
+
+// view は、描くテンプレートを返す。インスタンスがデザインシステム（x-view が design-system）なら、Semantic Agent Schema が
+// 持つカタログのテンプレートと、カタログの値を返す。それ以外は x-view で、使う側のテンプレートを選ぶ。
+func (u Render) view(ctx context.Context, p domain.Path, concrete domain.Concrete, value any, ds designSystem) (domain.Template, map[string]any, error) {
+	if concrete.ID() != u.DesignSystemID || concrete.View() != "design-system" {
+		template, err := domain.SelectTemplate(p, concrete, ds.templates)
+		return template, nil, err
+	}
+	object, _ := value.(map[string]any) // 形は design-system.schema.json が決めている
+	set, results, err := u.checkedTokens(ctx, p, object)
+	if err != nil {
+		return domain.Template{}, nil, err
+	}
+	catalog, err := domain.Catalog(object, concrete.Content(), set.list, set.order, results)
+	if err != nil {
+		return domain.Template{}, nil, err
+	}
+	embedded, err := domain.NewPath("semantic-agent-schema/catalog.html")
+	if err != nil {
+		return domain.Template{}, nil, err
+	}
+	return domain.Template{Path: embedded, Text: u.CatalogTemplate}, catalog, nil
 }
 
 // overlaps は、書き出す先が入力と重なれば out_overlap を返す。重なるのは、書き出す path が範囲の path か

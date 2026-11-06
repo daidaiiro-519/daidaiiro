@@ -14,6 +14,8 @@ type Token struct {
 	Value     any
 	Alias     bool
 	Inherited bool
+	// Description は、トークンの $description。無ければ空
+	Description string
 }
 
 // ResolveTokens は、ドメインサービス「レンダラー」の、デザイントークンの機械的な検証。JSON Schema で書けない決まり
@@ -46,10 +48,11 @@ func ResolveTokens(tokens any) (any, []Token, error) {
 
 // rawToken は、別名を解く前のトークン。
 type rawToken struct {
-	location Pointer
-	ownType  string
-	inherit  string
-	value    any
+	location    Pointer
+	ownType     string
+	inherit     string
+	value       any
+	description string
 }
 
 type resolver struct {
@@ -72,9 +75,10 @@ func (r *resolver) collect(node any, at []string, inherited string) {
 		}
 		path := append(slices.Clone(at), key)
 		if _, isToken := child["$value"]; isToken {
-			ownType, _ := child["$type"].(string) // 無ければ空
+			ownType, _ := child["$type"].(string)            // 無ければ空
+			description, _ := child["$description"].(string) // 無ければ空
 			r.tokens[strings.Join(path, ".")] = rawToken{
-				location: PointerOf(path...), ownType: ownType, inherit: inherited, value: child["$value"],
+				location: PointerOf(path...), ownType: ownType, inherit: inherited, value: child["$value"], description: description,
 			}
 			continue
 		}
@@ -95,7 +99,7 @@ func (r *resolver) resolve(key string, visiting []string) (Token, error) {
 		if t == "" {
 			return Token{}, &Failure{Code: SchemaViolation, InstanceLocation: raw.location.String(), Message: key + " の型が決まらない（$type もグループの $type も無い）"}
 		}
-		return Token{Location: raw.location, Type: t, Value: raw.value, Inherited: raw.ownType == ""}, nil
+		return Token{Location: raw.location, Type: t, Value: raw.value, Inherited: raw.ownType == "", Description: raw.description}, nil
 	}
 	if slices.Contains(visiting, key) {
 		return Token{}, &Failure{Code: TokenAliasInvalid, InstanceLocation: at.String(), Message: "別名が輪になっている：" + strings.Join(append(visiting, key), " → ")}
@@ -119,7 +123,7 @@ func (r *resolver) resolve(key string, visiting []string) (Token, error) {
 	if declared != "" && declared != resolved.Type {
 		return Token{}, &Failure{Code: TokenAliasInvalid, InstanceLocation: at.String(), Message: key + " の型 " + declared + " と、別名の先 {" + target + "} の型 " + resolved.Type + " が違う"}
 	}
-	return Token{Location: raw.location, Type: resolved.Type, Value: resolved.Value, Alias: true, Inherited: raw.ownType == ""}, nil
+	return Token{Location: raw.location, Type: resolved.Type, Value: resolved.Value, Alias: true, Inherited: raw.ownType == "", Description: raw.description}, nil
 }
 
 // aliasOf は、値が {group.token} の形の別名なら、その名前を返す。
@@ -133,7 +137,7 @@ func aliasOf(value any) (string, bool) {
 
 // tree は、別名を解いた値の木を返す。テンプレートには、この木を .Tokens として渡す。
 // トークンは、どれも css（型から作る CSS の文字列）を持つオブジェクトにする。値がオブジェクトの型（color ・ dimension ・
-// duration）は、その値に css を足し、ほかの型は {"value": 値, "css": …} にする。
+// duration）は、その値に css と description（$description。無ければ空文字列）を足し、ほかの型は {"value": 値, "css": …, "description": …} にする。
 func tree(node any, at []string, resolved map[string]Token) any {
 	object, ok := node.(map[string]any)
 	if !ok {
@@ -167,11 +171,11 @@ func sortedTokenKeys(tokens map[string]rawToken) []string {
 func withCSS(token Token) map[string]any {
 	css := CSSOf(token.Type, token.Value)
 	if object, ok := token.Value.(map[string]any); ok {
-		out := map[string]any{"css": css}
+		out := map[string]any{"css": css, "description": token.Description}
 		for k, v := range object {
 			out[k] = v
 		}
 		return out
 	}
-	return map[string]any{"value": token.Value, "css": css}
+	return map[string]any{"value": token.Value, "css": css, "description": token.Description}
 }

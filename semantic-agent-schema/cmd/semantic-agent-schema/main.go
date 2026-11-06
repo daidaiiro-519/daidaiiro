@@ -121,10 +121,24 @@ func openRender(ctx context.Context, schemas []domain.Path) (rendering.Render, e
 	if err != nil {
 		return rendering.Render{}, err
 	}
-	concretes := files.NewSchemas(top, schemas, map[string][]byte{publishedlanguage.AbstractID: abstract})
+	designSystem, err := publishedlanguage.Read("design-system.schema.json")
+	if err != nil {
+		return rendering.Render{}, err
+	}
+	designTokens, err := publishedlanguage.Read("design-tokens.schema.json")
+	if err != nil {
+		return rendering.Render{}, err
+	}
+	catalog, err := publishedlanguage.Read(publishedlanguage.CatalogTemplate)
+	if err != nil {
+		return rendering.Render{}, err
+	}
+	concretes := files.NewSchemas(top, schemas, map[string][]byte{
+		publishedlanguage.AbstractID: abstract, publishedlanguage.DesignSystemID: designSystem, publishedlanguage.DesignTokensID: designTokens,
+	})
 	return rendering.Render{
 		Documents: files.NewDocuments(top), Schemas: concretes, Validator: schemacheck.New(concretes.Content),
 		Renderer: templates.New(top), AbstractID: publishedlanguage.AbstractID, DesignSystemID: publishedlanguage.DesignSystemID,
-		DesignTokensID: publishedlanguage.DesignTokensID,
+		DesignTokensID: publishedlanguage.DesignTokensID, CatalogTemplate: string(catalog),
 	}, nil
 }

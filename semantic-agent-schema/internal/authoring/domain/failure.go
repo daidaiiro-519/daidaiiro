@@ -28,6 +28,8 @@ const (
 	TemplateInvalid          code = "template_invalid"
 	TemplateReferenceMissing code = "template_reference_missing"
 	TokenAliasInvalid        code = "token_alias_invalid"
+	LightDarkMismatch        code = "light_dark_mismatch"
+	ContrastInsufficient     code = "contrast_insufficient"
 	OutOverlap               code = "out_overlap"
 	FileNotFound             code = "file_not_found"
 	NotInGit                 code = "not_in_git"

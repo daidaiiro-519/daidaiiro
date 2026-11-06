@@ -8,7 +8,7 @@ import (
 	"errors"
 )
 
-//go:embed v1/*.json
+//go:embed v1/*.json v1/*.html
 var files embed.FS
 
 // 公開された言葉のスキーマの $id。v1/*.json の $id と同じ。
@@ -36,7 +36,6 @@ var Schemas = []string{
 	"search-response.schema.json",
 	"design-system.schema.json",
 	"design-tokens.schema.json",
-	"template-language.json",
 }
 
 // Read は、v1 のファイルのバイト列を返す。無い名前なら error を返す。
@@ -61,3 +60,7 @@ func Schema(id string) (map[string]any, error) {
 	}
 	return nil, errors.New("no published schema " + id)
 }
+
+// CatalogTemplate は、デザインシステムのカタログ（x-view が design-system のインスタンス）を描くテンプレートのファイル名。
+// カタログは Semantic Agent Schema が持つので、使う側の templates には書かない。
+const CatalogTemplate = "catalog.html"

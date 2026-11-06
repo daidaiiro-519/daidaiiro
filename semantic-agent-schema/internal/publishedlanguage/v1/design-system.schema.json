@@ -1,33 +1,212 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "urn:semantic-agent-schema:abstract:v1",
   "$id": "urn:semantic-agent-schema:design-system:v1",
   "title": "デザインシステム",
-  "description": "描画で使う側が渡す、テンプレートとデザイントークンの集まり。契約（この形とテンプレートの記法）は Semantic Agent Schema が決め、内容は使う側が渡す。",
+  "description": "描画で使う側が渡す、名前 ・ テンプレート ・ デザイントークン ・ 文字と地の組の集まり。契約（この形とテンプレートの記法）は Semantic Agent Schema が決め、内容は使う側が渡す。",
+  "x-view": "design-system",
+  "x-prompt": {
+    "meaning": "デザインシステムは、規模が大きくなっても見た目の一貫性を保ち、重複を減らし、作り手と AI が同じ言葉で見た目を語るための基準の集まりである。一般には style guide ・ component library ・ pattern library から成る。この契約が受け取るのは、そのうち描画に使う部分、つまりデザイントークン（見た目の値）と、出力の形ごとのテンプレートと、文字と地の組である。指針 ・ 原則 ・ 部品 ・ 部品の組み合わせ方は、この契約の外に置く",
+    "when": "Skill や Agent の出力を HTML に描くための、見た目の基準を決めるとき",
+    "rules": [
+      {
+        "id": "values-in-tokens",
+        "rule": "テンプレートに色 ・ 寸法 ・ 書体の値を直接書かず、.Tokens から引く",
+        "why": "値がテンプレートに散ると、見た目を変えるときに全テンプレートを直すことになり、明暗の切り替えも効かなくなるため",
+        "check": "このテンプレートに、色 ・ 寸法 ・ 書体の値を直接書いた所は無いか",
+        "related_fields": [],
+        "bad": [
+          {
+            "value": "color:#1d2321 ・ padding:16px"
+          }
+        ],
+        "good": [
+          {
+            "value": "color:{{.Tokens.color.light.ink.css}}"
+          }
+        ]
+      },
+      {
+        "id": "one-meaning-per-token",
+        "rule": "1つのトークンには1つの用途だけを持たせ、用途を $description に書く",
+        "why": "1つのトークンを複数の用途に使うと、片方の用途で値を変えたときにもう片方も変わってしまうため",
+        "check": "各トークンは用途が1つで、$description にその用途が書いてあるか",
+        "related_fields": [],
+        "bad": [
+          {
+            "value": "panel を、面の地の色と強調の枠の色の両方に使う"
+          }
+        ],
+        "good": [
+          {
+            "value": "面の地の色は panel、強調の枠の色は accent と、用途ごとにトークンを分ける"
+          }
+        ]
+      },
+      {
+        "id": "contrast-covers-text",
+        "rule": "テンプレートで文字を置く地の組は、どれも contrast に書く",
+        "why": "書かれていない組は、文字の読みやすさ（WCAG 2.2 の 1.4.3、比 4.5:1）を描画が確かめられないため",
+        "check": "テンプレートで文字を置く、文字の色と地の色の組は、どれも contrast に在るか",
+        "related_fields": [],
+        "bad": [
+          {
+            "value": "テンプレートで muted の文字を bg の上に置いているのに、contrast に muted と bg の組が無い"
+          }
+        ],
+        "good": [
+          {
+            "value": "テンプレートで文字を置く組（ink と bg ・ muted と bg など）を、すべて contrast に書く"
+          }
+        ]
+      }
+    ]
+  },
   "type": "object",
   "required": [
+    "$schema",
+    "name",
     "templateLanguage",
     "templates",
     "tokens"
   ],
   "additionalProperties": false,
   "properties": {
+    "$schema": {
+      "const": "urn:semantic-agent-schema:design-system:v1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "x-prompt": {
+        "meaning": "デザインシステムの名前。カタログの見出しに出る",
+        "when": "デザインシステムに名前を付けるとき",
+        "rules": []
+      }
+    },
     "templateLanguage": {
-      "description": "テンプレートの記法。template-language.json と同じ名前と版を書く",
-      "$ref": "urn:semantic-agent-schema:template-language:v1"
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "x-prompt": {
+        "meaning": "テンプレートの記法。使う処理系の名前と版。Go 標準の html/template で、関数は足さず、テンプレートに渡すのは .Value（インスタンス）と .Tokens（デザイントークン）だけ。無い名前を引くと描画は失敗する（missingkey=error）",
+        "when": "テンプレートを書く記法を決めるとき",
+        "rules": []
+      },
+      "properties": {
+        "name": {
+          "const": "html/template"
+        },
+        "version": {
+          "const": "go1.27"
+        }
+      }
     },
     "templates": {
-      "description": "テンプレート。キーは Concrete のルートスキーマの x-view の名前、値はテンプレートのファイルの path（デザインシステムのファイルのあるディレクトリからの相対で、working tree の中だけ）",
       "type": "object",
       "minProperties": 1,
+      "x-prompt": {
+        "meaning": "出力の形ごとのテンプレート。キーは出力の形の名前、値はテンプレートのファイルの path。design-system は Semantic Agent Schema のカタログの名前なので、キーに書けない",
+        "when": "出力の形ごとに、見た目を決めるテンプレートを置くとき",
+        "rules": [
+          {
+            "id": "templates-key-is-view",
+            "rule": "templates のキーは、描く Concrete のルートスキーマの x-view と同じ文字列にする",
+            "why": "x-view と違うと、描画がテンプレートを選べず template_missing になるため",
+            "check": "このキーは、描く Concrete の x-view と同じ文字列か",
+            "related_fields": [],
+            "bad": [
+              {
+                "value": "page（Concrete の x-view は answer）"
+              }
+            ],
+            "good": [
+              {
+                "value": "answer（Concrete の x-view は answer）"
+              }
+            ]
+          }
+        ]
+      },
       "additionalProperties": {
         "type": "string",
         "minLength": 1,
-        "pattern": "^[^/]"
+        "pattern": "^[^/]",
+        "x-prompt": {
+          "meaning": "テンプレートのファイルの path。デザインシステムのファイルのあるディレクトリからの相対で、working tree の中だけ",
+          "when": "出力の形のテンプレートのファイルを指すとき",
+          "rules": []
+        }
+      },
+      "propertyNames": {
+        "not": {
+          "const": "design-system"
+        }
       }
     },
     "tokens": {
-      "description": "デザイントークン（見た目の値）。形は design-tokens.schema.json。テンプレートには、別名を解決した値を .Tokens で渡す（$value は書かない）",
-      "$ref": "urn:semantic-agent-schema:design-tokens:v1"
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/].*\\.tokens\\.json$",
+      "x-prompt": {
+        "meaning": "デザイントークンのファイルの path。デザインシステムのファイルのあるディレクトリからの相対で、working tree の中だけ。拡張子は Design Tokens Format Module が勧める .tokens.json。ファイルの形は design-tokens.schema.json で、ファイルに $schema は要らない（この欄が、どの契約かを決める）",
+        "when": "テンプレートが読む見た目の値のファイルを指すとき",
+        "rules": []
+      }
+    },
+    "contrast": {
+      "type": "array",
+      "minItems": 1,
+      "x-prompt": {
+        "meaning": "文字と地の組の並び。文字の色と地の色を、color.light ・ color.dark の下のトークンの名前で書く。描画が明暗の両方で比を計算し、4.5:1（WCAG 2.2 の 1.4.3）に満たなければ違反にする",
+        "when": "テンプレートで文字を置く地の組を決めるとき",
+        "rules": []
+      },
+      "items": {
+        "type": "object",
+        "x-prompt": {
+          "meaning": "文字と地の組1つ。文字の色のトークンと、その文字を置く地の色のトークン、使い道",
+          "when": "文字を置く地ごとに、組を足すとき",
+          "rules": []
+        },
+        "required": [
+          "text",
+          "background",
+          "use"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "x-prompt": {
+              "meaning": "文字の色のトークンの名前。color.light ・ color.dark の下の名前",
+              "when": "文字の色を指すとき",
+              "rules": []
+            }
+          },
+          "background": {
+            "type": "string",
+            "minLength": 1,
+            "x-prompt": {
+              "meaning": "地の色のトークンの名前。color.light ・ color.dark の下の名前",
+              "when": "地の色を指すとき",
+              "rules": []
+            }
+          },
+          "use": {
+            "type": "string",
+            "minLength": 1,
+            "x-prompt": {
+              "meaning": "その組をどこに使うか",
+              "when": "組の使い道を書くとき",
+              "rules": []
+            }
+          }
+        }
+      }
     }
   }
 }

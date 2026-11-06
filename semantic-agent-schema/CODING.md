@@ -256,16 +256,21 @@ K100 は、いま goroutine を起こさないと決めている。K102〜K104 �
 
 ### 2.15 デザイントークンの契約
 
-デザインシステムの `tokens` は、W3C Design Tokens Community Group の Design Tokens Format Module 2025.10（https://www.designtokens.org/TR/2025.10/format/ 、色は Color module 2025.10 https://www.designtokens.org/TR/2025.10/color/）の形にする。識別子は原文の文字列で照合した。
+デザインシステムの `tokens` が指すトークンのファイル（`.tokens.json`）は、W3C Design Tokens Community Group の Design Tokens Format Module 2025.10（https://www.designtokens.org/TR/2025.10/format/ 、色は Color module 2025.10 https://www.designtokens.org/TR/2025.10/color/）の形にする。識別子は原文の文字列で照合した。
 
 | ID | こうする | 種類 | 出どころ | 原文の引用 |
 |---|---|---|---|---|
 | K160 | トークンは `$value` を持つオブジェクト、グループは `$value` を持たないオブジェクト。性質は `$type` ・ `$description` ・ `$deprecated` ・ `$extensions`、グループの根のトークンは `$root`。名前は `$` で始めず、`{` ・ `}` ・ `.` を含まない | Design Tokens Format Module | format 5.1 ・ 5.1.1 ・ 6.1 ・ 6.2 | An object with a $value property is a token. |
-| K161 | 型は、値の形を機械的に確かめられる `color` ・ `dimension` ・ `fontFamily` ・ `fontWeight` ・ `duration` ・ `cubicBezier` ・ `number` だけ。合成の型（shadow など）は扱わない。値の形は `design-tokens.schema.json` の `$defs` の型ごとの形で確かめる（color は colorSpace の一覧 ・ 成分3つが数か none ・ alpha が 0〜1 ・ hex が6桁。色空間ごとの成分の範囲は確かめない。dimension の unit は px か rem、duration の unit は ms か s、fontWeight は 1〜1000 か原文の名前、cubicBezier の x は 0〜1） | Design Tokens Format Module | format 8 ・ color 4.1 ・ 4.2 | |
+| K161 | 型は、値の形を機械的に確かめられる `color` ・ `dimension` ・ `fontFamily` ・ `fontWeight` ・ `duration` ・ `cubicBezier` ・ `number` だけ。合成の型（shadow など）は扱わない。値の形は `design-tokens.schema.json` の型ごとの形で確かめる（color は colorSpace の一覧 ・ 成分3つが数か none ・ alpha が 0〜1 ・ hex が6桁。色空間ごとの成分の範囲は確かめない。dimension の unit は px か rem、duration の unit は ms か s、fontWeight は 1〜1000 か原文の名前、cubicBezier の x は 0〜1） | Design Tokens Format Module | format 8 ・ color 4.1 ・ 4.2 | |
 | K162 | 別名は `{group.token}` の形だけを扱う。`$ref`（JSON Pointer）・ `$extends` は扱わない（JSON Schema が拒む） | このプロジェクト | 利用者の指示（2026-11-05） | |
 | K163 | JSON Schema で書けない決まり（グループから受け継ぐ `$type` ・ 別名の先が在るトークンか ・ 輪になっていないか ・ 別名の先の型が合うか ・ 型が決まらないトークン）は、ドメインサービス「レンダラー」の `ResolveTokens` が確かめる。別名の違反は `token_alias_invalid`、型が決まらないトークンと、受け継いだ型の値の形の違反は `schema_violation` | このプロジェクト | 利用者の指示（2026-11-05） | |
 | K164 | テンプレートには、別名を解いた値の木（グループは名前から子へ、トークンは値。`$` で始まる性質は除く）を `.Tokens` で渡す。テンプレートに `$value` を書かせない。テンプレートと JS の参照は、この木に照らす | このプロジェクト | 利用者の指示（2026-11-05） | |
 | K165 | 描画は翻訳ツールの役を担い、トークンの型から CSS の文字列 `css` を作って、別名を解いた値の木の各トークンに足す（format 3.4「A translation tool might reference a token's type to convert the source value into the correct platform-specific format.」）。dimension ・ duration は数と単位、color は hex（alpha が 1 でないか hex が無いときは CSS Color 4 の関数：hsl ・ hwb ・ lab ・ lch ・ oklab ・ oklch はその名前の関数、ほかは `color(<色空間> …)`、alpha は ` / a`）、fontFamily は空白を含む名前を引用符で囲んで `, ` でつなぎ、fontWeight は数（名前は表の数）、cubicBezier は `cubic-bezier(a, b, c, d)`、number は数。値がオブジェクトの型（color ・ dimension ・ duration）はその値に `css` を足し、ほかの型は `{"value": 値, "css": …}` にする | Design Tokens Format Module | format 3.4 ・ 8 | A translation tool might reference a token's type to convert the source value into the correct platform-specific format. |
+
+| K166 | デザインシステムの `tokens` は、トークンのファイルのパス（デザインシステムのファイルのあるディレクトリからの相対、working tree の中だけ、`.tokens.json` で終わる）。ファイルに `$schema` は書かなくてよく、render が読むときに `design-tokens` の契約を補って検証する。どの契約かは `tokens` の欄で決まる | Design Tokens Format Module | format 4 ・ 4.2 | The following file extensions are recommended by this spec: .tokens .tokens.json |
+| K167 | render は、`color.light` と `color.dark` の下のトークンの名前がそろっていなければ `light_dark_mismatch` で止まる。`contrast` の各組は、明暗の両方で WCAG 2.2 の relative luminance から比を計算し、4.5:1 未満なら `contrast_insufficient` で止まる。どちらも機械で確かめるので、`x-prompt` の rules に入れない | WCAG 2.2 | 1.4.3 | The visual presentation of text and images of text has a contrast ratio of at least 4.5:1 |
+| K168 | x-view が `design-system` のインスタンスは、Semantic Agent Schema が埋め込んだカタログのテンプレートで描く。使う側は `templates` に `design-system` のキーを書けない。カタログの `.Value` は、インスタンス ・ 契約の `x-prompt` ・ `contrast` の比と合否から作る | このプロジェクト | 利用者の指示（2026-11-07） | |
+| K169 | カタログの外枠は、テンプレートの中に書いた Semantic Agent Schema 自身の値で描く。使う側のトークンは見本（色 ・ 文字と地の組 ・ 書体 ・ 寸法）にだけ使い、名前を決め打ちしない。どの group と名前でも描ける | このプロジェクト | 本質 W4 | |
 
 ### 2.16 拡張項目を書いてよい所
 
