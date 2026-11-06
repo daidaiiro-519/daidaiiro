@@ -9,7 +9,7 @@ progress = json.loads((D / "progress.json").read_text())
 essence = json.loads((D / "essence" / "essence.json").read_text())
 figure = (D / "essence" / "figs" / "dependencies.svg").read_text()
 
-LABEL = {"done": "済み", "doing": "進行中", "todo": "まだ"}
+LABEL = {"done": "済み", "review": "確認待ち", "doing": "進行中", "todo": "まだ"}
 PLACE = {"essence": "本質", "abstract": "抽象モデリング", "concrete": "具体モデリング"}
 
 STYLE = """<style>
@@ -24,13 +24,13 @@ h1{font-size:1.5rem;margin:0;text-wrap:balance}h2{font-size:1.1rem;margin:0}h3{f
 .step{display:grid;gap:4px;align-content:start;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;text-decoration:none;min-width:0}
 .step .n{font-size:.75rem;color:var(--soft)}.step b{font-size:.9rem;line-height:1.4}
 .tag{justify-self:start;font-size:.72rem;font-weight:700;padding:0 8px;border-radius:999px}
-.done{background:var(--accent-bg);color:var(--accent)}.doing{background:var(--doing-bg);color:var(--doing)}.todo{background:var(--todo-bg);color:var(--todo)}
-.step.is-doing{border:2px solid var(--doing)}.step.is-done{border-color:var(--accent)}
+.done{background:var(--accent-bg);color:var(--accent)}.review{background:var(--doing-bg);color:var(--doing)}.doing{background:var(--doing-bg);color:var(--doing)}.todo{background:var(--todo-bg);color:var(--todo)}
+.step.is-doing,.step.is-review{border:2px solid var(--doing)}.step.is-done{border-color:var(--accent)}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px;min-width:0}
-section.is-doing{border:2px solid var(--doing)}section.is-todo{opacity:.75}
+section.is-doing,section.is-review{border:2px solid var(--doing)}section.is-todo{opacity:.75}
 table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.8rem}
 .tw{overflow-x:auto}.fig{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;max-width:640px;overflow-x:auto}.fig svg{width:100%;height:auto}
-.head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media (max-width:640px){.ba{grid-template-columns:minmax(0,1fr)}}.ba>div{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;min-width:0}.head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 </style>"""
 
 
@@ -54,14 +54,37 @@ def step1():
     )
 
 
+def step2(m):
+    fig = (D / m["figure"]).read_text()
+    ctx = [[h(c["id"]), h(c["name"]), h(c["kind"]), h(c["does"]), h(c["why"])] for c in m["contexts"]]
+    rel = [[h(r["from"]) + " → " + h(r["to"]), h(r["type"]), h(r["note"])] for r in m["relations"]]
+    terms = [[h(t["term"]) + ("（提案）" if t.get("proposal") else ""), h(t["means"]), h(t["not"])] for t in m["terms"]]
+    scenes = "".join(
+        f'<h3>{h(sc["name"])}</h3><div class="ba"><div><b>区切りが無いと</b><p>{h(sc["before"])}</p></div><div><b>区切ると</b><p>{h(sc["after"])}</p></div></div><p class="soft">{h(sc["why"])}</p>'
+        for sc in m["scenes"]
+    )
+    fx = m["essence_fix"]
+    return (
+        f'<h3>区切られた文脈の地図</h3><div class="fig">{fig}</div>'
+        + table(["id", "文脈", "区分", "何をするか", "分ける理由"], ctx)
+        + "<h3>文脈どうしの関係</h3>" + table(["関係", "型", "補足"], rel)
+        + "<h3>言葉（ユビキタス言語の候補）</h3>" + table(["語", "意味", "使わない使い方"], terms)
+        + "<h3>この区切りで変わる場面</h3>" + scenes
+        + f'<h3>本質の直し（提案）</h3>' + table(["id", "いま", "直したあと", "理由"], [[fx["id"], h(fx["before"]), h(fx["after"]), h(fx["why"])]])
+        + "<h3>まだ決めていないこと</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["open"])
+        + "<h3>段3で確かめること</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["step3_checks"])
+        + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
+    )
+
+
 def body(step):
     if step["n"] == 1:
         return step1()
     data = D / ("abstract-modeling" if step["place"] == "abstract" else "concrete-modeling") / "model.json"
     if data.exists():
         part = json.loads(data.read_text()).get(f"step{step['n']}")
-        if part:
-            return part.get("html", "")
+        if part and step["n"] == 2:
+            return step2(part)
     return f'<p class="soft">完成イメージ：{h(step["deliverable"])}</p>'
 
 
