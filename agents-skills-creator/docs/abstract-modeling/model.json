@@ -31,7 +31,7 @@
     "name": "AI ツール",
     "kind": "外",
     "inside": false,
-    "does": "置かれた Skill と Agent の定義を読み、呼ぶ（Claude Code ・ Codex など）",
+    "does": "置かれた Skill と Agent の定義を読み、Skill を使用する（Claude Code ・ Codex など）",
     "why": ""
    },
    {
@@ -79,25 +79,25 @@
   ],
   "terms": [
    {
-    "term": "呼ぶ",
+    "term": "使用する",
     "means": "Agent が Skill を使うこと。Agent と Skill の間の関係はこの語で書く",
     "not": "「依存」と書かない（パッケージの依存とまざる）",
-    "proposal": true
+    "proposal": false
    },
    {
     "term": "依存",
     "means": "パッケージが、ほかのパッケージやツール（Semantic Agent Schema の版など）を必要とすること。C2 の語",
-    "not": "Agent と Skill の間の関係には使わない",
+    "not": "Agent と Skill の間の関係には使わない（「使用する」と書く）",
     "proposal": true
    },
    {
     "term": "Agent",
-    "means": "Skill を呼んで組み合わせるオーケストレーター。元データは AI ツールに依存しない形で1つ",
+    "means": "Skill を使用して組み合わせるオーケストレーター。元データは AI ツールに依存しない形で1つ",
     "not": "AI ツールごとの形は「Agent の定義」と呼ぶ（置いた物）"
    },
    {
     "term": "Agent 基盤",
-    "means": "Agent と、それが呼ぶ Skill の組み合わせ全体",
+    "means": "Agent と、それが使用する Skill の組み合わせ全体",
     "not": "Agent 1つを指さない"
    },
    {
@@ -140,7 +140,7 @@
    {
     "name": "「依存」の1文が2通りに読める",
     "before": "Creator は Semantic Agent Schema に依存する。Skill は何にも依存しない。",
-    "after": "Creator のパッケージは Semantic Agent Schema に依存する（パッケージの依存）。Skill はほかの Skill を呼ばない。",
+    "after": "Creator のパッケージは Semantic Agent Schema に依存する（パッケージの依存）。Skill はほかの Skill を使用しない。",
     "why": "段1で、私が「依存しない」をツールの依存まで広げて読み違えた（W7 で直した）"
    },
    {
@@ -159,7 +159,7 @@
   "essence_fix": {
    "id": "D3",
    "before": "Agent は、AI ツールごとの Agent の定義で、Skill を呼んで組み合わせるオーケストレーターである",
-   "after": "Agent は、Skill を呼んで組み合わせるオーケストレーターである。AI ツールごとの形は Agent の定義と呼び、Agent の元データから描画して置いた物である",
+   "after": "Agent は、Skill を使用して組み合わせるオーケストレーターである。AI ツールごとの形は Agent の定義と呼び、Agent の元データから描画して置いた物である",
    "why": "D8（元データは AI ツールに依存しない形で1つ）と食い違って読めた"
   },
   "open": [

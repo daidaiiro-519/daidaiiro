@@ -80,6 +80,14 @@
     "今回はスキーマ駆動でagents基盤を作成できるパッケージのようなもので提供できないかなと思ってるんで。"
    ],
    "about": "Creator を何として提供するか"
+  },
+  {
+   "id": "W10",
+   "date": "2026-11-06",
+   "lines": [
+    "呼ぶと言うかagentsが使用するって感じだよね"
+   ],
+   "about": "Agent と Skill の関係の語"
   }
  ],
  "decisions": [
@@ -92,7 +100,7 @@
   },
   {
    "id": "D2",
-   "text": "Skill は Agent にも、ほかの Skill にも依存しない。Skill は単独で呼ばれても動く",
+   "text": "Skill は Agent にも、ほかの Skill にも依存しない。Skill は単独で使用されても動く",
    "basis": [
     "W3",
     "W7"
@@ -107,10 +115,11 @@
   },
   {
    "id": "D4",
-   "text": "Skill から Skill を呼ばない。Skill の組み合わせは Agent だけが持つ",
+   "text": "Skill はほかの Skill を使用しない。Skill の組み合わせは Agent だけが持つ",
    "basis": [
     "W3",
-    "W4"
+    "W4",
+    "W10"
    ]
   },
   {
