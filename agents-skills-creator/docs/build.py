@@ -75,7 +75,7 @@ def step2(m):
         + "<h3>この区切りで変わる場面</h3>" + scenes
         + "<h3>決めたことと、退けた案</h3>" + table(["論点", "採ったもの", "理由", "退けた案と、戻す条件"], dec)
         + "<details><summary>言葉（ユビキタス言語の候補）</summary>" + table(["語", "意味", "使わない使い方"], terms) + "</details>"
-        + "<h3>本質の直し（提案）</h3>" + table(["id", "いま", "直したあと", "理由"], [[fx["id"], h(fx["before"]), h(fx["after"]), h(fx["why"])]])
+        + ("<h3>本質の直し（反映済み）</h3>" if fx.get("applied") else "<h3>本質の直し（提案）</h3>") + table(["id", "いま", "直したあと", "理由"], [[fx["id"], h(fx["before"]), h(fx["after"]), h(fx["why"])]])
         + "<h3>段3で書くユースケースの候補</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["usecases_next"])
         + "<h3>まだ決めていないこと</h3>" + "".join(f"<p>・{h(o)}</p>" for o in m["open"])
         + f'<p class="soft">通したもの：{h(" ／ ".join(m["reviewed_by"]))}</p>'
