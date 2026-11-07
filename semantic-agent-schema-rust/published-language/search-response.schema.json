@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:semantic-agent-schema:search-response:v1",
+  "title": "検索の response",
+  "description": "AI が検索の prompt に従い、問いに合う instance location を探して、search --matches で渡す JSON。出どころ（path と、prompt から写した内容のハッシュ）と理由を持つ。",
+  "type": "object",
+  "required": [
+    "matches"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "hash",
+          "instanceLocation",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "prompt の documents の path",
+            "type": "string",
+            "minLength": 1,
+            "x-prompt": {
+              "meaning": "prompt の documents の path",
+              "when": "問いに合う instance location を探し終えて、response を作るとき",
+              "rules": []
+            }
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "prompt の documents の hash をそのまま写す",
+            "x-prompt": {
+              "meaning": "prompt の documents の hash をそのまま写す",
+              "when": "問いに合う instance location を探し終えて、response を作るとき",
+              "rules": []
+            }
+          },
+          "instanceLocation": {
+            "type": "string",
+            "pattern": "^(/([^~/]|~[01])*)*$",
+            "description": "問いに合う instance location",
+            "x-prompt": {
+              "meaning": "問いに合う instance location",
+              "when": "問いに合う instance location を探し終えて、response を作るとき",
+              "rules": []
+            }
+          },
+          "reason": {
+            "description": "問いに合う理由",
+            "type": "string",
+            "minLength": 1,
+            "x-prompt": {
+              "meaning": "問いに合う理由。問いに照らして書く",
+              "when": "問いに合う instance location を探し終えて、response を作るとき",
+              "rules": []
+            }
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "問いに合う instance location の並び",
+        "when": "問いに合う instance location を探し終えて、response を作るとき",
+        "rules": []
+      }
+    }
+  },
+  "x-prompt": {
+    "meaning": "AI が検索の prompt に従って作る response。問いに合う instance location を、出どころ（path と内容のハッシュ）と理由を付けて並べる",
+    "when": "検索の prompt を受け取り、探し終えて search --matches で渡すとき",
+    "rules": []
+  }
+}

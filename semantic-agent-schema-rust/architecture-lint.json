@@ -7,6 +7,7 @@
     {"name": "application", "nodes": ["semantic-agent-schema-application"]},
     {"name": "adapters", "nodes": ["semantic-agent-schema-adapters"]},
     {"name": "serde_json", "nodes": ["serde_json"]},
+    {"name": "jsonschema", "nodes": ["jsonschema"]},
     {"name": "sha2", "nodes": ["sha2"]},
     {"name": "serde", "nodes": ["serde"]}
   ],
@@ -14,6 +15,7 @@
     {"from": "domain", "to": ["serde_json", "sha2"]},
     {"from": "application", "to": ["domain", "serde"]},
     {"from": "adapters", "to": ["application", "domain"]},
-    {"from": "adapters", "to": ["serde_json"], "kinds": ["dev"], "description": "シナリオ JSON を読む試験だけ"}
+    {"from": "adapters", "to": ["serde_json"], "kinds": ["dev"], "description": "シナリオ JSON を読む試験だけ"},
+    {"from": "adapters", "to": ["jsonschema"], "kinds": ["dev"], "description": "公開された言葉のスキーマを検査する試験だけ"}
   ]
 }
