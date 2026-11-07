@@ -5,7 +5,7 @@
 
 - [基盤を巡るユースケース駆動の探索の経緯](ucdm-sas-foundation-process.md) ── 2026-11-07。ユースケースから不変条件 ・ 担保 ・ 文脈 ・ 集約を導いた道筋と、進め方で分かったこと。`$ref` の承認待ち。ユースケース駆動ドメインモデリングの事例
 - [ddd-advisor の回答を図と差分の形式にする](ddd-advisor-figure-format.md) ── 利用者の希望。基盤の作り直しのときに計画する。見本の artifact 2つ
-- [中核の言語の選び方（Go か Rust か）](core-language-choice.md) ── 2026-11-07 時点は未決。実務は Go のまま、現状を抜くと Rust。Rust で組を取れるかの試作が先
+- [中核の言語の選び方（Go か Rust か）](core-language-choice.md) ── 結論は Go のまま（差は小さい）。Rust の試作はしない
 - [Agent Skills Creator の作り直し](agents-skills-creator-rebuild.md) ── 8ステップの3まで。持ち物（Agent は agent.json だけ ・ assets は静的な資源）とデザインシステムの契約（b5d4f08b）が決まった。次は持ち物のページへ反映し、Skill と Agent の未決を出す。公開のスキーマ6つへの x-prompt は続ける（AI がインターフェースなら x-prompt を必要とする）
 - [ユースケース抽象設計モデリングと抽象コーディングのボード](usecase-modeling-coding-board.md) ── 9月のスキーマ駆動のボードと合わせて考える。20回目。Q8 の名前は use-case-driven-modeling ・ coding ・ development で承認。土台の決め直しは use-case-driven-development のボードへ
 - [AIワークショップの共同制作](ai-workshop-shared.md) ── 共通方針・制作ガイド・担当別進捗への入口。このセッションは共通導入、別セッションは企画書・オリエンテーション。
