@@ -10,7 +10,8 @@
     {"name": "jsonschema", "nodes": ["jsonschema"]},
     {"name": "sha2", "nodes": ["sha2"]},
     {"name": "rusqlite", "nodes": ["rusqlite"]},
-    {"name": "serde", "nodes": ["serde"]}
+    {"name": "serde", "nodes": ["serde"]},
+    {"name": "windows-sys", "nodes": ["windows-sys"]}
   ],
   "allow": [
     {"from": "domain", "to": ["serde_json", "sha2"]},
@@ -18,6 +19,7 @@
     {"from": "application", "to": ["serde_json"], "description": "イベントと prompt を、event と prompt のスキーマに通る JSON の値にする。x-prompt を具体スキーマの JSON から読む"},
     {"from": "adapters", "to": ["application", "domain"]},
     {"from": "adapters", "to": ["serde_json", "jsonschema"], "description": "スキーマの検査（schemacheck）と、シナリオ JSON を読む試験"},
-    {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"}
+    {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"},
+    {"from": "adapters", "to": ["windows-sys"], "description": "Windows の空きメモリを GlobalMemoryStatusEx で取る（budget）。Windows のときだけ入る依存"}
   ]
 }

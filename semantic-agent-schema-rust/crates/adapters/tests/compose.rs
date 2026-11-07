@@ -162,3 +162,60 @@ fn 記録を使わない_search_も_記録のファイルを作らない() {
         (0, false)
     );
 }
+
+/// 大きさだけが 1 TiB の文書（中身は書かない）。見積もりが予算を超える。
+fn write_huge_document(path: &Path) {
+    let file = fs::File::create(path).unwrap();
+    file.set_len(1 << 40).unwrap();
+}
+
+#[test]
+fn 予算を超える文書は_読む前に_memory_limit_exceeded_で断る() {
+    let temp = Temp::new("memory-reject");
+    let (main, _second) = repository_with_worktree(&temp);
+    write_huge_document(&main.join("huge.json"));
+    let (code, lines) = command_output(&main, &["validate", "huge.json", "--schemas", "schemas"]);
+    assert_eq!(
+        (code, lines[0]["event"].clone(), lines[0]["code"].clone()),
+        (
+            1,
+            Value::from("rejected"),
+            Value::from("memory_limit_exceeded")
+        )
+    );
+}
+
+#[test]
+fn 予算を超えて断った場合は_記録を作らない() {
+    let temp = Temp::new("memory-reject-no-record");
+    let (main, _second) = repository_with_worktree(&temp);
+    write_huge_document(&main.join("huge.json"));
+    command_output(&main, &["validate", "huge.json", "--schemas", "schemas"]);
+    assert!(
+        !main
+            .join(".git/semantic-agent-schema/records.sqlite")
+            .exists()
+    );
+}
+
+#[test]
+fn 予算を超える文書が_複数の中に1つでもあれば_断る() {
+    let temp = Temp::new("memory-reject-many");
+    let (main, _second) = repository_with_worktree(&temp);
+    fs::write(main.join("small.json"), "{}").unwrap();
+    write_huge_document(&main.join("huge.json"));
+    let (code, lines) = command_output(
+        &main,
+        &[
+            "validate",
+            "small.json",
+            "huge.json",
+            "--schemas",
+            "schemas",
+        ],
+    );
+    assert_eq!(
+        (code, lines[0]["code"].clone()),
+        (1, Value::from("memory_limit_exceeded"))
+    );
+}

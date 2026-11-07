@@ -20,6 +20,7 @@ use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
 };
 
+use crate::budget::{self, Budget};
 use crate::clock::SystemClock;
 use crate::documents::FsDocuments;
 use crate::inbound::cli::{self, Command, Invocation, ValueSource};
@@ -376,6 +377,11 @@ fn execute<R: Read, W: Write>(
         return Err(Stop::Unsupported("render"));
     }
     let workspace = locate(cwd)?;
+    // 文書を読む前に、メモリを予約する。コマンドが終わるまで持つ。取れなければ、文書を読まずに断る。
+    let _reservation = match document_paths(command) {
+        [] => None,
+        paths => Some(Budget::system().reserve(memory_needed(&workspace, paths))?),
+    };
     let documents = FsDocuments::new(workspace.root.clone());
     match command {
         Command::Create {
@@ -575,6 +581,33 @@ fn execute<R: Read, W: Write>(
         }
         Command::Render { .. } => Err(Stop::Unsupported("render")),
     }
+}
+
+/// コマンドが開く文書の path。開かないコマンド（create ・ semantic create ・ log など）は空。
+fn document_paths(command: &Command) -> &[Path] {
+    match command {
+        Command::Update { path, .. }
+        | Command::SemanticUpdate { path, .. }
+        | Command::Judge { path, .. }
+        | Command::SemanticValidate { path, .. } => std::slice::from_ref(path),
+        Command::Validate { paths, .. }
+        | Command::Search { paths, .. }
+        | Command::ReceiveMatches { paths, .. }
+        | Command::SemanticSearch { paths, .. } => paths,
+        _ => &[],
+    }
+}
+
+/// 文書を1つずつ処理するので、必要なメモリは、いちばん大きい文書の見積もりにする。
+/// 大きさを調べられない文書（無い ・ 権限が無い）は 0 バイトとして見積もる。その失敗は、読むときに返る。
+fn memory_needed(workspace: &Workspace, paths: &[Path]) -> u64 {
+    let largest = paths
+        .iter()
+        .filter_map(|path| fs::metadata(join_under(&workspace.root, path)).ok())
+        .map(|metadata| metadata.len())
+        .max()
+        .unwrap_or(0);
+    budget::estimate(largest)
 }
 
 /// 確定のない意図を、rejected として書く。あれば、コマンドは失敗で終わる。

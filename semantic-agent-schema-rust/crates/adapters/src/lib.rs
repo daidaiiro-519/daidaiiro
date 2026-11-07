@@ -1,5 +1,6 @@
 //! 外の技術に触る所すべて。
 
+pub mod budget;
 pub mod clock;
 pub mod compose;
 pub mod documents;

@@ -20,5 +20,8 @@ jsonschema.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", default-features = false, features = ["Win32_System_SystemInformation"] }
+
 [lints]
 workspace = true
