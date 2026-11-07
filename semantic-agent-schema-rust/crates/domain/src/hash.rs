@@ -1,0 +1,82 @@
+use std::fmt;
+
+use sha2::{Digest, Sha256};
+
+use crate::failure::{ErrorCode, Failure};
+
+const PREFIX: &str = "sha256:";
+const HEX_LEN: usize = 64;
+
+/// 値オブジェクト ContentHash。内容のバイト列から決まる値で、形は `sha256:<16進数 64 桁>`。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ContentHash(String);
+
+impl ContentHash {
+    /// 内容のバイト列のハッシュを返す。
+    pub fn of(content: &[u8]) -> Self {
+        let digest = Sha256::digest(content);
+        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        Self(format!("{PREFIX}{hex}"))
+    }
+
+    /// 操作の記録に残った文字列から作る。形が違えば `log_unavailable` の Failure を返す。
+    pub fn parse(value: &str) -> Result<Self, Failure> {
+        let valid = value.strip_prefix(PREFIX).is_some_and(|hex| {
+            hex.len() == HEX_LEN && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        });
+        if !valid {
+            return Err(Failure::new(
+                ErrorCode::LogUnavailable,
+                "",
+                format!("{value} はハッシュの形でない"),
+            ));
+        }
+        Ok(Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ContentHash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 空の内容のハッシュは既知の値() {
+        assert_eq!(
+            ContentHash::of(b"").as_str(),
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+
+    #[test]
+    fn 作ったハッシュは_parse_で戻る() {
+        let hash = ContentHash::of(b"abc");
+        assert_eq!(ContentHash::parse(hash.as_str()), Ok(hash));
+    }
+
+    #[test]
+    fn 形が違う文字列は拒否する() {
+        let hex64 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let cases = [
+            String::new(),
+            hex64.to_owned(),
+            format!("sha256:{}", &hex64[1..]),
+            format!("sha256:{}0", hex64),
+            format!("sha256:{}", hex64.to_uppercase()),
+            format!("sha1:{hex64}"),
+        ];
+        for input in cases {
+            let failure = ContentHash::parse(&input).unwrap_err();
+            assert_eq!(failure.code(), ErrorCode::LogUnavailable, "入力 {input:?}");
+        }
+    }
+}
