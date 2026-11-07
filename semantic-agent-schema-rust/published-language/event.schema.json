@@ -170,6 +170,16 @@
             "rules": []
           }
         },
+        "instruction": {
+          "description": "判定を求める組があって judgment_requested が続くときだけある。続けて judgment_requested が出るので、その next を実行する旨の文",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "判定の prompt が続くことを伝える、AI への指示の文",
+            "when": "作成で JSON ドキュメントを書いたとき",
+            "rules": []
+          }
+        },
         "next": {
           "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
           "type": "string",
@@ -234,6 +244,16 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "書いた後の内容のハッシュ",
+            "when": "更新で JSON ドキュメントを書いたとき",
+            "rules": []
+          }
+        },
+        "instruction": {
+          "description": "判定を求める組があって judgment_requested が続くときだけある。続けて judgment_requested が出るので、その next を実行する旨の文",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "判定の prompt が続くことを伝える、AI への指示の文",
             "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
@@ -373,7 +393,7 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文。violated が無く not-judged があるときは、意味的な検証を依頼する文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文",
+          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の prompt が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -653,7 +673,7 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文",
+          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {

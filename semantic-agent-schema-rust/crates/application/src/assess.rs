@@ -109,17 +109,22 @@ pub(crate) fn judgment_event<S: Schemas>(
         document,
         &assessment.subschemas,
         &assessment.unjudged,
+        assessment
+            .entries
+            .len()
+            .saturating_sub(assessment.unjudged.len()),
         assessment.counts,
         next_commands,
     )
 }
 
-/// `unjudged` の組があれば、判定の prompt を持つイベントを返す。`counts` はイベントに載せる件数。
+/// `unjudged` の組があれば、判定の prompt を持つイベントを返す。`carried` は記録の判定を引き継いでいる組の数、`counts` はイベントに載せる件数。
 pub(crate) fn judgment_request<S: Schemas>(
     schemas: &S,
     document: &Document,
     subschemas: &[PromptSubschema],
     unjudged: &[RulePair],
+    carried: usize,
     counts: VerdictCounts,
     next_commands: &NextCommands,
 ) -> Result<Option<Event>, Failure> {
@@ -132,6 +137,7 @@ pub(crate) fn judgment_request<S: Schemas>(
         document.hash(),
         subschemas,
         unjudged,
+        carried,
         next_commands,
     )?;
     Ok(Some(Event::JudgmentRequested { prompt, counts }))

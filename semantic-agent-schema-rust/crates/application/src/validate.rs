@@ -81,6 +81,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         &document,
         &subschemas,
         &result.unjudged_pairs,
+        result.judged_pairs.len(),
         result.counts,
         &input.next_commands,
     )?;

@@ -173,7 +173,7 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
             shown[0].get("next").is_none()
                 && shown[0]["instruction"]
                     .as_str()
-                    .is_some_and(|text| text.contains("続く judgment_requested")),
+                    .is_some_and(|text| text.contains("続けて judgment_requested が出る")),
         ),
         (
             "判定の prompt の件数も同じ",
@@ -433,10 +433,10 @@ fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付�
             shown[0]["next"] == "semantic-agent-schema semantic update memo.json --schemas schemas",
         ),
         (
-            "instruction が rule と位置を並べる",
-            shown[0]["instruction"]
-                .as_str()
-                .is_some_and(|text| text.contains("title-short") && text.contains("/title")),
+            "instruction が終了コード 1 は violated を示しエラーでないことを伝える",
+            shown[0]["instruction"].as_str().is_some_and(|text| {
+                text.contains("終了コード 1 は、violated があることを示す。エラーではない")
+            }),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());

@@ -400,6 +400,7 @@ pub fn judgment_prompt<S: Schemas>(
     hash: &ContentHash,
     subschemas: &[PromptSubschema],
     unjudged: &[RulePair],
+    carried: usize,
     next_commands: &NextCommands,
 ) -> Result<Prompt, Failure> {
     let steps = unjudged
@@ -438,10 +439,7 @@ pub fn judgment_prompt<S: Schemas>(
     let response_schema = Resource::parse(&schemas.definition(ids::JUDGMENT_RESPONSE)?)?.value;
     Ok(Prompt {
         path: path.clone(),
-        instruction: Some(
-            "判定の依頼。path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。hash を写し、組ごとに judgment を 1 つ持つ response を作り、next（判定の記録）を実行する"
-                .to_owned(),
-        ),
+        instruction: Some(judgment_instruction(carried)),
         hash: Some(hash.clone()),
         steps,
         subschemas: used,
@@ -449,6 +447,21 @@ pub fn judgment_prompt<S: Schemas>(
         response_schema,
         next: next_commands.judge(path.as_str()),
     })
+}
+
+/// 判定の依頼の instruction。`carried` は、判定済みで値が変わらず、記録の判定を引き継いでいる組の数。
+/// 引き継いでいる組は steps に入らないので、1 以上のときだけその旨を足す。
+fn judgment_instruction(carried: usize) -> String {
+    let mut text = String::from(
+        "判定の依頼。path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。",
+    );
+    if carried > 0 {
+        text.push_str("判定済みで値が変わっていない組は含めない（引き継いでいる）。");
+    }
+    text.push_str(
+        "hash を写し、組ごとに judgment を 1 つ持つ response を作り、next（判定の記録）を実行する",
+    );
+    text
 }
 
 /// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。

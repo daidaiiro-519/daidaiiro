@@ -141,6 +141,14 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
                 .is_some_and(|json| json.get("next").is_none()),
         ),
         (
+            "created の instruction が続く judgment_requested の next を実行するよう伝える",
+            created.as_ref().is_some_and(|json| {
+                json["instruction"].as_str().is_some_and(|text| {
+                    text.contains("続けて judgment_requested が出る。その next を実行する")
+                })
+            }),
+        ),
+        (
             "path に文書が在る",
             file(&world, "memo.json") == Some(content),
         ),

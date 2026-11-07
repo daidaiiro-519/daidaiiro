@@ -41,6 +41,8 @@ pub struct WriteResult {
     /// 次にすることのコマンド行。判定を求める組があって judgment_requested が続くときは無い
     /// （続く judgment_requested の prompt が次にすることを持つ）。
     pub next: Option<String>,
+    /// 判定の prompt が続くときの案内。続く judgment_requested の next を実行するよう伝える。続かないときは無い。
+    pub instruction: Option<String>,
 }
 
 impl WriteResult {
@@ -52,6 +54,9 @@ impl WriteResult {
             "schemaId": self.schema_id,
             "contentHash": self.content_hash.as_str(),
         });
+        if let Some(instruction) = &self.instruction {
+            object["instruction"] = json!(instruction);
+        }
         if let Some(next) = &self.next {
             object["next"] = json!(next);
         }

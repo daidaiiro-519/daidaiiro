@@ -14,6 +14,13 @@ use crate::next_commands::NextCommands;
 /// 判定が無い組の理由。event.schema.json の judgment の `reason` に入れる。
 const NOT_JUDGED_REASON: &str = "意味的な検証で、まだ判定していない";
 
+/// 判定の prompt が続くときに、先のイベントの instruction へ置く 1 文。
+pub(crate) const FOLLOWED_BY_JUDGMENT_REQUEST: &str =
+    "続けて judgment_requested が出る。その next を実行する";
+
+/// violated があるイベントの instruction に置く 1 文。
+const EXIT_CODE_NOTE: &str = "終了コード 1 は、violated があることを示す。エラーではない";
+
 /// AI への直し方の文と、次に実行するコマンド行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextAction {
@@ -123,7 +130,7 @@ impl ValidationReport {
         if self.counts.violated == 0 && !self.unjudged_pairs.is_empty() {
             self.next_action = Some(NextAction {
                 instruction: format!(
-                    "{} に、まだ判定していない rule と instance location の組が {} 件ある。判定の prompt を、続く judgment_requested で返した",
+                    "{} に、まだ判定していない組が {} 件ある。{FOLLOWED_BY_JUDGMENT_REQUEST}",
                     self.path,
                     self.unjudged_pairs.len()
                 ),
@@ -189,27 +196,22 @@ pub(crate) struct Identity {
 /// 違反が無く未判定があれば意味的な検証の依頼。どれも無ければ無い。
 fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Option<NextAction> {
     let path = report.path.as_str();
-    let violated: Vec<String> = report
-        .judgments()
-        .filter(|line| line.verdict == Verdict::Violated.as_str())
-        .map(|line| format!("rule {} の {:?}", line.rule, line.instance_location))
-        .collect();
-    if !report.violations.is_empty() {
-        return Some(NextAction {
-            instruction: format!(
-                "{path} に violated の judgment がある（{}）。judgments の reason を見て、その instance location を直す JSON Patch を作り、next の update を実行する",
-                violated.join("、")
-            ),
-            next: Some(next_commands.update_violated(path)),
-        });
-    }
-    if !violated.is_empty() {
-        return Some(NextAction {
-            instruction: format!(
-                "{path} に、AI の判定で violated の judgment がある（{}）。judgments の reason を見て、同じ x-prompt の prompt に従って直すため、更新の prompt を依頼する",
-                violated.join("、")
-            ),
-            next: Some(next_commands.semantic_update(path)),
+    if report.counts.violated > 0 {
+        let has_machine = !report.violations.is_empty();
+        return Some(if has_machine {
+            NextAction {
+                instruction: format!(
+                    "{path} に violated がある。{EXIT_CODE_NOTE}。judgments の reason を見て、その instanceLocation を直す JSON Patch を作り、next の update を実行する"
+                ),
+                next: Some(next_commands.update_violated(path)),
+            }
+        } else {
+            NextAction {
+                instruction: format!(
+                    "{path} に violated がある。{EXIT_CODE_NOTE}。judgments の reason を見て、next を実行し、直す依頼を受け取る"
+                ),
+                next: Some(next_commands.semantic_update(path)),
+            }
         });
     }
     if !report.unjudged_pairs.is_empty() {

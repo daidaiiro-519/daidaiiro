@@ -76,6 +76,13 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
             Some(_) => None,
             None => Some(input.next_commands.semantic_validate(input.path.as_str())),
         },
+        instruction: request.as_ref().map(|_| {
+            format!(
+                "{} を書いた。判定していない組がある。{}",
+                input.path,
+                crate::validation_report::FOLLOWED_BY_JUDGMENT_REQUEST
+            )
+        }),
     })];
     events.extend(request);
     Ok(events)
