@@ -1,11 +1,6 @@
 //! シナリオ JSON を読み、実行ファイルを動かして、events を JSON Pointer ごとに比べる試験場。
 //! いまは実行ファイルが何もしないので、82件とも「未実装」と数える。
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "試験の補助関数は、失敗したら試験を落としてよい"
-)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
