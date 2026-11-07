@@ -1,14 +1,16 @@
 ---
 name: core-language-choice
-description: 基盤（Semantic Agent Schema）の中核の言語の検討。2026-11-07 の結論は、Go のまま進める（Rust との差は小さい）。Rust の試作はしない
+description: 基盤（Semantic Agent Schema）の中核の言語。2026-11-07 に利用者が Rust で1から作ると決めた（Go の結論は覆った）。Rust の jsonschema crate で evaluate が取れることも確認済み
 metadata:
   node_type: memory
   type: project
 ---
 
-2026-11-07。利用者が「Go と Rust の相性を、率直に」「いまが Go だからを抜きに、中核にとってのベストな言語」「AI 駆動で進める立場から、Go でもさして変わらないか」を尋ねた。結論は、Go のまま進める。
+2026-11-07（のち覆る）。利用者が「Go と Rust の相性を、率直に」「いまが Go だからを抜きに、中核にとってのベストな言語」「AI 駆動で進める立場から、Go でもさして変わらないか」を尋ねた。結論は、Go のまま進める。
 
-**結論（最後の見解）**
+**現在の決定：Rust で1から作る（利用者）。** 理由は、バックグラウンドで動く基盤でメモリと CPU を考えたくないこと。計画は Rust の計画ページ（R0〜R11）、構成は rust-structure-design。以下は決定前の見解で、Go のまま進めるという結論は採らない。
+
+**決定前の結論（最後の見解）**
 - この会話で見つけた問題（Convention の重複 ・ Inherited の論理の誤り ・ ロックの外で読む順序 ・ 集約と呼ぶものが集約でない）は、どれも言語で防げない。Rust が効くのは、enum の網羅検査 ・ ゼロ値 ・ 大きな型の変更で直す場所の洗い出しで、全体の1〜2割。AI 駆動の反復の速さは Go が少し上で、相殺する。
 - Go のままにする。Rust の試作はしない。不変条件は、コンストラクタ ・ architecture_test.go ・ 試験で守る。
 
