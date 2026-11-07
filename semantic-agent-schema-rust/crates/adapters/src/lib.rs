@@ -1,7 +1,10 @@
 //! 外の技術に触る所すべて。
 
 pub mod clock;
+pub mod compose;
 pub mod documents;
+pub mod inbound;
+pub mod output;
 pub mod patcher;
 pub mod published_language;
 pub mod recordstore;

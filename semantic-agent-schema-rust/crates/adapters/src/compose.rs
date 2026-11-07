@@ -1,0 +1,601 @@
+//! 結合。実物の部品を application の関数に渡す所は、ここだけにする。
+//!
+//! working tree の根と git の共通ディレクトリを `git rev-parse` で求め、操作の記録のファイルを
+//! 共通ディレクトリの下（`semantic-agent-schema/records.sqlite`）に置く。worktree をまたいで記録を共有する。
+//! 記録を使わないコマンド（help ・ search など）は、記録のファイルを作らない。
+
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path as FsPath, PathBuf};
+use std::process::{self, ExitCode};
+
+use semantic_agent_schema_application::ports::{Documents, Records, Validator};
+use semantic_agent_schema_application::{
+    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
+    SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
+    receive_matches, search_by_conditions, search_requested, semantic_validate, update,
+    update_requested, validate,
+};
+use semantic_agent_schema_domain::{
+    ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
+};
+
+use crate::clock::SystemClock;
+use crate::documents::FsDocuments;
+use crate::inbound::cli::{self, Command, Invocation, ValueSource};
+use crate::inbound::help::help_event;
+use crate::output::Output;
+use crate::patcher::JsonPatcher;
+use crate::recordstore::RecordStore;
+use crate::rejection::rejection_for;
+use crate::schemacheck::SchemaCheck;
+
+/// 判定したモデルの名前。コマンド行からは分からないので、この値で記録する。
+const MODEL: &str = "unknown";
+
+/// working tree の根と、操作の記録のファイル。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    pub root: PathBuf,
+    pub records_file: PathBuf,
+}
+
+/// コマンドを終えた理由（成功以外）。
+enum Stop {
+    /// 失敗。rejected にして書く。
+    Rejected(Failure),
+    /// rejected をすでに書いた。
+    Reported,
+    /// 出力先に書けない。
+    Output,
+    /// まだ作っていないコマンド。
+    Unsupported(&'static str),
+}
+
+impl From<Failure> for Stop {
+    fn from(failure: Failure) -> Self {
+        Self::Rejected(failure)
+    }
+}
+
+impl From<io::Error> for Stop {
+    fn from(_: io::Error) -> Self {
+        Self::Output
+    }
+}
+
+/// プロセスの入口。argv ・ 作業ディレクトリ ・ 標準入力 ・ 標準出力を実物にして `run` を呼ぶ。
+pub fn run_process() -> ExitCode {
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let Ok(cwd) = std::env::current_dir() else {
+        return ExitCode::from(2);
+    };
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut output = Output::new(stdout.lock());
+    let code = run(&argv, &cwd, &mut stdin.lock(), &mut output);
+    ExitCode::from(code)
+}
+
+/// コマンドを実行し、終了コードを返す。0 は正常、1 は rejected を書いた、2 は使えない状態（出力先に書けない ・ 未実装）。
+pub fn run<R: Read, W: Write>(
+    argv: &[String],
+    cwd: &FsPath,
+    stdin: &mut R,
+    output: &mut Output<W>,
+) -> u8 {
+    match cli::parse(argv) {
+        Err(error) => finish(output, Err(Stop::Rejected(error.failure)), &error.next),
+        Ok(Invocation::Help(filter)) => {
+            let written = output.line(&help_event(&filter));
+            finish(output, written.map_err(Stop::from), "")
+        }
+        Ok(Invocation::Run(command)) => {
+            let result = execute(&command, cwd, stdin, output);
+            match result {
+                Err(Stop::Rejected(failure)) => {
+                    let next = command.next(&failure);
+                    finish(output, Err(Stop::Rejected(failure)), &next)
+                }
+                other => finish(output, other, ""),
+            }
+        }
+    }
+}
+
+fn finish<W: Write>(output: &mut Output<W>, result: Result<(), Stop>, next: &str) -> u8 {
+    match result {
+        Ok(()) => 0,
+        Err(Stop::Reported) => 1,
+        Err(Stop::Output) => 2,
+        Err(Stop::Unsupported(what)) => {
+            let _ = writeln!(io::stderr(), "{what} は、まだ作っていない");
+            2
+        }
+        Err(Stop::Rejected(failure)) => {
+            let event = Event::Rejected(rejection_for(failure, next.to_owned())).to_json();
+            match output.line(&event) {
+                Ok(()) => 1,
+                Err(_) => 2,
+            }
+        }
+    }
+}
+
+/// `git rev-parse` で working tree の根と共通ディレクトリを求める。
+pub fn locate(cwd: &FsPath) -> Result<Workspace, Failure> {
+    let not_in_git = |detail: String| {
+        Failure::new(
+            ErrorCode::NotInGit,
+            "",
+            format!("Git の working tree の中ではない（{detail}）"),
+            "Git のリポジトリの working tree の中で実行する",
+        )
+    };
+    let output = process::Command::new("git")
+        .current_dir(cwd)
+        .args([
+            "rev-parse",
+            "--show-toplevel",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ])
+        .output()
+        .map_err(|error| not_in_git(error.to_string()))?;
+    if !output.status.success() {
+        return Err(not_in_git(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.lines();
+    match (lines.next(), lines.next()) {
+        (Some(root), Some(common)) => Ok(Workspace {
+            root: PathBuf::from(root),
+            records_file: PathBuf::from(common)
+                .join("semantic-agent-schema")
+                .join("records.sqlite"),
+        }),
+        _ => Err(not_in_git("git の出力を読めない".to_owned())),
+    }
+}
+
+fn open_records(workspace: &Workspace) -> Result<RecordStore, Failure> {
+    if let Some(parent) = workspace.records_file.parent() {
+        fs::create_dir_all(parent).map_err(|error| {
+            Failure::new(
+                ErrorCode::RecordUnavailable,
+                "",
+                format!("操作の記録を置くディレクトリを作れない（{error}）"),
+                "操作の記録を開けない。git の共通ディレクトリの書き込み権限を確かめる",
+            )
+        })?;
+    }
+    RecordStore::open(&workspace.records_file)
+}
+
+fn schemas_of(workspace: &Workspace, directories: &[Path]) -> Result<SchemaCheck, Failure> {
+    let resolved: Vec<PathBuf> = directories
+        .iter()
+        .map(|directory| join_under(&workspace.root, directory))
+        .collect();
+    let refs: Vec<&FsPath> = resolved.iter().map(PathBuf::as_path).collect();
+    SchemaCheck::from_directories(&refs)
+}
+
+/// 文書が従う具体スキーマ `schema_id` が、Abstract に従っているか確かめる。従っていなければ、
+/// 使う前に `schema_violation` で拒否する。具体スキーマのファイルは `--schemas` のディレクトリから探す。
+/// Abstract など公開された言葉のスキーマや、ディレクトリに無いスキーマは、確かめない。
+fn verify_concrete(
+    workspace: &Workspace,
+    check: &SchemaCheck,
+    directories: &[Path],
+    schema_id: &str,
+) -> Result<(), Failure> {
+    for directory in directories {
+        let folder = join_under(&workspace.root, directory);
+        let mut files: Vec<PathBuf> = fs::read_dir(&folder)
+            .map_err(|error| io_failure(&folder, &error))?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|file| file.extension().is_some_and(|ext| ext == "json"))
+            .collect();
+        files.sort();
+        for file in files {
+            let bytes = fs::read(&file).map_err(|error| io_failure(&file, &error))?;
+            let value = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+            let is_target = value.as_ref().is_some_and(|value| {
+                value["$id"] == schema_id && value["$schema"] == ids::ABSTRACT
+            });
+            if !is_target {
+                continue;
+            }
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            let label = Path::new(&format!("{directory}/{name}"))?;
+            let violations = check.check(ids::ABSTRACT, &Document::new(label.clone(), bytes))?;
+            return match violations.first() {
+                Some(violation) => Err(Failure::schema_violation(label.as_str(), violation)),
+                None => Ok(()),
+            };
+        }
+    }
+    Ok(())
+}
+
+/// 文書の `$schema`。文書が無い ・ JSON でない ・ `$schema` が無いときは `None`。
+fn schema_id_in(documents: &FsDocuments, path: &Path) -> Result<Option<String>, Failure> {
+    let Some(content) = documents.read(path)? else {
+        return Ok(None);
+    };
+    Ok(schema_id_of_bytes(&content))
+}
+
+fn schema_id_of_bytes(content: &[u8]) -> Option<String> {
+    serde_json::from_slice::<serde_json::Value>(content)
+        .ok()
+        .and_then(|value| value["$schema"].as_str().map(str::to_owned))
+}
+
+/// 文書が従う具体スキーマを、使う前に確かめる。
+fn verify_used(
+    workspace: &Workspace,
+    documents: &FsDocuments,
+    check: &SchemaCheck,
+    directories: &[Path],
+    path: &Path,
+) -> Result<(), Failure> {
+    match schema_id_in(documents, path)? {
+        Some(schema_id) => verify_concrete(workspace, check, directories, &schema_id),
+        None => Ok(()),
+    }
+}
+
+fn io_failure(path: &FsPath, error: &io::Error) -> Failure {
+    Failure::new(
+        ErrorCode::FileUnreadable,
+        &path.display().to_string(),
+        format!("{} を読めない（{error}）", path.display()),
+        "--schemas に、読めるスキーマのディレクトリを指定する",
+    )
+}
+
+fn join_under(root: &FsPath, path: &Path) -> PathBuf {
+    path.as_str()
+        .split('/')
+        .fold(root.to_path_buf(), |resolved, element| {
+            resolved.join(element)
+        })
+}
+
+fn next_commands(directories: &[Path]) -> NextCommands {
+    NextCommands {
+        schema_directories: directories.iter().map(|d| d.as_str().to_owned()).collect(),
+    }
+}
+
+/// 値を取り出す。`-` なら標準入力から読む。
+fn value_of<R: Read>(source: &ValueSource, stdin: &mut R, flag: &str) -> Result<String, Failure> {
+    match source {
+        ValueSource::Inline(text) => Ok(text.clone()),
+        ValueSource::Stdin => {
+            let mut text = String::new();
+            stdin.read_to_string(&mut text).map_err(|error| {
+                Failure::new(
+                    ErrorCode::FileUnreadable,
+                    "-",
+                    format!("{flag} の標準入力を読めない（{error}）"),
+                    "標準入力に UTF-8 の JSON を渡して、同じコマンドをもう一度実行する",
+                )
+            })?;
+            Ok(text)
+        }
+    }
+}
+
+/// 作る文書の内容を、更新が書く形（字下げ 2 ・ キーは辞書順 ・ 末尾に改行）に揃える。
+/// JSON として読めない文字列はそのまま返す（作成が `invalid_json` で拒否する）。
+fn normalized(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|value| serde_json::to_string_pretty(&value).ok())
+        .map_or_else(|| text.to_owned(), |pretty| pretty + "\n")
+}
+
+/// 渡された JSON の文字列が、スキーマ `schema_id` に合うことを確かめる。
+fn check_argument(
+    schemas: &SchemaCheck,
+    flag: &str,
+    text: &str,
+    schema_id: &str,
+) -> Result<(), Failure> {
+    if let Err(error) = serde_json::from_str::<serde_json::Value>(text) {
+        return Err(Failure::new(
+            ErrorCode::InvalidJson,
+            "",
+            format!("渡した {flag} は JSON として読めない（{error}）"),
+            &format!(
+                "渡した {flag} は JSON として読めない。JSON の文法を直して、同じコマンドをもう一度実行する"
+            ),
+        ));
+    }
+    let label = format!("渡した {flag} の JSON");
+    let document = Document::new(Path::new("argument.json")?, text.as_bytes().to_vec());
+    let violations = schemas.check(schema_id, &document)?;
+    match violations.first() {
+        Some(violation) => Err(Failure::schema_violation(&label, violation)),
+        None => Ok(()),
+    }
+}
+
+/// いまの内容の機械的な違反。更新の prompt が直す対象にする。文書が無い ・ `$schema` が読めないときは空
+/// （その失敗は、更新の prompt が自分で返す）。
+fn current_violations(
+    documents: &FsDocuments,
+    check: &SchemaCheck,
+    path: &Path,
+) -> Result<Vec<Violation>, Failure> {
+    let Some(content) = documents.read(path)? else {
+        return Ok(Vec::new());
+    };
+    match schema_id_of_bytes(&content) {
+        Some(schema_id) => check.check(&schema_id, &Document::new(path.clone(), content)),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// イベントを書く。検証の結果に violated が 1 つでもあれば `true`（コマンドは失敗で終わる）。
+fn emit<W: Write>(output: &mut Output<W>, events: &[Event]) -> Result<bool, Stop> {
+    let mut violated = false;
+    for event in events {
+        let json = event.to_json();
+        violated |= json["counts"]["violated"].as_u64().is_some_and(|n| n > 0);
+        output.line(&json)?;
+    }
+    Ok(violated)
+}
+
+/// 書いたあと、violated があれば失敗として終える。
+fn finish_events(violated: Result<bool, Stop>) -> Result<(), Stop> {
+    match violated? {
+        true => Err(Stop::Reported),
+        false => Ok(()),
+    }
+}
+
+fn execute<R: Read, W: Write>(
+    command: &Command,
+    cwd: &FsPath,
+    stdin: &mut R,
+    output: &mut Output<W>,
+) -> Result<(), Stop> {
+    if let Command::Render { .. } = command {
+        return Err(Stop::Unsupported("render"));
+    }
+    let workspace = locate(cwd)?;
+    let documents = FsDocuments::new(workspace.root.clone());
+    match command {
+        Command::Create {
+            path,
+            schemas,
+            json,
+        } => {
+            let check = schemas_of(&workspace, schemas)?;
+            let content = value_of(json, stdin, "--json")?;
+            if let Some(schema_id) = schema_id_of_bytes(content.as_bytes()) {
+                verify_concrete(&workspace, &check, schemas, &schema_id)?;
+            }
+            let mut records = open_records(&workspace)?;
+            let sequence = records.next_sequence()?;
+            let events = create(
+                &mut documents.clone(),
+                &check,
+                &check,
+                &mut records,
+                &SystemClock,
+                CreateInput {
+                    sequence,
+                    path: path.clone(),
+                    content: normalized(&content).into_bytes(),
+                    next_commands: next_commands(schemas),
+                },
+            )?;
+            finish_events(emit(output, &events))
+        }
+        Command::SemanticCreate {
+            path,
+            schemas,
+            schema_id,
+        } => {
+            let check = schemas_of(&workspace, schemas)?;
+            verify_concrete(&workspace, &check, schemas, schema_id)?;
+            let event = generation_requested(&check, path, schema_id, &next_commands(schemas))?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::Update {
+            path,
+            schemas,
+            patch,
+        } => {
+            let check = schemas_of(&workspace, schemas)?;
+            let text = value_of(patch, stdin, "--patch")?;
+            check_argument(&check, "--patch", &text, ids::PATCH)?;
+            verify_used(&workspace, &documents, &check, schemas, path)?;
+            let expected = match documents.read(path)? {
+                Some(content) => ContentHash::of(&content),
+                None => ContentHash::of(&[]),
+            };
+            let mut records = open_records(&workspace)?;
+            let sequence = records.next_sequence()?;
+            let events = update(
+                &mut documents.clone(),
+                &check,
+                &check,
+                &JsonPatcher,
+                &mut records,
+                &SystemClock,
+                UpdateInput {
+                    sequence,
+                    path: path.clone(),
+                    expected,
+                    patch: text,
+                    next_commands: next_commands(schemas),
+                },
+            )?;
+            finish_events(emit(output, &events))
+        }
+        Command::SemanticUpdate { path, schemas } => {
+            let check = schemas_of(&workspace, schemas)?;
+            verify_used(&workspace, &documents, &check, schemas, path)?;
+            let violations = current_violations(&documents, &check, path)?;
+            let event = update_requested(
+                &documents,
+                &check,
+                &check,
+                path,
+                &violations,
+                &next_commands(schemas),
+            )?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::Validate { paths, schemas } => {
+            let check = schemas_of(&workspace, schemas)?;
+            let mut records = open_records(&workspace)?;
+            let mut violated = false;
+            for path in paths {
+                verify_used(&workspace, &documents, &check, schemas, path)?;
+                let sequence = records.next_sequence()?;
+                let events = validate(
+                    &documents,
+                    &check,
+                    &check,
+                    &mut records,
+                    &SystemClock,
+                    ValidateInput {
+                        sequence,
+                        path: path.clone(),
+                        next_commands: next_commands(schemas),
+                    },
+                )?;
+                violated |= emit(output, &events)?;
+            }
+            finish_events(Ok(violated))
+        }
+        Command::Judge {
+            path,
+            schemas,
+            judgments,
+            ..
+        } => {
+            let check = schemas_of(&workspace, schemas)?;
+            let text = value_of(judgments, stdin, "--judgments")?;
+            check_argument(&check, "--judgments", &text, ids::JUDGMENT_RESPONSE)?;
+            verify_used(&workspace, &documents, &check, schemas, path)?;
+            let response = JudgmentResponse::parse(&text)?;
+            let mut records = open_records(&workspace)?;
+            let sequence = records.next_sequence()?;
+            let events = semantic_validate(
+                &documents,
+                &check,
+                &check,
+                &mut records,
+                &SystemClock,
+                SemanticValidateInput {
+                    sequence,
+                    path: path.clone(),
+                    response,
+                    model: MODEL.to_owned(),
+                    next_commands: next_commands(schemas),
+                },
+            )?;
+            finish_events(emit(output, &events))
+        }
+        Command::SemanticValidate { path, schemas, .. } => {
+            let check = schemas_of(&workspace, schemas)?;
+            verify_used(&workspace, &documents, &check, schemas, path)?;
+            let mut records = open_records(&workspace)?;
+            let sequence = records.next_sequence()?;
+            let events = validate(
+                &documents,
+                &check,
+                &check,
+                &mut records,
+                &SystemClock,
+                ValidateInput {
+                    sequence,
+                    path: path.clone(),
+                    next_commands: next_commands(schemas),
+                },
+            )?;
+            // 判定の prompt を依頼するコマンドなので、判定を求める組があれば prompt だけを返す。
+            let requested: Vec<Event> = events
+                .iter()
+                .filter(|event| matches!(event, Event::JudgmentRequested { .. }))
+                .cloned()
+                .collect();
+            if requested.is_empty() {
+                finish_events(emit(output, &events))
+            } else {
+                finish_events(emit(output, &requested))
+            }
+        }
+        Command::Search { paths, conditions } => {
+            let conditions: Vec<SearchCondition> = conditions
+                .iter()
+                .map(|(pointer, value)| SearchCondition {
+                    pointer: pointer.clone(),
+                    value: value.clone(),
+                })
+                .collect();
+            let event = search_by_conditions(&documents, paths, &conditions)?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::ReceiveMatches { paths, matches } => {
+            let check = SchemaCheck::new(Vec::new())?;
+            let text = value_of(matches, stdin, "--matches")?;
+            check_argument(&check, "--matches", &text, ids::SEARCH_RESPONSE)?;
+            let response = SearchResponse::parse(&text)?;
+            let event = receive_matches(&documents, paths, &response)?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::SemanticSearch { paths, question } => {
+            let check = SchemaCheck::new(Vec::new())?;
+            let event = search_requested(&documents, &check, paths, question, &next_commands(&[]))?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::Log {
+            paths,
+            limit,
+            operation,
+        } => {
+            let records = open_records(&workspace)?;
+            let query = match operation {
+                Some(id) => LogQuery::ById(OperationId::new(id)?),
+                None => LogQuery::List {
+                    paths: paths.clone(),
+                    limit: *limit,
+                },
+            };
+            let result = log(&records, query)?;
+            emit(output, &result.events)?;
+            report_unconfirmed(output, result.unconfirmed)
+        }
+        Command::Render { .. } => Err(Stop::Unsupported("render")),
+    }
+}
+
+/// 確定のない意図を、rejected として書く。あれば、コマンドは失敗で終わる。
+fn report_unconfirmed<W: Write>(
+    output: &mut Output<W>,
+    unconfirmed: Vec<Failure>,
+) -> Result<(), Stop> {
+    if unconfirmed.is_empty() {
+        return Ok(());
+    }
+    for failure in unconfirmed {
+        let rejection = rejection_for(failure, "semantic-agent-schema log".to_owned());
+        output.line(&Event::Rejected(rejection).to_json())?;
+    }
+    Err(Stop::Reported)
+}

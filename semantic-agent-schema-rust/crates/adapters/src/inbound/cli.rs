@@ -1,0 +1,470 @@
+//! コマンド行（argv）の解釈。argv を arguments.schema.json の形の JSON にして検証し、コマンドにする。
+//!
+//! サブコマンド ・ フラグの名前 ・ 必須 ・ 繰り返せるものは、arguments.schema.json が決める。
+//! ここは argv を JSON の値に直すだけで、形の検査は検証器（schemacheck）が引数のスキーマで行う。
+//! 形の誤りは `arguments_invalid` の Failure で、違反した値の位置（instance location）を持つ。
+
+use semantic_agent_schema_application::ports::Validator;
+use semantic_agent_schema_domain::{Document, ErrorCode, Failure, Path, Pointer, Violation, ids};
+use serde_json::{Map, Value, json};
+
+use crate::schemacheck::SchemaCheck;
+
+/// 値の渡し方。`-` なら標準入力から読む。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValueSource {
+    Inline(String),
+    Stdin,
+}
+
+impl ValueSource {
+    fn of(text: &str) -> Self {
+        if text == "-" {
+            Self::Stdin
+        } else {
+            Self::Inline(text.to_owned())
+        }
+    }
+}
+
+/// 解釈したコマンド。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    Create {
+        path: Path,
+        schemas: Vec<Path>,
+        json: ValueSource,
+    },
+    SemanticCreate {
+        path: Path,
+        schemas: Vec<Path>,
+        schema_id: String,
+    },
+    Update {
+        path: Path,
+        schemas: Vec<Path>,
+        patch: ValueSource,
+    },
+    SemanticUpdate {
+        path: Path,
+        schemas: Vec<Path>,
+    },
+    Validate {
+        paths: Vec<Path>,
+        schemas: Vec<Path>,
+    },
+    Judge {
+        path: Path,
+        schemas: Vec<Path>,
+        judgments: ValueSource,
+        all: bool,
+    },
+    SemanticValidate {
+        path: Path,
+        schemas: Vec<Path>,
+        all: bool,
+    },
+    Search {
+        paths: Vec<Path>,
+        conditions: Vec<(Pointer, Value)>,
+    },
+    ReceiveMatches {
+        paths: Vec<Path>,
+        matches: ValueSource,
+    },
+    SemanticSearch {
+        paths: Vec<Path>,
+        question: String,
+    },
+    Render {
+        paths: Vec<Path>,
+        schemas: Vec<Path>,
+        design_system: Path,
+        out: Path,
+    },
+    Log {
+        paths: Vec<Path>,
+        limit: Option<usize>,
+        operation: Option<String>,
+    },
+}
+
+/// 解釈の結果。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Invocation {
+    /// コマンドと引数の一覧を返す。値は、絞り込みのコマンド名（空ならすべて）。
+    Help(String),
+    Run(Command),
+}
+
+/// 解釈できなかった。失敗と、次に実行するコマンド行。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParseError {
+    pub failure: Failure,
+    pub next: String,
+}
+
+enum Kind {
+    Text,
+    Repeat,
+    Number,
+    Switch,
+    Condition,
+}
+
+/// フラグの名前 ・ JSON のキー ・ 値の種類。
+const FLAGS: [(&str, &str, Kind); 13] = [
+    ("schemas", "schemas", Kind::Repeat),
+    ("schema", "schema", Kind::Text),
+    ("json", "json", Kind::Text),
+    ("patch", "patch", Kind::Text),
+    ("judgments", "judgments", Kind::Text),
+    ("matches", "matches", Kind::Text),
+    ("question", "question", Kind::Text),
+    ("operation", "operation", Kind::Text),
+    ("limit", "limit", Kind::Number),
+    ("where", "where", Kind::Condition),
+    ("design-system", "designSystem", Kind::Text),
+    ("out", "out", Kind::Text),
+    ("all", "all", Kind::Switch),
+];
+
+const PROGRAM: &str = "semantic-agent-schema";
+const COMMANDS: [&str; 6] = ["create", "update", "validate", "search", "render", "log"];
+
+fn invalid(location: &str, message: String) -> Failure {
+    let failure = Failure::new(
+        ErrorCode::ArgumentsInvalid,
+        "",
+        message,
+        "arguments のスキーマに合うように引数を直して、同じコマンドをもう一度実行する",
+    );
+    match Pointer::new(location) {
+        Ok(pointer) => failure.with_instance_location(pointer),
+        Err(_) => failure,
+    }
+}
+
+/// argv（プログラム名を含まない）を解釈する。
+pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
+    if let Some(at) = argv.iter().position(|a| a == "--help" || a == "-h") {
+        return Ok(Invocation::Help(argv[..at].join(" ")));
+    }
+    let (semantic, rest) = match argv.split_first() {
+        Some((first, rest)) if first == "semantic" => (true, rest),
+        _ => (false, argv),
+    };
+    let head = head_line(semantic, rest.first().map(String::as_str));
+    let fail = |failure: Failure| {
+        Box::new(ParseError {
+            failure,
+            next: head.clone(),
+        })
+    };
+    let mut args = Map::new();
+    if semantic {
+        args.insert("semantic".to_owned(), json!(true));
+    }
+    let Some((command, rest)) = rest.split_first() else {
+        return Err(fail(invalid("", "コマンドが無い".to_owned())));
+    };
+    args.insert("command".to_owned(), json!(command));
+    let paths = collect(&mut args, rest).map_err(|boxed| {
+        let (failure, seen) = *boxed;
+        if failure.code() == ErrorCode::InvalidJson {
+            let next = format!(
+                "{PROGRAM} search {} --where <JSON Pointer>=<JSON の値>",
+                seen.join(" ")
+            );
+            Box::new(ParseError { failure, next })
+        } else {
+            fail(failure)
+        }
+    })?;
+    if !paths.is_empty() {
+        args.insert("paths".to_owned(), json!(paths));
+    }
+    verify(&args).map_err(fail)?;
+    build(&args).map_err(fail)
+}
+
+fn head_line(semantic: bool, command: Option<&str>) -> String {
+    match command {
+        Some(command) if COMMANDS.contains(&command) => {
+            let semantic = if semantic { "semantic " } else { "" };
+            format!("{PROGRAM} {semantic}{command} <直した引数>")
+        }
+        _ => format!("{PROGRAM} --help"),
+    }
+}
+
+/// フラグを `args` に入れ、位置引数（path）の並びを返す。
+fn collect(
+    args: &mut Map<String, Value>,
+    tokens: &[String],
+) -> Result<Vec<String>, Box<(Failure, Vec<String>)>> {
+    let mut paths = Vec::new();
+    let mut at = 0;
+    while at < tokens.len() {
+        let token = &tokens[at];
+        at += 1;
+        let Some(flag) = token.strip_prefix("--").filter(|flag| !flag.is_empty()) else {
+            paths.push(token.clone());
+            continue;
+        };
+        let (name, inline) = match flag.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_owned())),
+            None => (flag, None),
+        };
+        let Some((_, key, kind)) = FLAGS.iter().find(|(flag_name, _, _)| *flag_name == name) else {
+            return Err(Box::new((
+                invalid(
+                    &format!("/{}", camel(name)),
+                    format!("--{name} は、知らないフラグである"),
+                ),
+                paths,
+            )));
+        };
+        let location = format!("/{key}");
+        if matches!(kind, Kind::Switch) {
+            args.insert((*key).to_owned(), json!(true));
+            continue;
+        }
+        let value = match inline {
+            Some(value) => value,
+            None => {
+                let Some(value) = tokens.get(at) else {
+                    return Err(Box::new((
+                        invalid(&location, format!("--{name} に値が無い")),
+                        paths,
+                    )));
+                };
+                at += 1;
+                value.clone()
+            }
+        };
+        if let Err(failure) = insert(args, key, kind, value) {
+            return Err(Box::new((failure, paths)));
+        }
+    }
+    Ok(paths)
+}
+
+fn insert(
+    args: &mut Map<String, Value>,
+    key: &str,
+    kind: &Kind,
+    value: String,
+) -> Result<(), Failure> {
+    match kind {
+        Kind::Text => {
+            args.insert(key.to_owned(), json!(value));
+        }
+        Kind::Number => {
+            let number = value.parse::<i64>().map_or(json!(value), |n| json!(n));
+            args.insert(key.to_owned(), number);
+        }
+        Kind::Repeat => push(args, key, json!(value)),
+        Kind::Condition => {
+            let index = args.get(key).and_then(Value::as_array).map_or(0, Vec::len);
+            let Some((pointer, text)) = value.split_once('=') else {
+                return Err(invalid(
+                    &format!("/{key}/{index}"),
+                    format!("--where の {value} が <JSON Pointer>=<JSON> の形でない"),
+                ));
+            };
+            let parsed: Value = serde_json::from_str(text).map_err(|error| {
+                Failure::new(
+                    ErrorCode::InvalidJson,
+                    "",
+                    format!("--where の値 {text} が JSON として読めない（{error}）"),
+                    "--where の = の右を JSON の値（文字列は \"\" で囲む）にして、同じコマンドをもう一度実行する",
+                )
+            })?;
+            push(args, key, json!({"pointer": pointer, "value": parsed}));
+        }
+        Kind::Switch => {}
+    }
+    Ok(())
+}
+
+fn push(args: &mut Map<String, Value>, key: &str, item: Value) {
+    let list = args.entry(key.to_owned()).or_insert_with(|| json!([]));
+    if let Some(list) = list.as_array_mut() {
+        list.push(item);
+    }
+}
+
+/// `design-system` を `designSystem` にする。
+fn camel(name: &str) -> String {
+    let mut out = String::new();
+    let mut upper = false;
+    for c in name.chars() {
+        if c == '-' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// 引数の JSON を arguments のスキーマで検査する。
+fn verify(args: &Map<String, Value>) -> Result<(), Failure> {
+    let schemas = SchemaCheck::new(Vec::new())?;
+    let bytes = Value::Object(args.clone()).to_string().into_bytes();
+    let document = Document::new(Path::new("arguments.json")?, bytes);
+    let violations = schemas.check(ids::ARGUMENTS, &document)?;
+    match chosen(&violations) {
+        Some(violation) => Err(Failure::new(
+            ErrorCode::ArgumentsInvalid,
+            "",
+            format!(
+                "引数の {} が {} に違反している：{}",
+                violation.instance_location(),
+                violation.keyword_location(),
+                violation.message()
+            ),
+            "arguments のスキーマに合うように引数を直して、同じコマンドをもう一度実行する",
+        )
+        .with_instance_location(violation.instance_location().clone())
+        .with_keyword_location(violation.keyword_location().to_owned())),
+        None => Ok(()),
+    }
+}
+
+/// コマンドごとの定義（`#/$defs/…`）への違反を先に選ぶ。無ければ最初の違反。
+fn chosen(violations: &[Violation]) -> Option<&Violation> {
+    violations
+        .iter()
+        .find(|violation| violation.keyword_location().contains("#/$defs/"))
+        .or_else(|| violations.first())
+}
+
+fn texts(args: &Map<String, Value>, key: &str) -> Vec<String> {
+    args.get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn paths_of(args: &Map<String, Value>, key: &str) -> Result<Vec<Path>, Failure> {
+    texts(args, key)
+        .iter()
+        .map(|text| Path::new(text))
+        .collect()
+}
+
+fn text(args: &Map<String, Value>, key: &str) -> String {
+    args.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn first_path(args: &Map<String, Value>) -> Result<Path, Failure> {
+    paths_of(args, "paths")?
+        .into_iter()
+        .next()
+        .ok_or_else(|| invalid("/paths", "path が無い".to_owned()))
+}
+
+/// 検査を通った引数の JSON から、コマンドを組む。
+fn build(args: &Map<String, Value>) -> Result<Invocation, Failure> {
+    let semantic = args.contains_key("semantic");
+    let has = |key: &str| args.contains_key(key);
+    let schemas = paths_of(args, "schemas")?;
+    let command = match (semantic, text(args, "command").as_str()) {
+        (true, "create") => Command::SemanticCreate {
+            path: first_path(args)?,
+            schemas,
+            schema_id: text(args, "schema"),
+        },
+        (false, "create") => Command::Create {
+            path: first_path(args)?,
+            schemas,
+            json: ValueSource::of(&text(args, "json")),
+        },
+        (true, "update") => Command::SemanticUpdate {
+            path: first_path(args)?,
+            schemas,
+        },
+        (false, "update") => Command::Update {
+            path: first_path(args)?,
+            schemas,
+            patch: ValueSource::of(&text(args, "patch")),
+        },
+        (true, "validate") => Command::SemanticValidate {
+            path: first_path(args)?,
+            schemas,
+            all: has("all"),
+        },
+        (false, "validate") if has("judgments") => Command::Judge {
+            path: first_path(args)?,
+            schemas,
+            judgments: ValueSource::of(&text(args, "judgments")),
+            all: has("all"),
+        },
+        (false, "validate") => Command::Validate {
+            paths: paths_of(args, "paths")?,
+            schemas,
+        },
+        (true, "search") => Command::SemanticSearch {
+            paths: paths_of(args, "paths")?,
+            question: text(args, "question"),
+        },
+        (false, "search") if has("matches") => Command::ReceiveMatches {
+            paths: paths_of(args, "paths")?,
+            matches: ValueSource::of(&text(args, "matches")),
+        },
+        (false, "search") => Command::Search {
+            paths: paths_of(args, "paths")?,
+            conditions: conditions(args)?,
+        },
+        (_, "render") => Command::Render {
+            paths: paths_of(args, "paths")?,
+            schemas,
+            design_system: Path::new(&text(args, "designSystem"))?,
+            out: Path::new(&text(args, "out"))?,
+        },
+        (_, "log") => Command::Log {
+            paths: paths_of(args, "paths")?,
+            limit: args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok()),
+            operation: has("operation").then(|| text(args, "operation")),
+        },
+        (_, other) => {
+            return Err(invalid(
+                "/command",
+                format!("{other} は、知らないコマンドである"),
+            ));
+        }
+    };
+    Ok(Invocation::Run(command))
+}
+
+fn conditions(args: &Map<String, Value>) -> Result<Vec<(Pointer, Value)>, Failure> {
+    args.get("where")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    let pointer = Pointer::new(item["pointer"].as_str().unwrap_or_default())?;
+                    Ok((pointer, item["value"].clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
+}

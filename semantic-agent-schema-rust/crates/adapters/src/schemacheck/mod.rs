@@ -18,6 +18,9 @@ use serde_json::Value;
 
 use crate::published_language;
 
+/// JSON Schema 自身が公開するメタスキーマの `$id` の接頭辞。
+const STANDARD_METASCHEMA_PREFIX: &str = "https://json-schema.org/";
+
 /// x-prompt を持つ Concrete が宣言する語彙。
 const VOCABULARY_NAME: &str = "vocabulary";
 
@@ -65,24 +68,15 @@ impl SchemaCheck {
 
     /// `directory` 直下の `*.json` を、具体スキーマと共有の定義として登録する。
     pub fn from_directory(directory: &FsPath) -> Result<Self, Failure> {
-        let unreadable = |error: std::io::Error| {
-            Failure::new(
-                ErrorCode::FileNotFound,
-                &directory.display().to_string(),
-                format!("{} を読めない（{error}）", directory.display()),
-                "--schemas に、スキーマを置いたディレクトリを指定する",
-            )
-        };
+        Self::from_directories(&[directory])
+    }
+
+    /// 複数のディレクトリ直下の `*.json` を、具体スキーマと共有の定義として登録する。
+    /// ディレクトリをまたいで `$id` が重なれば `schema_duplicate`。
+    pub fn from_directories(directories: &[&FsPath]) -> Result<Self, Failure> {
         let mut sources = Vec::new();
-        for entry in fs::read_dir(directory).map_err(unreadable)? {
-            let path = entry.map_err(unreadable)?.path();
-            if path
-                .extension()
-                .is_some_and(|extension| extension == "json")
-            {
-                let text = fs::read_to_string(&path).map_err(unreadable)?;
-                sources.push((path.display().to_string(), text));
-            }
+        for directory in directories {
+            sources.extend(read_sources(directory)?);
         }
         sources.sort();
         Self::new(sources)
@@ -126,6 +120,30 @@ impl SchemaCheck {
                 )
             })
     }
+}
+
+/// `directory` 直下の `*.json` の（名前, 内容）の組。
+fn read_sources(directory: &FsPath) -> Result<Vec<(String, String)>, Failure> {
+    let unreadable = |error: std::io::Error| {
+        Failure::new(
+            ErrorCode::FileNotFound,
+            &directory.display().to_string(),
+            format!("{} を読めない（{error}）", directory.display()),
+            "--schemas に、スキーマを置いたディレクトリを指定する",
+        )
+    };
+    let mut sources = Vec::new();
+    for entry in fs::read_dir(directory).map_err(unreadable)? {
+        let path = entry.map_err(unreadable)?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            let text = fs::read_to_string(&path).map_err(unreadable)?;
+            sources.push((path.display().to_string(), text));
+        }
+    }
+    Ok(sources)
 }
 
 fn insert(schemas: &mut BTreeMap<String, Value>, name: &str, text: &str) -> Result<(), Failure> {
@@ -255,7 +273,11 @@ impl Schemas for SchemaCheck {
                     continue;
                 };
                 let target = walk::resource_part(reference);
-                if target.is_empty() || !visited.insert(target.to_owned()) {
+                // JSON Schema の標準のメタスキーマ（相対 $ref で他の resource につながる）は、定義として取り込まない。
+                if target.is_empty()
+                    || target.starts_with(STANDARD_METASCHEMA_PREFIX)
+                    || !visited.insert(target.to_owned())
+                {
                     continue;
                 }
                 let content = self.schema(target)?;

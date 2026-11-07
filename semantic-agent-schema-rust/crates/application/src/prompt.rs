@@ -178,6 +178,7 @@ pub(crate) fn schema_id_of(path: &Path, content: &[u8]) -> Result<String, Failur
                 format!("{path} に文字列の $schema が無く、従う具体スキーマが分からない"),
                 "文書の $schema に、従う具体スキーマの $id を書く",
             )
+            .with_instance_location(Pointer::from_tokens(["$schema"]))
         })
 }
 
@@ -233,21 +234,32 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
     let pairs = validator.evaluate(&schema_id, &document)?;
     let loaded = Loaded::load(schemas, &schema_id)?;
     let all = loaded.subschemas();
-    let steps: Vec<(Pointer, String)> = pairs
-        .iter()
-        .filter(|pair| {
-            violations.is_empty()
-                || violations
-                    .iter()
-                    .any(|violation| violation.instance_location() == pair.instance_location())
-        })
-        .map(|pair| {
-            (
-                pair.instance_location().clone(),
-                keyword_location(&schema_id, pair.schema_location()),
-            )
-        })
-        .collect();
+    let mut steps: Vec<(Pointer, String)> = if violations.is_empty() {
+        pairs
+            .iter()
+            .map(|pair| {
+                (
+                    pair.instance_location().clone(),
+                    keyword_location(&schema_id, pair.schema_location()),
+                )
+            })
+            .collect()
+    } else {
+        // 違反した値は評価で通らないので、x-prompt の組には出ない。違反の位置と、それを含むサブスキーマで指す。
+        let mut steps: Vec<(Pointer, String)> = Vec::new();
+        for violation in violations {
+            let location = keyword_location(&schema_id, violation.keyword_location());
+            if let Some(enclosing) = enclosing_subschema(&all, &location) {
+                let step = (violation.instance_location().clone(), enclosing);
+                if !steps.contains(&step) {
+                    steps.push(step);
+                }
+            }
+        }
+        steps
+    };
+    // 評価の順に依らず、値の位置 → サブスキーマの位置の順に並べる。
+    steps.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
     let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
     let patch = schemas.definition(ids::PATCH)?;
     let response_schema = Resource::parse(&patch)?.value;
@@ -279,6 +291,17 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         response_schema,
         next: next_commands.update(path.as_str()),
     }))
+}
+
+/// `location`（`#` から始まる位置）を含む、x-prompt を持つ最も内側のサブスキーマの位置。
+fn enclosing_subschema(all: &[PromptSubschema], location: &str) -> Option<String> {
+    let mut candidate = location;
+    loop {
+        if all.iter().any(|sub| sub.keyword_location() == candidate) {
+            return Some(candidate.to_owned());
+        }
+        candidate = &candidate[..candidate.rfind('/')?];
+    }
 }
 
 /// 判定の prompt。`unjudged` の組（rule の id と値の位置）ごとに step を 1 つ持つ。

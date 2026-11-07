@@ -319,7 +319,8 @@ fn check_origin(document: &Document, value: &Value, found: &ResponseMatch) -> Re
                 document.path()
             ),
             "文書に在る instance location だけを matches に書く response を作って、問いで探す prompt を依頼し直す",
-        ));
+        )
+        .with_instance_location(found.instance_location.clone()));
     }
     if found.reason.is_empty() {
         return Err(Failure::new(

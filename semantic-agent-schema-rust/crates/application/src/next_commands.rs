@@ -13,7 +13,12 @@ const PROGRAM: &str = "semantic-agent-schema";
 
 impl NextCommands {
     fn schema_directories_flag(&self) -> String {
-        format!("--schemas {}", self.schema_directories.join(" "))
+        // --schemas は繰り返して渡す（1つのフラグに複数の値を続けない）。
+        self.schema_directories
+            .iter()
+            .map(|directory| format!("--schemas {directory}"))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     /// 作成の response を渡すコマンド行。

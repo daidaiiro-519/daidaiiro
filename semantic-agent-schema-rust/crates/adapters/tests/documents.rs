@@ -231,3 +231,37 @@ fn 読み取り専用のディレクトリには書けず_書きかけも残ら�
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }
+
+/// 根の外にあるファイルを指すリンクを、根の下に作る。
+#[cfg(unix)]
+fn outside_link(dir: &TestDir) {
+    let outside = dir.root().join("../outside-for-link");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("o.json"), "{}").unwrap();
+    std::os::unix::fs::symlink("../outside-for-link/o.json", dir.root().join("link.json")).unwrap();
+    std::os::unix::fs::symlink("../outside-for-link", dir.root().join("out")).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn リンクの先が根の外なら_読めず_path_outside() {
+    let dir = TestDir::new("fs-link-read");
+    outside_link(&dir);
+    let failure = dir.documents().read(&path("link.json")).unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::PathOutside);
+}
+
+#[cfg(unix)]
+#[test]
+fn リンクの先が根の外なら_書けず_外には書かない() {
+    let dir = TestDir::new("fs-link-write");
+    outside_link(&dir);
+    let result = write_all(&mut dir.documents(), &path("out/new.json"), b"{}");
+    assert_eq!(
+        (
+            code_of(result),
+            dir.root().join("../outside-for-link/new.json").exists()
+        ),
+        (Some(ErrorCode::PathOutside), false)
+    );
+}

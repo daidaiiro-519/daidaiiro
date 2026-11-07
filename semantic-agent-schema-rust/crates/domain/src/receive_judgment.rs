@@ -50,28 +50,43 @@ pub fn receive_judgments(
     let mut by_pair: HashMap<RulePair, &ReceivedJudgment> =
         HashMap::with_capacity(received_judgments.len());
     let mut excess: Vec<String> = Vec::new();
+    let mut first_location: Option<Pointer> = None;
     for received in received_judgments {
         let pair = RulePair::new(received.rule_id.clone(), received.instance_location.clone());
         let requested_pair = requested.contains(&pair);
         if !requested_pair || by_pair.insert(pair, received).is_some() {
             excess.push(describe(&received.rule_id, &received.instance_location));
+            first_location.get_or_insert_with(|| received.instance_location.clone());
         }
     }
     let answered: HashSet<&RulePair> = by_pair.keys().collect();
-    let missing: Vec<String> = requested
+    let unanswered: Vec<&RulePair> = requested
         .iter()
         .filter(|pair| !answered.contains(pair))
+        .collect();
+    let missing: Vec<String> = unanswered
+        .iter()
         .map(|pair| describe(pair.rule_id(), pair.instance_location()))
         .collect();
     if !excess.is_empty() || !missing.is_empty() {
-        return Err(Failure::new(
+        // 位置は、余計な組があればその最初のもの、無ければ答えが無い組の最初のもの。
+        let location = first_location.or_else(|| {
+            unanswered
+                .first()
+                .map(|pair| pair.instance_location().clone())
+        });
+        let failure = Failure::new(
             ErrorCode::ResponseMismatch,
             document.path().as_str(),
             format!(
                 "response が求めた組と合わない（prompt に無い、または重なる組 {excess:?}、答えが無い組 {missing:?}）"
             ),
             "prompt をもう一度読み、求められた組だけに答える response を作って、同じコマンドをもう一度実行する",
-        ));
+        );
+        return Err(match location {
+            Some(location) => failure.with_instance_location(location),
+            None => failure,
+        });
     }
     judgment_targets(concrete, document, requested)?
         .into_iter()
