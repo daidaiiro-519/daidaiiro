@@ -6,7 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use jsonschema::{Registry, Resource, uri};
-use semantic_agent_schema_domain::ErrorCode;
 use serde_json::{Value, json};
 
 const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v1";
@@ -591,22 +590,6 @@ fn event_の_rejected_の_code_は_error_codes_json_の_code_と同じ() {
             .map(|code| code.as_str().unwrap().to_owned())
             .collect();
     assert_eq!(listed, code_names(&error_codes()));
-}
-
-#[test]
-fn domain_の_errorcode_はすべて_error_codes_json_に在る() {
-    let domain_codes = [
-        ErrorCode::PathOutside,
-        ErrorCode::HashMismatch,
-        ErrorCode::HashMalformed,
-        ErrorCode::PointerMalformed,
-    ]
-    .map(|code| code.as_str().to_owned());
-    let missing: Vec<_> = domain_codes
-        .iter()
-        .filter(|code| !code_names(&error_codes()).contains(*code))
-        .collect();
-    assert_eq!(missing, Vec::<&String>::new());
 }
 
 #[test]

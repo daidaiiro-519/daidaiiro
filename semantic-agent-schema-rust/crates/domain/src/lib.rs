@@ -6,6 +6,7 @@ mod change;
 mod document;
 mod failure;
 mod hash;
+pub mod ids;
 mod path;
 mod pointer;
 
