@@ -3,6 +3,7 @@
 次のセッションが続きから始めるために必要な事実だけを置く。恒久の決まりは置かない ──
 それは、それが適用される Skill のガードレールか knowledge が保持する。
 
+- [Agent Skills Creator の作り直し](agents-skills-creator-rebuild.md) ── 8ステップの3まで。持ち物（Agent は agent.json だけ ・ assets は静的な資源）とデザインシステムの契約（b5d4f08b）が決まった。次は持ち物のページへ反映し、Skill と Agent の未決を出す。6つのスキーマへの x-prompt は止めた
 - [ユースケース抽象設計モデリングと抽象コーディングのボード](usecase-modeling-coding-board.md) ── 9月のスキーマ駆動のボードと合わせて考える。20回目。Q8 の名前は use-case-driven-modeling ・ coding ・ development で承認。土台の決め直しは use-case-driven-development のボードへ
 - [AIワークショップの共同制作](ai-workshop-shared.md) ── 共通方針・制作ガイド・担当別進捗への入口。このセッションは共通導入、別セッションは企画書・オリエンテーション。
 - [advisor の判断基準の漏れ](advisor-coverage-gaps.md) ── usecase ・ ddd ・ meta-thinking は原典の全頁から作り直して完了（0115 ・ 0119 ・ 0127）。qa ・ platform も完了（0131 ・ 0134）。design-svg の作り直しは完了（0157〜0160）。advisor-answer は論点4 承認済み。次は ACDR 1（雛形）
