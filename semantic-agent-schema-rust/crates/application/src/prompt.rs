@@ -1,0 +1,363 @@
+//! prompt の作成。具体スキーマの x-prompt（意味 ・ いつ ・ 規則）から、AI に渡す prompt を作る。
+//! 形は published-language/prompt.schema.json が決める。文書の内容は貼らず、path で渡す。
+
+use semantic_agent_schema_domain::{
+    ContentHash, Document, ErrorCode, Failure, Path, Pointer, RulePair, SchemaDefinition,
+    Violation, ids,
+};
+use serde_json::{Map, Value, json};
+
+use crate::commands::Invocation;
+use crate::event::Event;
+use crate::ports::{Documents, Schemas, Validator};
+use crate::subschema::{Resource, Subschema, collect, keyword_location};
+
+/// prompt の step。作業の対象 1 件。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    /// 作成：サブスキーマ 1 件。
+    Subschema(Subschema),
+    /// 更新：値の位置と、それを指すサブスキーマの位置。
+    Location {
+        instance_location: Pointer,
+        keyword_location: String,
+    },
+    /// 判定：値の位置とサブスキーマの位置に、判定する rule の id を足したもの。
+    Rule {
+        instance_location: Pointer,
+        keyword_location: String,
+        rule: String,
+    },
+}
+
+impl Step {
+    fn to_json(&self) -> Value {
+        match self {
+            Step::Subschema(subschema) => subschema.to_json(),
+            Step::Location {
+                instance_location,
+                keyword_location,
+            } => json!({
+                "instanceLocation": instance_location.as_str(),
+                "keywordLocation": keyword_location,
+            }),
+            Step::Rule {
+                instance_location,
+                keyword_location,
+                rule,
+            } => json!({
+                "instanceLocation": instance_location.as_str(),
+                "keywordLocation": keyword_location,
+                "rule": rule,
+            }),
+        }
+    }
+}
+
+/// 更新の prompt が、直す対象として持つ違反 1 件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptViolation {
+    /// 違反したキーワードの位置。
+    pub rule: String,
+    pub instance_location: Pointer,
+    pub reason: String,
+}
+
+/// AI に作業を依頼する prompt（作成 ・ 更新 ・ 判定）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Prompt {
+    pub path: Path,
+    pub instruction: Option<String>,
+    /// 判定する文書の内容のハッシュ。
+    pub hash: Option<ContentHash>,
+    pub steps: Vec<Step>,
+    /// 更新と判定で、steps が keywordLocation で指すサブスキーマ。
+    pub subschemas: Vec<Subschema>,
+    pub violations: Vec<PromptViolation>,
+    /// AI が作って渡すものが従う JSON Schema の中身。
+    pub response: Value,
+    /// response を渡すコマンド行。
+    pub next: String,
+}
+
+impl Prompt {
+    /// prompt.schema.json に通る JSON の値にする。
+    pub fn to_json(&self) -> Value {
+        let mut object = Map::new();
+        object.insert("path".to_owned(), json!(self.path.as_str()));
+        if let Some(instruction) = &self.instruction {
+            object.insert("instruction".to_owned(), json!(instruction));
+        }
+        if let Some(hash) = &self.hash {
+            object.insert("hash".to_owned(), json!(hash.as_str()));
+        }
+        object.insert(
+            "steps".to_owned(),
+            Value::Array(self.steps.iter().map(Step::to_json).collect()),
+        );
+        if !self.subschemas.is_empty() {
+            object.insert(
+                "subschemas".to_owned(),
+                Value::Array(self.subschemas.iter().map(Subschema::to_json).collect()),
+            );
+        }
+        if !self.violations.is_empty() {
+            let violations: Vec<Value> = self
+                .violations
+                .iter()
+                .map(|violation| {
+                    json!({
+                        "rule": violation.rule,
+                        "instanceLocation": violation.instance_location.as_str(),
+                        "verdict": "violated",
+                        "by": "machine",
+                        "reason": violation.reason,
+                    })
+                })
+                .collect();
+            object.insert("violations".to_owned(), Value::Array(violations));
+        }
+        object.insert("response".to_owned(), self.response.clone());
+        object.insert("next".to_owned(), json!(self.next));
+        Value::Object(object)
+    }
+}
+
+/// `$id` が `schema_id` のスキーマと、それが参照する定義。先頭が `schema_id` 自身。
+pub(crate) struct Loaded {
+    pub resources: Vec<Resource>,
+    pub definitions: Vec<SchemaDefinition>,
+}
+
+impl Loaded {
+    pub(crate) fn load<S: Schemas>(schemas: &S, schema_id: &str) -> Result<Self, Failure> {
+        let root = schemas.definition(schema_id)?;
+        let definitions = schemas.referenced_definitions(schema_id)?;
+        let mut resources = vec![Resource::parse(&root)?];
+        for definition in &definitions {
+            resources.push(Resource::parse(definition)?);
+        }
+        Ok(Self {
+            resources,
+            definitions,
+        })
+    }
+
+    pub(crate) fn root(&self) -> &Value {
+        &self.resources[0].value
+    }
+
+    pub(crate) fn subschemas(&self) -> Vec<Subschema> {
+        collect(&self.resources)
+    }
+}
+
+/// 文書の `$schema`（従う具体スキーマの `$id`）。無ければ `schema_not_found`。
+pub(crate) fn schema_id_of(path: &Path, content: &[u8]) -> Result<String, Failure> {
+    let value: Value = serde_json::from_slice(content).map_err(|error| {
+        Failure::new(
+            ErrorCode::InvalidJson,
+            path.as_str(),
+            format!("{path} が JSON として読めない（{error}）"),
+            "JSON の文法を直す",
+        )
+    })?;
+    value
+        .get("$schema")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            Failure::new(
+                ErrorCode::SchemaNotFound,
+                path.as_str(),
+                format!("{path} に文字列の $schema が無く、従う具体スキーマが分からない"),
+                "文書の $schema に、従う具体スキーマの $id を書く",
+            )
+        })
+}
+
+/// 作成の prompt を返すイベント。response は具体スキーマで、参照先の定義を `$defs` に取り込む。
+/// steps は、具体スキーマと参照先の定義の x-prompt を持つサブスキーマすべて。
+pub fn generation_requested<S: Schemas>(
+    schemas: &S,
+    path: &Path,
+    schema_id: &str,
+    invocation: &Invocation,
+) -> Result<Event, Failure> {
+    let loaded = Loaded::load(schemas, schema_id)?;
+    let mut response = loaded.root().clone();
+    if let Some(object) = response.as_object_mut() {
+        let defs = object
+            .entry("$defs")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(defs) = defs.as_object_mut() {
+            for resource in loaded.resources.iter().skip(1) {
+                defs.insert(resource.id.clone(), resource.value.clone());
+            }
+        }
+    }
+    Ok(Event::GenerationRequested(Prompt {
+        path: path.clone(),
+        instruction: None,
+        hash: None,
+        steps: loaded
+            .subschemas()
+            .into_iter()
+            .map(Step::Subschema)
+            .collect(),
+        subschemas: Vec::new(),
+        violations: Vec::new(),
+        response,
+        next: invocation.create(path.as_str()),
+    }))
+}
+
+/// 更新の prompt を返すイベント。文書の x-prompt が当たった値の位置を steps にし、
+/// 指すサブスキーマを subschemas に 1 回ずつ置く。`violations` があれば、その位置だけを steps にする。
+pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
+    path: &Path,
+    violations: &[Violation],
+    invocation: &Invocation,
+) -> Result<Event, Failure> {
+    let content = documents.read(path)?.ok_or_else(|| not_found(path))?;
+    let schema_id = schema_id_of(path, &content)?;
+    let document = Document::new(path.clone(), content);
+    let pairs = validator.evaluate(&schema_id, &document)?;
+    let loaded = Loaded::load(schemas, &schema_id)?;
+    let all = loaded.subschemas();
+    let steps: Vec<(Pointer, String)> = pairs
+        .iter()
+        .filter(|pair| {
+            violations.is_empty()
+                || violations
+                    .iter()
+                    .any(|violation| violation.instance_location() == pair.instance_location())
+        })
+        .map(|pair| {
+            (
+                pair.instance_location().clone(),
+                keyword_location(&schema_id, pair.schema_location()),
+            )
+        })
+        .collect();
+    let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
+    let patch = schemas.definition(ids::PATCH)?;
+    let response = Resource::parse(&patch)?.value;
+    let instruction = if violations.is_empty() {
+        "path のファイルを読み、steps の instanceLocation の値を、keywordLocation で subschemas から引く x-prompt に従って直す。x-prompt を満たす JSON Patch を response の形で作り、next を実行する"
+    } else {
+        "path のファイルを読み、violations の reason に従って、steps の instanceLocation の値を直す。keywordLocation で subschemas から引く x-prompt を満たす JSON Patch を response の形で作り、next を実行する"
+    };
+    Ok(Event::UpdateRequested(Prompt {
+        path: path.clone(),
+        instruction: Some(instruction.to_owned()),
+        hash: None,
+        steps: steps
+            .into_iter()
+            .map(|(instance_location, keyword_location)| Step::Location {
+                instance_location,
+                keyword_location,
+            })
+            .collect(),
+        subschemas,
+        violations: violations
+            .iter()
+            .map(|violation| PromptViolation {
+                rule: violation.keyword_location().to_owned(),
+                instance_location: violation.instance_location().clone(),
+                reason: violation.message().to_owned(),
+            })
+            .collect(),
+        response,
+        next: invocation.update(path.as_str()),
+    }))
+}
+
+/// 判定の prompt。`unjudged` の組（rule の id と値の位置）ごとに step を 1 つ持つ。
+/// 判定する文書の内容のハッシュを写す。response は judgment-response のスキーマ。
+pub fn judgment_prompt<S: Schemas>(
+    schemas: &S,
+    path: &Path,
+    hash: &ContentHash,
+    subschemas: &[Subschema],
+    unjudged: &[RulePair],
+    invocation: &Invocation,
+) -> Result<Prompt, Failure> {
+    let steps = unjudged
+        .iter()
+        .map(|pair| {
+            let owner = subschemas
+                .iter()
+                .find(|subschema| subschema.has_rule(pair.rule_id()))
+                .ok_or_else(|| {
+                    Failure::new(
+                        ErrorCode::ConventionViolation,
+                        pair.rule_id(),
+                        format!(
+                            "rule {} を持つサブスキーマが、具体スキーマに見つからない",
+                            pair.rule_id()
+                        ),
+                        "具体スキーマの x-prompt の rules に、その id の rule を書く",
+                    )
+                })?;
+            Ok(Step::Rule {
+                instance_location: pair.instance_location().clone(),
+                keyword_location: owner.keyword_location().to_owned(),
+                rule: pair.rule_id().to_owned(),
+            })
+        })
+        .collect::<Result<Vec<Step>, Failure>>()?;
+    let used = referenced(
+        subschemas,
+        steps.iter().filter_map(|step| match step {
+            Step::Rule {
+                keyword_location, ..
+            } => Some(keyword_location.as_str()),
+            Step::Subschema(_) | Step::Location { .. } => None,
+        }),
+    );
+    let response = Resource::parse(&schemas.definition(ids::JUDGMENT_RESPONSE)?)?.value;
+    Ok(Prompt {
+        path: path.clone(),
+        instruction: Some(
+            "path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。hash を写し、組ごとに judgment を 1 つ持つ response を作り、next を実行する"
+                .to_owned(),
+        ),
+        hash: Some(hash.clone()),
+        steps,
+        subschemas: used,
+        violations: Vec::new(),
+        response,
+        next: invocation.judge(path.as_str()),
+    })
+}
+
+/// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。
+fn referenced<'a>(all: &[Subschema], locations: impl Iterator<Item = &'a str>) -> Vec<Subschema> {
+    let mut used: Vec<Subschema> = Vec::new();
+    for location in locations {
+        let known = used
+            .iter()
+            .any(|subschema| subschema.keyword_location() == location);
+        if let (false, Some(found)) = (
+            known,
+            all.iter()
+                .find(|subschema| subschema.keyword_location() == location),
+        ) {
+            used.push(found.clone());
+        }
+    }
+    used
+}
+
+pub(crate) fn not_found(path: &Path) -> Failure {
+    Failure::new(
+        ErrorCode::FileNotFound,
+        path.as_str(),
+        format!("{path} の文書が無い"),
+        "作成済みの文書の path を指定する。無ければ create で作る",
+    )
+}

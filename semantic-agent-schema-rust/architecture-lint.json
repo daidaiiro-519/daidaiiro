@@ -15,6 +15,7 @@
   "allow": [
     {"from": "domain", "to": ["serde_json", "sha2"]},
     {"from": "application", "to": ["domain", "serde"]},
+    {"from": "application", "to": ["serde_json"], "description": "イベントと prompt を、event と prompt のスキーマに通る JSON の値にする。x-prompt を具体スキーマの JSON から読む"},
     {"from": "adapters", "to": ["application", "domain"]},
     {"from": "adapters", "to": ["serde_json", "jsonschema"], "description": "スキーマの検査（schemacheck）と、シナリオ JSON を読む試験"},
     {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"}

@@ -333,7 +333,7 @@
       }
     },
     "semantic-update": {
-      "description": "semantic update <path> --schemas <ディレクトリ> [--range <path>]。更新の prompt を依頼する",
+      "description": "semantic update <path> --schemas <ディレクトリ>。更新の prompt を依頼する",
       "type": "object",
       "required": [
         "command",
@@ -383,18 +383,6 @@
             "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
-        },
-        "range": {
-          "description": "Concrete を更新するときの、範囲のインスタンスの path（繰り返せる）。従うインスタンスが無いときは値なしの --range",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "x-prompt": {
-            "meaning": "Concrete を更新するときの、範囲のインスタンスの path。繰り返して複数渡せる。従うインスタンスが無いときは値なしの --range",
-            "when": "Concrete を更新するとき、その Concrete に従うインスタンスの範囲を指すとき",
-            "rules": []
-          }
         }
       },
       "x-prompt": {
@@ -404,7 +392,7 @@
       }
     },
     "update": {
-      "description": "update <path> --schemas <ディレクトリ> --patch <JSON | ->。Concrete を更新するときは --range <path>（繰り返せる）。AI が作った JSON Patch を受け取って書き換える",
+      "description": "update <path> --schemas <ディレクトリ> --patch <JSON | ->。AI が作った JSON Patch を受け取って書き換える",
       "type": "object",
       "required": [
         "command",
@@ -462,18 +450,6 @@
           "x-prompt": {
             "meaning": "JSON Patch の文字列。- なら標準入力から読む",
             "when": "AI が作った JSON Patch を渡すとき",
-            "rules": []
-          }
-        },
-        "range": {
-          "description": "Concrete を更新するときの、範囲のインスタンスの path（繰り返せる）。従うインスタンスが無いときは値なしの --range",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "x-prompt": {
-            "meaning": "Concrete を更新するときの、範囲のインスタンスの path。繰り返して複数渡せる。従うインスタンスが無いときは値なしの --range",
-            "when": "Concrete を更新するとき、その Concrete に従うインスタンスの範囲を指すとき",
             "rules": []
           }
         }

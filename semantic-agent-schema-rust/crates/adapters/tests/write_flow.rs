@@ -1,0 +1,277 @@
+//! 書く操作の、代役を使わない試験。実際の recordstore（一時ディレクトリの SQLite）と、実際の schemacheck と、
+//! 実際のファイルを使う Documents で、作成 → 更新の流れを通す。試験ごとに別の一時ディレクトリを作る。
+//! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
+
+mod common;
+
+use common::{FixedClock, ReplaceOnlyPatcher, TestDir};
+use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
+use semantic_agent_schema_application::ports::{Records, Validator};
+use semantic_agent_schema_application::{
+    CreateInput, Event, Invocation, Rejection, UpdateInput, create, generation_requested,
+    unconfirmed_writes, update, update_requested,
+};
+use semantic_agent_schema_domain::{
+    ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Violation, ids,
+};
+
+const CONTENT: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
+const UPDATED: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n";
+const PATCH: &str = r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#;
+
+fn invocation() -> Invocation {
+    Invocation {
+        schemas: vec!["schemas".to_owned()],
+    }
+}
+
+fn path() -> Path {
+    Path::new("memo.json").unwrap()
+}
+
+fn create_memo(
+    dir: &TestDir,
+    sequence: u64,
+) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
+    create(
+        &mut dir.documents(),
+        &dir.schemas(),
+        &dir.schemas(),
+        &mut dir.records(),
+        &FixedClock,
+        CreateInput {
+            sequence,
+            path: path(),
+            content: CONTENT.as_bytes().to_vec(),
+            invocation: invocation(),
+        },
+    )
+}
+
+fn update_memo(
+    dir: &TestDir,
+    sequence: u64,
+    expected: &str,
+) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
+    update(
+        &mut dir.documents(),
+        &dir.schemas(),
+        &dir.schemas(),
+        &ReplaceOnlyPatcher,
+        &mut dir.records(),
+        &FixedClock,
+        UpdateInput {
+            sequence,
+            path: path(),
+            expected: ContentHash::of(expected.as_bytes()),
+            patch: PATCH.to_owned(),
+            invocation: invocation(),
+        },
+    )
+}
+
+fn operation_id(value: &str) -> OperationId {
+    OperationId::new(value).unwrap()
+}
+
+/// 成り立たなかった条件の名前の一覧。
+fn unmet(conditions: &[(&str, bool)]) -> Vec<String> {
+    conditions
+        .iter()
+        .filter(|(_, held)| !held)
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
+}
+
+#[test]
+fn 作成して更新すると_文書と記録とイベントが実物でそろう() {
+    let dir = TestDir::new("write-flow");
+    let created = create_memo(&dir, 1).unwrap();
+    let after_create = dir.read("memo.json");
+    let updated = update_memo(&dir, 1, CONTENT).unwrap();
+    let records = dir.records();
+    let create_record = records.operation(&operation_id("create:1")).unwrap();
+    let update_record = records.operation(&operation_id("update:1")).unwrap();
+    let problems = unmet(&[
+        (
+            "作成のイベントは created と judgment_requested",
+            matches!(
+                created.as_slice(),
+                [Event::Created(_), Event::JudgmentRequested { .. }]
+            ),
+        ),
+        (
+            "作成で文書が書かれる",
+            after_create.as_deref() == Some(CONTENT),
+        ),
+        (
+            "更新のイベントは updated と judgment_requested",
+            matches!(
+                updated.as_slice(),
+                [Event::Updated(_), Event::JudgmentRequested { .. }]
+            ),
+        ),
+        (
+            "更新で文書が差分を当てた内容になる",
+            dir.read("memo.json").as_deref() == Some(UPDATED),
+        ),
+        ("一時ファイルが残らない", dir.leftovers().is_empty()),
+        (
+            "作成の記録に意図と確定が在る",
+            create_record.intent_hash == Some(ContentHash::of(CONTENT.as_bytes()))
+                && create_record.confirmed_at.is_some(),
+        ),
+        (
+            "更新の記録に意図と確定が在る",
+            update_record.intent_hash == Some(ContentHash::of(UPDATED.as_bytes()))
+                && update_record.confirmed_at.is_some(),
+        ),
+        (
+            "更新の記録に変更の 1 件が在る",
+            update_record.changes.len() == 1
+                && update_record.changes[0].instance_location().as_str() == "/title",
+        ),
+        (
+            "確定のない意図は無い",
+            unconfirmed_writes(&records).unwrap().is_empty(),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変わらない() {
+    let dir = TestDir::new("write-flow-stale");
+    create_memo(&dir, 1).unwrap();
+    let failure = update_memo(&dir, 1, UPDATED).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が hash_mismatch",
+            failure.code() == ErrorCode::HashMismatch,
+        ),
+        (
+            "文書は変わらない",
+            dir.read("memo.json").as_deref() == Some(CONTENT),
+        ),
+        (
+            "更新の記録は無い",
+            dir.records().operation(&operation_id("update:1")).is_err(),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文書は変わらない() {
+    let dir = TestDir::new("write-flow-exists");
+    create_memo(&dir, 1).unwrap();
+    let failure = create_memo(&dir, 2).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が file_exists",
+            failure.code() == ErrorCode::FileExists,
+        ),
+        (
+            "文書は変わらない",
+            dir.read("memo.json").as_deref() == Some(CONTENT),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- イベントを event.schema.json に通す ----
+
+/// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
+const ALL_EVENTS: [&str; 6] = [
+    "generation_requested",
+    "update_requested",
+    "created",
+    "updated",
+    "judgment_requested",
+    "rejected",
+];
+
+fn name_of(event: &Event) -> &'static str {
+    match event {
+        Event::GenerationRequested(_) => "generation_requested",
+        Event::UpdateRequested(_) => "update_requested",
+        Event::Created(_) => "created",
+        Event::Updated(_) => "updated",
+        Event::JudgmentRequested { .. } => "judgment_requested",
+        Event::Rejected(_) => "rejected",
+    }
+}
+
+/// 実物の流れで作った、種類ごとのイベント。
+fn one_of_each(dir: &TestDir) -> Vec<Event> {
+    let mut events = create_memo(dir, 1).unwrap();
+    events.extend(update_memo(dir, 1, CONTENT).unwrap());
+    events.push(
+        generation_requested(
+            &dir.schemas(),
+            &path(),
+            "urn:example:memo:v1",
+            &invocation(),
+        )
+        .unwrap(),
+    );
+    let violation = Violation::new(
+        Pointer::new("/title").unwrap(),
+        "urn:example:memo:v1#/properties/title/minLength".to_owned(),
+        "minLength: got 0, want 1".to_owned(),
+    );
+    events.push(
+        update_requested(
+            &dir.documents(),
+            &dir.schemas(),
+            &dir.schemas(),
+            &path(),
+            &[violation],
+            &invocation(),
+        )
+        .unwrap(),
+    );
+    let failure = update_memo(dir, 2, CONTENT).unwrap_err();
+    events.push(Event::Rejected(Rejection {
+        failure,
+        next: "semantic-agent-schema update memo.json".to_owned(),
+    }));
+    events
+}
+
+/// event.schema.json に通らなかったイベントの説明。
+fn event_violations(events: &[Event]) -> Vec<String> {
+    let check = SchemaCheck::new(Vec::new()).unwrap();
+    events
+        .iter()
+        .flat_map(|event| {
+            let document = Document::new(path(), event.to_json().to_string().into_bytes());
+            check
+                .check(ids::EVENT, &document)
+                .unwrap()
+                .into_iter()
+                .map(|violation| {
+                    format!(
+                        "{}: {} {}",
+                        name_of(event),
+                        violation.instance_location(),
+                        violation.message()
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn イベントの全部の種類が_event_schema_json_に通る() {
+    let dir = TestDir::new("event-schema");
+    let events = one_of_each(&dir);
+    let mut names: Vec<&str> = events.iter().map(name_of).collect();
+    names.sort_unstable();
+    names.dedup();
+    let mut expected = ALL_EVENTS.to_vec();
+    expected.sort_unstable();
+    assert_eq!(names, expected);
+    assert_eq!(event_violations(&events), Vec::<String>::new());
+}

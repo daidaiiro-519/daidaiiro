@@ -1,7 +1,7 @@
 //! 出ていく側のポート。引数と戻り値は、domain の型か std の型だけにする。
 
 use semantic_agent_schema_domain::{
-    Document, Failure, Intent, Judgment, OperationId, PromptPair, SchemaDefinition,
+    Change, Document, Failure, Intent, Judgment, OperationId, Path, PromptPair, SchemaDefinition,
     StoredOperation, Subject, Timestamp, UnconfirmedIntent, Validation, Violation,
 };
 
@@ -17,6 +17,10 @@ pub trait Validator {
 
 /// スキーマの置き場への問い合わせ。
 pub trait Schemas {
+    /// `$id` が `schema_id` のスキーマ自身を返す。無ければ `schema_not_found`。
+    /// 公開された言葉のスキーマ（patch ・ judgment-response など）も引ける。
+    fn definition(&self, schema_id: &str) -> Result<SchemaDefinition, Failure>;
+
     /// 具体スキーマ `schema_id` が参照する定義を、推移的に返す。
     /// A が B を、B が C を参照するなら、B と C を返す。`schema_id` 自身は含めない。
     fn referenced_definitions(&self, schema_id: &str) -> Result<Vec<SchemaDefinition>, Failure>;
@@ -50,4 +54,48 @@ pub trait Records {
 
     /// 確定のない意図の一覧を、書いた順に返す。
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure>;
+}
+
+/// 文書の読み書き。パスは working tree からの相対で、置き場所の解決は実装が持つ。
+/// 書く操作は `&mut self` で、読む操作は `&self` で受ける。
+///
+/// 書き込みは、一時ファイルへの書き込み → fsync → 名前の変更の 3 つに分ける。
+/// 名前の変更の前に落ちても、`path` の文書は書きかけにならない。
+pub trait Documents {
+    /// `path` の内容を返す。文書が無ければ `None`。
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, Failure>;
+
+    /// `path` の一時ファイルに内容を書く。`path` の文書は変えない。
+    fn write_temporary(&mut self, path: &Path, content: &[u8]) -> Result<(), Failure>;
+
+    /// `path` の一時ファイルを fsync する。
+    fn sync_temporary(&mut self, path: &Path) -> Result<(), Failure>;
+
+    /// `path` の一時ファイルの名前を `path` に変える。これが成功すると、文書が新しい内容になる。
+    fn rename_temporary(&mut self, path: &Path) -> Result<(), Failure>;
+
+    /// `path` の一時ファイルを消す。無ければ何もしない。書き込みに失敗したあとの片付けに使う。
+    fn remove_temporary(&mut self, path: &Path) -> Result<(), Failure>;
+}
+
+/// JSON Patch を当てた結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Patched {
+    /// 差分を当てたあとの文書の内容。
+    pub content: Vec<u8>,
+    /// 位置ごとの変更の 1 件。
+    pub changes: Vec<Change>,
+}
+
+/// 差分の適用（JSON Patch。RFC 6902）。
+pub trait Patcher {
+    /// 文書の内容 `content` に、差分 `patch`（JSON Patch の文書の文字列）を順に当てる。
+    /// `patch` が JSON として読めなければ `invalid_json`、当てられなければ `patch_not_applicable`。
+    /// 失敗したときは、部分的に当てた結果を返さない。
+    fn apply(&self, content: &[u8], patch: &str) -> Result<Patched, Failure>;
+}
+
+/// 現在時刻。domain と application は現在時刻を読まないので、ここから受け取る。
+pub trait Clock {
+    fn now(&self) -> Timestamp;
 }

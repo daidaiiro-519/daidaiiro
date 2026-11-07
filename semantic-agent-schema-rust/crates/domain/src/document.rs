@@ -23,13 +23,9 @@ impl Document {
         }
     }
 
-    /// 内容を置き換えた Document を返す。`expected` が現在のハッシュと違えば `hash_mismatch` の Failure を返し、
-    /// この Document は変えない。
-    pub fn replace_content(
-        &self,
-        expected: &ContentHash,
-        content: Vec<u8>,
-    ) -> Result<Self, Failure> {
+    /// `expected` が現在のハッシュと同じか確かめる。違えば `hash_mismatch` の Failure を返す。
+    /// 内容を読み込んだあとに、呼び出し側が最後に読んだ内容から変わっていないことの確認に使う。
+    pub fn verify_hash(&self, expected: &ContentHash) -> Result<(), Failure> {
         if *expected != self.hash {
             return Err(Failure::new(
                 ErrorCode::HashMismatch,
@@ -41,6 +37,17 @@ impl Document {
                 "ドキュメントを読み直し、現在のハッシュを期待値にして再度置き換える",
             ));
         }
+        Ok(())
+    }
+
+    /// 内容を置き換えた Document を返す。`expected` が現在のハッシュと違えば `hash_mismatch` の Failure を返し、
+    /// この Document は変えない。
+    pub fn replace_content(
+        &self,
+        expected: &ContentHash,
+        content: Vec<u8>,
+    ) -> Result<Self, Failure> {
+        self.verify_hash(expected)?;
         Ok(Self::new(self.path.clone(), content))
     }
 

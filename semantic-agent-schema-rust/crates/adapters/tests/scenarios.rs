@@ -1,5 +1,5 @@
 //! シナリオ JSON を読み、実行ファイルを動かして、events を JSON Pointer ごとに比べる試験場。
-//! いまは実行ファイルが何もしないので、82件とも「未実装」と数える。
+//! いまは実行ファイルが何もしないので、81件とも「未実装」と数える。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
-const SCENARIO_COUNT: usize = 82;
+const SCENARIO_COUNT: usize = 81;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {

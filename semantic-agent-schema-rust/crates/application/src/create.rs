@@ -1,0 +1,91 @@
+//! ユースケース create（作成）。
+
+use semantic_agent_schema_domain::{
+    ContentHash, Document, ErrorCode, Failure, Intent, OperationId, OperationKind, Path, Write,
+    convention,
+};
+
+use crate::assess::{assess, judgment_event};
+use crate::commands::Invocation;
+use crate::commit::{commit, violations_failure};
+use crate::event::{Event, Written};
+use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::prompt::schema_id_of;
+
+/// 作成の入力。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateInput {
+    /// 操作の通し番号（1 以上）。操作の id は `create:<通し番号>`。
+    pub sequence: u64,
+    /// 作成先の path。
+    pub path: Path,
+    /// 書く内容。`$schema` が従う具体スキーマを指す。
+    pub content: Vec<u8>,
+    pub invocation: Invocation,
+}
+
+/// 操作の id を `<種類>:<通し番号>` で作る。
+pub(crate) fn operation_id(kind: OperationKind, sequence: u64) -> Result<OperationId, Failure> {
+    if sequence == 0 {
+        return Err(Failure::new(
+            ErrorCode::ArgumentsInvalid,
+            "",
+            "操作の通し番号が 0 である".to_owned(),
+            "1 以上の通し番号を指定し直す",
+        ));
+    }
+    OperationId::new(&format!("{}:{sequence}", kind.as_str()))
+}
+
+/// 文書を作る。
+///
+/// 事前：作成先の path と、従う具体スキーマ（`$schema`）が決まっている。
+/// 成功：path に文書が在る。ハッシュは内容から決まる。機械的な検証を通っている。作法を確かめた Write で書く。
+/// 記録に意図と確定が残る。判定を求める組があれば、判定の prompt を持つイベントも返す。
+/// 失敗：path に文書は作られない。path に文書が在れば `file_exists`、検証に通らなければ `schema_violation`。
+pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+    documents: &mut D,
+    validator: &V,
+    schemas: &S,
+    records: &mut R,
+    clock: &C,
+    input: CreateInput,
+) -> Result<Vec<Event>, Failure> {
+    let id = operation_id(OperationKind::Create, input.sequence)?;
+    if documents.read(&input.path)?.is_some() {
+        return Err(Failure::new(
+            ErrorCode::FileExists,
+            input.path.as_str(),
+            format!("{} には、すでに文書が在る", input.path),
+            "別の path を指定するか、update で更新する",
+        ));
+    }
+    let schema_id = schema_id_of(&input.path, &input.content)?;
+    let document = Document::new(input.path.clone(), input.content);
+    let violations = validator.check(&schema_id, &document)?;
+    if !violations.is_empty() {
+        return Err(violations_failure(input.path.as_str(), &violations));
+    }
+    let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
+    let request = judgment_event(schemas, &document, &assessment, &input.invocation)?;
+    let conformance = convention::check(document, &[])?;
+    // まだ無いファイルの内容として、空の内容のハッシュを期待値にする。
+    let write = Write::new(conformance, ContentHash::of(&[]));
+    let intent = Intent {
+        id,
+        kind: OperationKind::Create,
+        path: input.path.clone(),
+        content_hash: write.document().hash().clone(),
+        changes: Vec::new(),
+    };
+    commit(documents, records, clock, &intent, &write)?;
+    let mut events = vec![Event::Created(Written {
+        id: input.sequence,
+        path: input.path.clone(),
+        schema_id,
+        content_hash: write.document().hash().clone(),
+        next: input.invocation.semantic_validate(input.path.as_str()),
+    })];
+    events.extend(request);
+    Ok(events)
+}

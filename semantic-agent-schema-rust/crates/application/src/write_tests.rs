@@ -1,0 +1,614 @@
+//! 書く操作（作成 ・ 更新）の試験。ポートの呼び出しの順でなく、返したイベントと、記録と文書の内容で確かめる。
+//! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
+
+use semantic_agent_schema_domain::{
+    By, Change, ContentHash, ErrorCode, Failure, Judgment, OperationId, Path, Pointer, Timestamp,
+    Verdict,
+};
+
+use crate::ports::{Patched, Records};
+use crate::testing::{MEMO, Stage, World, memo, title_subject};
+use crate::{
+    CreateInput, Event, Invocation, Step, UpdateInput, create, generation_requested,
+    unconfirmed_writes, update, update_requested,
+};
+
+fn path() -> Path {
+    Path::new("memo.json").unwrap()
+}
+
+fn invocation() -> Invocation {
+    Invocation {
+        schemas: vec!["schemas".to_owned()],
+    }
+}
+
+fn create_input(sequence: u64, content: Vec<u8>) -> CreateInput {
+    CreateInput {
+        sequence,
+        path: path(),
+        content,
+        invocation: invocation(),
+    }
+}
+
+fn run_create(world: &mut World, input: CreateInput) -> Result<Vec<Event>, Failure> {
+    create(
+        &mut world.documents,
+        &world.validator,
+        &world.schemas,
+        &mut world.records,
+        &world.clock,
+        input,
+    )
+}
+
+fn update_input(sequence: u64, expected: &[u8]) -> UpdateInput {
+    UpdateInput {
+        sequence,
+        path: path(),
+        expected: ContentHash::of(expected),
+        patch: "[]".to_owned(),
+        invocation: invocation(),
+    }
+}
+
+fn run_update(world: &mut World, input: UpdateInput) -> Result<Vec<Event>, Failure> {
+    update(
+        &mut world.documents,
+        &world.validator,
+        &world.schemas,
+        &world.patcher,
+        &mut world.records,
+        &world.clock,
+        input,
+    )
+}
+
+fn title_change() -> Change {
+    Change::replace(
+        Pointer::new("/title").unwrap(),
+        "\"定例会議\"".to_owned(),
+        "\"週次会議\"".to_owned(),
+    )
+}
+
+/// 定例会議の文書が在り、patch で題名が週次会議になる世界。
+fn world_with_document() -> World {
+    let mut world = World::new();
+    world
+        .documents
+        .files
+        .insert("memo.json".to_owned(), memo("定例会議"));
+    world.patcher.0 = Ok(Patched {
+        content: memo("週次会議"),
+        changes: vec![title_change()],
+    });
+    world
+}
+
+/// 成り立たなかった条件の名前の一覧。空なら、すべて成り立った。
+fn unmet(conditions: &[(&str, bool)]) -> Vec<String> {
+    conditions
+        .iter()
+        .filter(|(_, held)| !held)
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
+}
+
+fn operation(world: &World, id: &str) -> Option<crate::testing::Entry> {
+    world
+        .records
+        .entries
+        .iter()
+        .find(|entry| entry.intent.id == OperationId::new(id).unwrap())
+        .cloned()
+}
+
+fn file(world: &World, name: &str) -> Option<Vec<u8>> {
+    world.documents.files.get(name).cloned()
+}
+
+// ---- 作成の成功 ----
+
+#[test]
+fn 作成に成功すると_文書が在り_記録に意図と確定が残り_判定を求める組がイベントで返る() {
+    let mut world = World::new();
+    let content = memo("定例会議");
+    let events = run_create(&mut world, create_input(1, content.clone())).unwrap();
+    let hash = ContentHash::of(&content);
+    let entry = operation(&world, "create:1");
+    let created = events.first().map(Event::to_json);
+    let requested = events.get(1);
+    let prompt_steps = requested.map(|event| match event {
+        Event::JudgmentRequested { prompt, .. } => prompt.steps.clone(),
+        Event::GenerationRequested(_)
+        | Event::UpdateRequested(_)
+        | Event::Created(_)
+        | Event::Updated(_)
+        | Event::Rejected(_) => Vec::new(),
+    });
+    let problems = unmet(&[
+        ("イベントは 2 件", events.len() == 2),
+        (
+            "created が id ・ path ・ ハッシュを持つ",
+            created.as_ref().is_some_and(|json| {
+                json["event"] == "created"
+                    && json["id"] == 1
+                    && json["path"] == "memo.json"
+                    && json["schemaId"] == MEMO
+                    && json["contentHash"] == hash.as_str()
+            }),
+        ),
+        (
+            "path に文書が在る",
+            file(&world, "memo.json") == Some(content),
+        ),
+        (
+            "一時ファイルは残らない",
+            world.documents.temporaries.is_empty(),
+        ),
+        (
+            "記録に意図の行が在る",
+            entry
+                .as_ref()
+                .is_some_and(|e| e.intent.content_hash == hash),
+        ),
+        (
+            "記録に確定の行が在る",
+            entry
+                .as_ref()
+                .is_some_and(|e| e.confirmed_at == Some(Timestamp(1_700_000_000))),
+        ),
+        (
+            "判定を求める組が rule と位置つきで返る",
+            prompt_steps
+                == Some(vec![Step::Rule {
+                    instance_location: Pointer::new("/title").unwrap(),
+                    keyword_location: "#/properties/title".to_owned(),
+                    rule: "title-short".to_owned(),
+                }]),
+        ),
+        (
+            "判定の数は判定が無い 1 件",
+            matches!(requested, Some(Event::JudgmentRequested { counts, .. }) if counts.not_judged == 1 && counts.verified == 0),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 同じ対象の判定が記録にあれば_作成で判定を求める組は返らない() {
+    let mut world = World::new();
+    let content = memo("定例会議");
+    world.records.judgments.push(
+        Judgment::new(
+            title_subject(&content),
+            Verdict::Verified,
+            By::Ai,
+            "20 文字以内",
+        )
+        .unwrap(),
+    );
+    let events = run_create(&mut world, create_input(1, content)).unwrap();
+    assert_eq!(events.len(), 1);
+}
+
+// ---- 作成の失敗 ----
+
+#[test]
+fn 作成先に文書が在れば_file_exists_で_記録にも書かない() {
+    let mut world = world_with_document();
+    let failure = run_create(&mut world, create_input(1, memo("別"))).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が file_exists",
+            failure.code() == ErrorCode::FileExists,
+        ),
+        (
+            "文書は変わらない",
+            file(&world, "memo.json") == Some(memo("定例会議")),
+        ),
+        ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 機械的な検証に通らなければ_schema_violation_で_文書も記録も作らない() {
+    let mut world = World::new();
+    world.validator.violations = vec![semantic_agent_schema_domain::Violation::new(
+        Pointer::new("/title").unwrap(),
+        format!("{MEMO}#/properties/title/minLength"),
+        "minLength: got 0, want 1".to_owned(),
+    )];
+    let failure = run_create(&mut world, create_input(1, memo(""))).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が schema_violation",
+            failure.code() == ErrorCode::SchemaViolation,
+        ),
+        (
+            "文面に位置と理由が在る",
+            failure.message().contains("/title") && failure.message().contains("minLength"),
+        ),
+        ("次にすることが空でない", !failure.next_action().is_empty()),
+        ("文書は作られない", file(&world, "memo.json").is_none()),
+        ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- 失敗の注入 ----
+
+/// 書き込みに失敗したあとの、文書と記録の状態の問題。`document_written` は、文書が新しい内容で在るべきか。
+fn after_failed_write(world: &World, document_written: bool) -> Vec<String> {
+    let reported = unconfirmed_writes(&world.records).unwrap();
+    unmet(&[
+        (
+            "文書は無いか完全な内容で在る（書きかけが無い）",
+            file(world, "memo.json") == document_written.then(|| memo("定例会議")),
+        ),
+        (
+            "一時ファイルは残らない",
+            world.documents.temporaries.is_empty(),
+        ),
+        (
+            "意図が記録に残る",
+            operation(world, "create:1")
+                .is_some_and(|e| e.intent.content_hash == ContentHash::of(&memo("定例会議"))),
+        ),
+        (
+            "確定が無いので未確定の一覧に出る",
+            world.records.unconfirmed_intents().unwrap().len() == 1,
+        ),
+        (
+            "読むときに write_unconfirmed として報告される",
+            reported.len() == 1
+                && reported[0].code() == ErrorCode::WriteUnconfirmed
+                && reported[0].path() == "memo.json"
+                && !reported[0].next_action().is_empty(),
+        ),
+    ])
+}
+
+#[test]
+fn 一時ファイルの書き込み後に失敗すると_文書は作られず_意図が未確定として残る() {
+    let mut world = World::new();
+    world.documents.fail_at = Some(Stage::AfterTemporaryWrite);
+    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    assert!(result.is_err());
+    assert_eq!(after_failed_write(&world, false), Vec::<String>::new());
+}
+
+#[test]
+fn 名前の変更の前に失敗すると_文書は作られず_意図が未確定として残る() {
+    let mut world = World::new();
+    world.documents.fail_at = Some(Stage::BeforeRename);
+    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    assert!(result.is_err());
+    assert_eq!(after_failed_write(&world, false), Vec::<String>::new());
+}
+
+#[test]
+fn 確定の行の前に失敗すると_文書は完全な内容で在り_意図が未確定として残る() {
+    let mut world = World::new();
+    world.records.fail_confirmation = true;
+    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    assert!(result.is_err());
+    assert_eq!(after_failed_write(&world, true), Vec::<String>::new());
+}
+
+#[test]
+fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確定として残る() {
+    let mut world = world_with_document();
+    world.documents.fail_at = Some(Stage::BeforeRename);
+    let result = run_update(&mut world, update_input(1, &memo("定例会議")));
+    let problems = unmet(&[
+        ("失敗を返す", result.is_err()),
+        (
+            "元の文書のまま",
+            file(&world, "memo.json") == Some(memo("定例会議")),
+        ),
+        (
+            "一時ファイルは残らない",
+            world.documents.temporaries.is_empty(),
+        ),
+        (
+            "意図が未確定として報告される",
+            unconfirmed_writes(&world.records).unwrap().len() == 1,
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- 更新 ----
+
+#[test]
+fn 更新に成功すると_差分を当てた内容になり_変更の1件が位置ごとに記録される() {
+    let mut world = world_with_document();
+    let events = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap();
+    let entry = operation(&world, "update:1");
+    let updated = events.first().map(Event::to_json);
+    let problems = unmet(&[
+        (
+            "updated が新しい内容のハッシュを持つ",
+            updated.is_some_and(|json| {
+                json["event"] == "updated"
+                    && json["contentHash"] == ContentHash::of(&memo("週次会議")).as_str()
+            }),
+        ),
+        (
+            "文書は差分を当てた内容",
+            file(&world, "memo.json") == Some(memo("週次会議")),
+        ),
+        (
+            "変更の1件が位置ごとに記録される",
+            entry
+                .as_ref()
+                .is_some_and(|e| e.intent.changes == vec![title_change()]),
+        ),
+        (
+            "確定の行が在る",
+            entry.is_some_and(|e| e.confirmed_at.is_some()),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 呼び出し側のハッシュが現在と違えば_hash_mismatch_で_文書は変わらない() {
+    let mut world = world_with_document();
+    let failure = run_update(&mut world, update_input(1, &memo("別の内容"))).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が hash_mismatch",
+            failure.code() == ErrorCode::HashMismatch,
+        ),
+        (
+            "文書は変わらない",
+            file(&world, "memo.json") == Some(memo("定例会議")),
+        ),
+        ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 対象の文書が無ければ_file_not_found() {
+    let mut world = World::new();
+    let failure = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::FileNotFound);
+}
+
+#[test]
+fn 差分が当てられなければ_patch_not_applicable_で_文書は変わらない() {
+    let mut world = world_with_document();
+    world.patcher.0 = Err(Failure::new(
+        ErrorCode::PatchNotApplicable,
+        "memo.json",
+        "/x が無い".to_owned(),
+        "path を直す",
+    ));
+    let failure = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が patch_not_applicable",
+            failure.code() == ErrorCode::PatchNotApplicable,
+        ),
+        (
+            "文書は変わらない",
+            file(&world, "memo.json") == Some(memo("定例会議")),
+        ),
+        ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- prompt ----
+
+#[test]
+fn 作成の_prompt_は_具体スキーマの_x_prompt_を_位置つきの_steps_にして_response_に具体スキーマを持つ()
+ {
+    let world = World::new();
+    let event = generation_requested(&world.schemas, &path(), MEMO, &invocation()).unwrap();
+    let json = event.to_json();
+    let locations: Vec<&str> = json["prompt"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["keywordLocation"].as_str().unwrap())
+        .collect();
+    let problems = unmet(&[
+        (
+            "event が generation_requested",
+            json["event"] == "generation_requested",
+        ),
+        (
+            "steps が位置の順",
+            locations == vec!["#", "#/properties/title"],
+        ),
+        (
+            "step が意味 ・ いつ ・ 規則を持つ",
+            json["prompt"]["steps"][1]["x-prompt"]["rules"][0]["id"] == "title-short",
+        ),
+        (
+            "step が title を持つ",
+            json["prompt"]["steps"][1]["title"] == "題名",
+        ),
+        (
+            "response が具体スキーマ",
+            json["prompt"]["response"]["$id"] == MEMO,
+        ),
+        (
+            "next が response を渡すコマンド行",
+            json["prompt"]["next"].as_str().is_some_and(|next| {
+                next.starts_with("semantic-agent-schema create memo.json --schemas schemas --json")
+            }),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 参照先の定義は_作成の_prompt_の_response_に_defs_として取り込まれる() {
+    let mut world = World::new();
+    let schema = serde_json::json!({
+        "$id": "urn:example:order:v1",
+        "properties": {"memo": {"$ref": MEMO}}
+    });
+    world
+        .schemas
+        .schemas
+        .insert("urn:example:order:v1".to_owned(), schema.to_string());
+    let reference = ReferencingSchemas {
+        inner: world.schemas,
+        reference: MEMO,
+    };
+    let event =
+        generation_requested(&reference, &path(), "urn:example:order:v1", &invocation()).unwrap();
+    let json = event.to_json();
+    let problems = unmet(&[
+        (
+            "defs に参照先が $id で入る",
+            json["prompt"]["response"]["$defs"][MEMO]["$id"] == MEMO,
+        ),
+        (
+            "参照先の x-prompt が steps に入る",
+            json["prompt"]["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|step| step["keywordLocation"] == format!("#/$defs/{MEMO}/properties/title")),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+/// どのスキーマも `reference` を参照するとする Schemas。
+struct ReferencingSchemas {
+    inner: crate::testing::MemSchemas,
+    reference: &'static str,
+}
+
+impl crate::ports::Schemas for ReferencingSchemas {
+    fn definition(
+        &self,
+        schema_id: &str,
+    ) -> Result<semantic_agent_schema_domain::SchemaDefinition, Failure> {
+        self.inner.definition(schema_id)
+    }
+
+    fn referenced_definitions(
+        &self,
+        schema_id: &str,
+    ) -> Result<Vec<semantic_agent_schema_domain::SchemaDefinition>, Failure> {
+        let own = schema_id == self.reference;
+        let target = self.inner.definition(self.reference)?;
+        Ok(vec![target].into_iter().filter(|_| !own).collect())
+    }
+}
+
+#[test]
+fn 更新の_prompt_は_x_prompt_が当たった位置を_steps_にして_サブスキーマを_subschemas_に1回ずつ置く()
+{
+    let world = world_with_document();
+    let event = update_requested(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &path(),
+        &[],
+        &invocation(),
+    )
+    .unwrap();
+    let json = event.to_json();
+    let problems = unmet(&[
+        (
+            "event が update_requested",
+            json["event"] == "update_requested",
+        ),
+        (
+            "steps が位置の組",
+            json["prompt"]["steps"]
+                == serde_json::json!([{"instanceLocation": "/title", "keywordLocation": "#/properties/title"}]),
+        ),
+        (
+            "subschemas が 1 件",
+            json["prompt"]["subschemas"].as_array().is_some_and(|list| {
+                list.len() == 1 && list[0]["keywordLocation"] == "#/properties/title"
+            }),
+        ),
+        (
+            "response が patch のスキーマ",
+            json["prompt"]["response"]["$id"] == semantic_agent_schema_domain::ids::PATCH,
+        ),
+        (
+            "violations は無い",
+            json["prompt"].get("violations").is_none(),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_violations_を持つ() {
+    let world = world_with_document();
+    let violation = semantic_agent_schema_domain::Violation::new(
+        Pointer::new("/title").unwrap(),
+        format!("{MEMO}#/properties/title/minLength"),
+        "minLength: got 0, want 1".to_owned(),
+    );
+    let event = update_requested(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &path(),
+        &[violation],
+        &invocation(),
+    )
+    .unwrap();
+    let json = event.to_json();
+    let problems = unmet(&[
+        (
+            "violations が 1 件",
+            json["prompt"]["violations"][0]["reason"] == "minLength: got 0, want 1",
+        ),
+        (
+            "verdict は violated",
+            json["prompt"]["violations"][0]["verdict"] == "violated",
+        ),
+        (
+            "steps が違反の位置",
+            json["prompt"]["steps"][0]["instanceLocation"] == "/title",
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- 未確定の報告 ----
+
+#[test]
+fn 確定のある操作は_未確定として報告されない() {
+    let mut world = World::new();
+    run_create(&mut world, create_input(1, memo("定例会議"))).unwrap();
+    assert_eq!(
+        unconfirmed_writes(&world.records).unwrap(),
+        Vec::<Failure>::new()
+    );
+}
+
+#[test]
+fn 通し番号が0なら_arguments_invalid_で何も書かない() {
+    let mut world = World::new();
+    let failure = run_create(&mut world, create_input(0, memo("定例会議"))).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が arguments_invalid",
+            failure.code() == ErrorCode::ArgumentsInvalid,
+        ),
+        ("文書は作られない", file(&world, "memo.json").is_none()),
+        ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}

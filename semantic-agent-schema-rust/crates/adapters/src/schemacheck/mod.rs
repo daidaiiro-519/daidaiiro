@@ -236,6 +236,14 @@ impl SchemaCheck {
 }
 
 impl Schemas for SchemaCheck {
+    fn definition(&self, schema_id: &str) -> Result<SchemaDefinition, Failure> {
+        let schema = self.schema(schema_id)?;
+        Ok(SchemaDefinition::new(
+            schema_id.to_owned(),
+            schema.to_string(),
+        ))
+    }
+
     fn referenced_definitions(&self, schema_id: &str) -> Result<Vec<SchemaDefinition>, Failure> {
         let mut visited: HashSet<String> = HashSet::from([schema_id.to_owned()]);
         let mut queue = vec![schema_id.to_owned()];
