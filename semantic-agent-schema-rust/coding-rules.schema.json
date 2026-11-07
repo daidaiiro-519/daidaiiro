@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:semantic-agent-schema-rust:coding-rules:v1",
+  "title": "コーディング規則",
+  "description": "CODING.md の正本。規則1件ずつに、防ぐ失敗と、根拠と、検査を必須で持たせる。CODING.md は、この JSON から描画する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "rules"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "coding-rules.schema.json"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "applies_to",
+        "failure",
+        "failure_class",
+        "grounds",
+        "check"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "description": "規則の文。守ること。"
+        },
+        "applies_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "part",
+            "crates"
+          ],
+          "properties": {
+            "part": {
+              "enum": [
+                "アーキテクチャ",
+                "Rust の書き方",
+                "非機能",
+                "テスト",
+                "検査"
+              ]
+            },
+            "crates": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "domain",
+                  "application",
+                  "adapters"
+                ]
+              }
+            }
+          }
+        },
+        "failure": {
+          "type": "string",
+          "minLength": 1,
+          "description": "この規則が無いと起きる、この製品での具体的な失敗。1文。"
+        },
+        "failure_class": {
+          "enum": [
+            "observed",
+            "primary"
+          ],
+          "description": "observed は、この製品を作る中で起きた失敗。primary は、一次情報の原文で裏が取れる失敗。推測の失敗は選べない。"
+        },
+        "grounds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/primary"
+              },
+              {
+                "$ref": "#/$defs/decision"
+              }
+            ]
+          }
+        },
+        "check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "machine",
+                "review"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "primary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "quote",
+        "source",
+        "origin"
+      ],
+      "properties": {
+        "kind": {
+          "const": "primary"
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "原文のまま。"
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "出所。URL か、アドバイザーの判断基準の名前。"
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "const": "decision"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "利用者の決定の名前と内容。"
+        }
+      }
+    }
+  }
+}
