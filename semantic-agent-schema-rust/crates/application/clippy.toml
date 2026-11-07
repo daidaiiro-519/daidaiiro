@@ -1,0 +1,28 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-methods = [
+  { path = "std::fs::read", reason = "ファイルを読むのは adapters だけ" },
+  { path = "std::fs::read_to_string", reason = "ファイルを読むのは adapters だけ" },
+  { path = "std::fs::write", reason = "ファイルを書くのは adapters だけ" },
+  { path = "std::fs::create_dir_all", reason = "ファイルを作るのは adapters だけ" },
+  { path = "std::fs::remove_file", reason = "ファイルを消すのは adapters だけ" },
+  { path = "std::fs::File::open", reason = "ファイルを開くのは adapters だけ" },
+  { path = "std::fs::File::create", reason = "ファイルを作るのは adapters だけ" },
+  { path = "std::net::TcpStream::connect", reason = "通信は adapters だけ" },
+  { path = "std::net::TcpListener::bind", reason = "通信は adapters だけ" },
+  { path = "std::net::UdpSocket::bind", reason = "通信は adapters だけ" },
+  { path = "std::process::Command::new", reason = "プロセスの起動は adapters だけ" },
+  { path = "std::process::exit", reason = "プロセスの終了は adapters だけ" },
+  { path = "std::time::SystemTime::now", reason = "現在時刻は Clock の port から受け取る" },
+  { path = "std::time::Instant::now", reason = "現在時刻は Clock の port から受け取る" },
+]
+disallowed-types = [
+  { path = "std::rc::Rc", reason = "共有して変える網を作らない" },
+  { path = "std::cell::RefCell", reason = "共有して変える網を作らない" },
+  { path = "std::sync::Mutex", reason = "共有して変える網を作らない" },
+]

@@ -1,0 +1,31 @@
+{
+  "title": "更新する path のファイルが無いと rejected を返す。next は作成の prompt の依頼",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "update",
+        "missing.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\"}]"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "file_not_found",
+          "/next": "semantic-agent-schema semantic create missing.json --schemas schemas --schema <Concrete の $id>"
+        }
+      ],
+      "files": {
+        "missing.json": null
+      }
+    }
+  ]
+}

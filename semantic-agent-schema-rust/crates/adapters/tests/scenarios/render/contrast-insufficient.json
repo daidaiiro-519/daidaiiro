@@ -1,0 +1,265 @@
+{
+  "title": "文字と地の比が、明か暗のどちらかで 4.5:1 に満たないと contrast_insufficient で rejected を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "html/template",
+        "version": "go1.27"
+      },
+      "templates": {
+        "memo": "templates/memo.html"
+      },
+      "tokens": "system.tokens.json",
+      "contrast": [
+        {
+          "text": "ink",
+          "background": "bg",
+          "use": "本文"
+        }
+      ]
+    },
+    "design/system.tokens.json": {
+      "color": {
+        "$type": "color",
+        "light": {
+          "bg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "hex": "#ffffff"
+            }
+          },
+          "ink": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6667,
+                0.6667,
+                0.6667
+              ],
+              "hex": "#aaaaaa"
+            }
+          },
+          "panel": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "hex": "#ffffff"
+            }
+          },
+          "muted": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.3608,
+                0.4039,
+                0.3882
+              ],
+              "hex": "#5c6763"
+            }
+          },
+          "line": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8667,
+                0.8863,
+                0.8745
+              ],
+              "hex": "#dde2df"
+            }
+          },
+          "accent": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1216,
+                0.4353,
+                0.3882
+              ],
+              "hex": "#1f6f63"
+            }
+          },
+          "accentBg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8863,
+                0.9412,
+                0.9294
+              ],
+              "hex": "#e2f0ed"
+            }
+          }
+        },
+        "dark": {
+          "bg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.0745,
+                0.0941,
+                0.0863
+              ],
+              "hex": "#131816"
+            }
+          },
+          "ink": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8902,
+                0.9176,
+                0.9059
+              ],
+              "hex": "#e3eae7"
+            }
+          },
+          "panel": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.102,
+                0.1255,
+                0.1176
+              ],
+              "hex": "#1a201e"
+            }
+          },
+          "muted": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.6039,
+                0.6588,
+                0.6392
+              ],
+              "hex": "#9aa8a3"
+            }
+          },
+          "line": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1765,
+                0.2118,
+                0.2
+              ],
+              "hex": "#2d3633"
+            }
+          },
+          "accent": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.4235,
+                0.7686,
+                0.7059
+              ],
+              "hex": "#6cc4b4"
+            }
+          },
+          "accentBg": {
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1137,
+                0.2078,
+                0.1922
+              ],
+              "hex": "#1d3531"
+            }
+          }
+        }
+      },
+      "font": {
+        "body": {
+          "$type": "fontFamily",
+          "$value": "system-ui"
+        },
+        "bold": {
+          "$type": "fontWeight",
+          "$value": 700
+        }
+      },
+      "text": {
+        "$type": "number",
+        "leading": {
+          "$value": 1.8
+        }
+      },
+      "space": {
+        "$type": "dimension",
+        "page": {
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        },
+        "gap": {
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        },
+        "radius": {
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          }
+        },
+        "measure": {
+          "$value": {
+            "value": 880,
+            "unit": "px"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "render",
+        "design/system.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "contrast_insufficient",
+          "/instanceLocation": "/contrast/0"
+        }
+      ],
+      "files": {
+        "site/design/system.html": null
+      }
+    }
+  ],
+  "raw": {
+    "design/templates/memo.html": "<h1>{{.Value.title}}</h1>"
+  }
+}

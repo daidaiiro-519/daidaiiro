@@ -1,0 +1,70 @@
+{
+  "title": "範囲のインスタンスの1つでも Concrete に違反すると rejected を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "html/template",
+        "version": "go1.27"
+      },
+      "templates": {
+        "memo": "templates/system-memo.html"
+      },
+      "tokens": "system.tokens.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "bad.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": ""
+    },
+    "design/system.tokens.json": {
+      "$schema": "urn:semantic-agent-schema:design-tokens:v1",
+      "space": {
+        "$type": "dimension",
+        "small": {
+          "$value": {
+            "value": 4,
+            "unit": "px"
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "render",
+        "memo.json",
+        "bad.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/title"
+        }
+      ],
+      "files": {
+        "site/memo.html": null,
+        "site/bad.html": null
+      }
+    }
+  ],
+  "raw": {
+    "design/templates/system-memo.html": "<h1 data-space=\"{{.Tokens.space.small.value}}{{.Tokens.space.small.unit}}\">{{.Value.title}}</h1>"
+  }
+}

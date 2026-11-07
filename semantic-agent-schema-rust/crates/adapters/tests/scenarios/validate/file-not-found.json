@@ -1,0 +1,26 @@
+{
+  "title": "範囲の path のファイルが無い：rejected。next は作成の prompt の依頼",
+  "files": {
+    "schemas/order.json": {
+      "$fixture": "order.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "validate",
+        "missing.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "file_not_found",
+          "/next": "semantic-agent-schema semantic create missing.json --schemas schemas --schema <Concrete の $id>"
+        }
+      ]
+    }
+  ]
+}

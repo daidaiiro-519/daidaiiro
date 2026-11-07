@@ -1,0 +1,19 @@
+{
+  "$schema": "urn:architecture-lint:rules:v1",
+  "version": 1,
+  "description": "domain ← application ← adapters。各 crate に入れてよい外部 crate も決める",
+  "components": [
+    {"name": "domain", "nodes": ["semantic-agent-schema-domain"]},
+    {"name": "application", "nodes": ["semantic-agent-schema-application"]},
+    {"name": "adapters", "nodes": ["semantic-agent-schema-adapters"]},
+    {"name": "serde_json", "nodes": ["serde_json"]},
+    {"name": "sha2", "nodes": ["sha2"]},
+    {"name": "serde", "nodes": ["serde"]}
+  ],
+  "allow": [
+    {"from": "domain", "to": ["serde_json", "sha2"]},
+    {"from": "application", "to": ["domain", "serde"]},
+    {"from": "adapters", "to": ["application", "domain"]},
+    {"from": "adapters", "to": ["serde_json"], "kinds": ["dev"], "description": "シナリオ JSON を読む試験だけ"}
+  ]
+}

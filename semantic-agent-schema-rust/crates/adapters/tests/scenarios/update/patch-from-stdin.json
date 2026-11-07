@@ -1,0 +1,34 @@
+{
+  "title": "JSON Patch を先に持っているときは、prompt を依頼せず標準入力から 直接渡して書き換える",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "-"
+      ],
+      "stdin": "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\"}]",
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/contentHash": {
+            "$sha256": "memo.json"
+          }
+        }
+      ]
+    }
+  ]
+}
