@@ -229,6 +229,23 @@ fn not_found(id: &OperationId) -> Failure {
 }
 
 impl Records for RecordStore {
+    fn next_sequence(&mut self) -> Result<u64, Failure> {
+        let doing = "通し番号を払い出す";
+        // 書き込みのロックを先に取る。別の接続の払い出しが終わるまで待ち、番号を重ねない。
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| failure(&error, doing))?;
+        transaction
+            .execute(schema::INSERT_SEQUENCE, [])
+            .map_err(|error| failure(&error, doing))?;
+        let sequence = transaction.last_insert_rowid();
+        transaction
+            .commit()
+            .map_err(|error| failure(&error, doing))?;
+        u64::try_from(sequence).map_err(|_| corrupt("sequences.seq", &sequence.to_string()))
+    }
+
     fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure> {
         let doing = "意図を書く";
         let transaction = self

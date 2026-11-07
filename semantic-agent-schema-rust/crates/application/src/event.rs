@@ -55,11 +55,40 @@ impl Written {
     }
 }
 
-/// 拒否。失敗（Failure）と、次にするコマンド行。
+/// 拒否。失敗（Failure）と、AI が従う直し方の文（instruction）と、次にするコマンド行。
+/// 失敗から作るのは、`Rejection::new`（instruction は呼び出し側が決める）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rejection {
     pub failure: Failure,
+    pub instruction: String,
     pub next: String,
+}
+
+impl Rejection {
+    pub fn new(failure: Failure, instruction: String, next: String) -> Self {
+        Self {
+            failure,
+            instruction,
+            next,
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        let mut event = json!({
+            "event": "rejected",
+            "code": self.failure.code().as_str(),
+            "message": self.failure.message(),
+            "instruction": self.instruction,
+            "next": self.next,
+        });
+        if let Some(location) = self.failure.instance_location() {
+            event["instanceLocation"] = json!(location.as_str());
+        }
+        if let Some(location) = self.failure.keyword_location() {
+            event["absoluteKeywordLocation"] = json!(location);
+        }
+        event
+    }
 }
 
 /// イベント。
@@ -113,13 +142,7 @@ impl Event {
             }
             Event::Found(found) => found.to_json(),
             Event::Listed(listed) => listed.to_json(),
-            Event::Rejected(rejection) => json!({
-                "event": "rejected",
-                "code": rejection.failure.code().as_str(),
-                "message": rejection.failure.message(),
-                "instruction": rejection.failure.next_action(),
-                "next": rejection.next,
-            }),
+            Event::Rejected(rejection) => rejection.to_json(),
         }
     }
 }

@@ -5,7 +5,8 @@
 
 mod common;
 
-use common::{FixedClock, TestDir};
+use common::TestDir;
+use semantic_agent_schema_adapters::clock::SystemClock;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_application::{
     Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery,
@@ -35,7 +36,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         CreateInput {
             sequence: 1,
             path: path(),
@@ -52,7 +53,7 @@ fn validated(dir: &TestDir, sequence: u64) -> Result<Vec<Event>, Failure> {
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         ValidateInput {
             sequence,
             path: path(),
@@ -72,7 +73,7 @@ fn judged(
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         JudgeInput {
             sequence,
             path: path(),

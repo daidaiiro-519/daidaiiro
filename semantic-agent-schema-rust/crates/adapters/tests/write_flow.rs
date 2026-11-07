@@ -4,13 +4,16 @@
 
 mod common;
 
-use common::{FixedClock, ReplaceOnlyPatcher, TestDir};
+use common::TestDir;
+use semantic_agent_schema_adapters::clock::SystemClock;
+use semantic_agent_schema_adapters::patcher::JsonPatcher;
+use semantic_agent_schema_adapters::rejection::reject;
 use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Records, Validator};
 use semantic_agent_schema_application::{
-    Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery, Rejection,
-    UpdateInput, ValidateInput, create, generation_requested, judge, log, search_requested,
-    search_where, unconfirmed_writes, update, update_requested, validate,
+    Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery, UpdateInput,
+    ValidateInput, create, generation_requested, judge, log, search_requested, search_where,
+    unconfirmed_writes, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     Answer, ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Verdict, Violation, ids,
@@ -39,7 +42,7 @@ fn create_memo(
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         CreateInput {
             sequence,
             path: path(),
@@ -58,9 +61,9 @@ fn update_memo(
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
-        &ReplaceOnlyPatcher,
+        &JsonPatcher,
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         UpdateInput {
             sequence,
             path: path(),
@@ -244,10 +247,10 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
     );
     events.extend(read_events(dir));
     let failure = update_memo(dir, 2, CONTENT).unwrap_err();
-    events.push(Event::Rejected(Rejection {
+    events.push(Event::Rejected(reject(
         failure,
-        next: "semantic-agent-schema update memo.json".to_owned(),
-    }));
+        "semantic-agent-schema update memo.json".to_owned(),
+    )));
     events
 }
 
@@ -260,7 +263,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
-        &FixedClock,
+        &SystemClock,
         ValidateInput {
             sequence: 1,
             path: path(),
@@ -274,7 +277,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
             &dir.schemas(),
             &dir.schemas(),
             &mut dir.records(),
-            &FixedClock,
+            &SystemClock,
             JudgeInput {
                 sequence: 2,
                 path: path(),

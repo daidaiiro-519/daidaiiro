@@ -1,6 +1,9 @@
 use std::error::Error;
 use std::fmt;
 
+use crate::pointer::Pointer;
+use crate::violation::Violation;
+
 /// 失敗の種類。値は published-language/error-codes.json の code と同じ（試験が一致を確かめる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCode {
@@ -50,11 +53,15 @@ pub enum ErrorCode {
     WriteUnconfirmed,
     /// 読もうとした内容が大きく、メモリの上限に収まらない。
     MemoryLimitExceeded,
+    /// path のファイルが在るのに、読めない（権限がない ・ ディレクトリである ・ 入出力の失敗）。
+    FileUnreadable,
+    /// path のファイルを書けない（権限がない ・ 空き容量がない ・ 入出力の失敗）。
+    FileUnwritable,
 }
 
 impl ErrorCode {
     /// 全値。
-    pub const ALL: [ErrorCode; 23] = [
+    pub const ALL: [ErrorCode; 25] = [
         ErrorCode::ArgumentsInvalid,
         ErrorCode::InvalidJson,
         ErrorCode::PathOutside,
@@ -78,6 +85,8 @@ impl ErrorCode {
         ErrorCode::RecordLocked,
         ErrorCode::WriteUnconfirmed,
         ErrorCode::MemoryLimitExceeded,
+        ErrorCode::FileUnreadable,
+        ErrorCode::FileUnwritable,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -105,6 +114,8 @@ impl ErrorCode {
             ErrorCode::RecordLocked => "record_locked",
             ErrorCode::WriteUnconfirmed => "write_unconfirmed",
             ErrorCode::MemoryLimitExceeded => "memory_limit_exceeded",
+            ErrorCode::FileUnreadable => "file_unreadable",
+            ErrorCode::FileUnwritable => "file_unwritable",
         }
     }
 }
@@ -116,12 +127,15 @@ impl fmt::Display for ErrorCode {
 }
 
 /// 違反。code と、違反した位置 ・ 文面 ・ AI が次にすることを持つ。
+/// 値の中の位置（instance location）と、違反したキーワードの位置（keyword location）は、分かるときだけ持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     code: ErrorCode,
     path: String,
     message: String,
     next_action: String,
+    instance_location: Option<Pointer>,
+    keyword_location: Option<String>,
 }
 
 impl Failure {
@@ -131,7 +145,41 @@ impl Failure {
             path: path.to_owned(),
             message,
             next_action: next_action.to_owned(),
+            instance_location: None,
+            keyword_location: None,
         }
+    }
+
+    /// スキーマへの違反 1 件から作る。位置（instance location と keyword location）を持つ。
+    /// `label` は、違反した値の出どころの名前（ファイルの path や「渡した --patch の JSON」）。
+    pub fn schema_violation(label: &str, violation: &Violation) -> Self {
+        let instance = violation.instance_location();
+        let keyword = violation.keyword_location();
+        Self::new(
+            ErrorCode::SchemaViolation,
+            label,
+            format!(
+                "{label} の {instance} が {keyword} に違反している：{}",
+                violation.message()
+            ),
+            &format!("{label} の \"{instance}\" を {keyword} に合うように直す"),
+        )
+        .with_instance_location(instance.clone())
+        .with_keyword_location(keyword.to_owned())
+    }
+
+    /// 違反した値の位置を持たせる。
+    #[must_use]
+    pub fn with_instance_location(mut self, location: Pointer) -> Self {
+        self.instance_location = Some(location);
+        self
+    }
+
+    /// 違反したキーワードの位置を持たせる。
+    #[must_use]
+    pub fn with_keyword_location(mut self, location: String) -> Self {
+        self.keyword_location = Some(location);
+        self
     }
 
     pub fn code(&self) -> ErrorCode {
@@ -150,6 +198,16 @@ impl Failure {
     /// AI が次にすること。
     pub fn next_action(&self) -> &str {
         &self.next_action
+    }
+
+    /// 違反した値の位置。分からなければ `None`。
+    pub fn instance_location(&self) -> Option<&Pointer> {
+        self.instance_location.as_ref()
+    }
+
+    /// 違反したキーワードの位置。分からなければ `None`。
+    pub fn keyword_location(&self) -> Option<&str> {
+        self.keyword_location.as_deref()
     }
 }
 
@@ -193,5 +251,52 @@ mod tests {
             assert!(!failure.message().is_empty(), "{code}");
             assert!(!failure.next_action().is_empty(), "{code}");
         }
+    }
+
+    #[test]
+    fn 作った直後の失敗は位置を持たない() {
+        let failure = Failure::new(ErrorCode::HashMismatch, "a.json", "x".to_owned(), "y");
+        assert_eq!(
+            (failure.instance_location(), failure.keyword_location()),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn 位置を足すと_getter_で返る() {
+        let failure = Failure::new(ErrorCode::PatchNotApplicable, "", "x".to_owned(), "y")
+            .with_instance_location(Pointer::new("/a/0").unwrap())
+            .with_keyword_location("urn:x#/required".to_owned());
+        assert_eq!(
+            (
+                failure.instance_location().map(Pointer::as_str),
+                failure.keyword_location()
+            ),
+            (Some("/a/0"), Some("urn:x#/required"))
+        );
+    }
+
+    #[test]
+    fn 違反から作った失敗は_位置と直し方を持つ() {
+        let violation = Violation::new(
+            Pointer::new("/title").unwrap(),
+            "urn:example:memo:v1#/properties/title/minLength".to_owned(),
+            "minLength: got 0, want 1".to_owned(),
+        );
+        let failure = Failure::schema_violation("memo.json", &violation);
+        assert_eq!(
+            (
+                failure.code(),
+                failure.instance_location().map(Pointer::as_str),
+                failure.keyword_location(),
+                failure.next_action(),
+            ),
+            (
+                ErrorCode::SchemaViolation,
+                Some("/title"),
+                Some("urn:example:memo:v1#/properties/title/minLength"),
+                "memo.json の \"/title\" を urn:example:memo:v1#/properties/title/minLength に合うように直す",
+            )
+        );
     }
 }

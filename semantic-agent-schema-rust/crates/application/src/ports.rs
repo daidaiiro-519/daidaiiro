@@ -29,6 +29,11 @@ pub trait Schemas {
 /// 操作の記録。追記だけで、既存の行を書き換えも消しもしない。
 /// 書く操作は `&mut self` で、読む操作は `&self` で受ける。時刻は呼び出し側が渡す。
 pub trait Records {
+    /// 操作の通し番号を 1 つ払い出す。1 から始まり、払い出すたびに増える。
+    /// 同じ記録を別の接続やコマンドが使っていても、同じ番号を 2 度払い出さない。
+    /// 払い出した番号を使わなくても、その番号は戻らない。
+    fn next_sequence(&mut self) -> Result<u64, Failure>;
+
     /// 書く操作の意図を書く。文書を書く前に呼ぶ。同じ操作の id が在れば失敗する。
     fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure>;
 

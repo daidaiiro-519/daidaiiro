@@ -46,7 +46,7 @@ pub(crate) fn violations_failure(path: &str, violations: &[Violation]) -> Failur
             )
         })
         .collect();
-    Failure::new(
+    let failure = Failure::new(
         semantic_agent_schema_domain::ErrorCode::SchemaViolation,
         path,
         format!(
@@ -54,5 +54,12 @@ pub(crate) fn violations_failure(path: &str, violations: &[Violation]) -> Failur
             lines.join(" ／ ")
         ),
         "違反した位置の値を直して、同じコマンドをもう一度実行する",
-    )
+    );
+    // 位置は、最初の違反のもの。ほかの違反は文面に並べている。
+    match violations.first() {
+        Some(first) => failure
+            .with_instance_location(first.instance_location().clone())
+            .with_keyword_location(first.keyword_location().to_owned()),
+        None => failure,
+    }
 }

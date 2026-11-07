@@ -229,8 +229,61 @@ fn 機械的な検証に通らなければ_schema_violation_で_文書も記録�
             failure.message().contains("/title") && failure.message().contains("minLength"),
         ),
         ("次にすることが空でない", !failure.next_action().is_empty()),
+        (
+            "値の位置を持つ",
+            failure.instance_location().map(Pointer::as_str) == Some("/title"),
+        ),
+        (
+            "キーワードの位置を持つ",
+            failure.keyword_location() == Some("urn:example:memo:v1#/properties/title/minLength"),
+        ),
         ("文書は作られない", file(&world, "memo.json").is_none()),
         ("記録は空", world.records.entries.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 通し番号は払い出すたびに増える() {
+    let mut world = World::new();
+    let first = world.records.next_sequence().unwrap();
+    let second = world.records.next_sequence().unwrap();
+    assert_eq!((first, second), (1, 2));
+}
+
+#[test]
+fn 拒否のイベントは_位置があるときだけ位置を持つ() {
+    let located = Failure::new(ErrorCode::SchemaViolation, "memo.json", "m".to_owned(), "n")
+        .with_instance_location(Pointer::new("/title").unwrap())
+        .with_keyword_location("urn:example:memo:v1#/required".to_owned());
+    let plain = Failure::new(ErrorCode::NotInGit, "", "m".to_owned(), "n");
+    let json = |failure| {
+        Event::Rejected(crate::Rejection::new(
+            failure,
+            "直す".to_owned(),
+            "next".to_owned(),
+        ))
+        .to_json()
+    };
+    let (with_location, without_location) = (json(located), json(plain));
+    let problems = unmet(&[
+        (
+            "instanceLocation",
+            with_location["instanceLocation"] == "/title",
+        ),
+        (
+            "absoluteKeywordLocation",
+            with_location["absoluteKeywordLocation"] == "urn:example:memo:v1#/required",
+        ),
+        (
+            "instruction は渡した文",
+            with_location["instruction"] == "直す",
+        ),
+        (
+            "位置が無ければキーを持たない",
+            without_location.get("instanceLocation").is_none()
+                && without_location.get("absoluteKeywordLocation").is_none(),
+        ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }

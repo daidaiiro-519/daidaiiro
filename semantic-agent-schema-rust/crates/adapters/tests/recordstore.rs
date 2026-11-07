@@ -138,6 +138,7 @@ fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> Intent {
 /// どの表にも行が在る記録を作る。
 fn filled(dir: &TestDir) {
     let mut store = dir.store();
+    store.next_sequence().unwrap();
     let change = Change::replace(pointer("/p"), "1".to_owned(), "2".to_owned());
     store
         .write_intent(&intent("op-1", b"{\"p\":2}", vec![change]), AT)
@@ -262,6 +263,7 @@ fn 追記専用の試験は_どの表にも行が在る記録で行う() {
     filled(&dir);
     let raw = dir.raw();
     let empty: Vec<&str> = [
+        "sequences",
         "operations",
         "intents",
         "confirmations",
@@ -879,4 +881,76 @@ fn 参照する判定が記録にも渡された判定にも無ければ_拒否�
         ),
         (ErrorCode::ResponseMismatch, 0, 0, 0)
     );
+}
+
+#[test]
+fn 通し番号は_1_から連続して払い出される() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let issued: Vec<u64> = (0..5).map(|_| store.next_sequence().unwrap()).collect();
+    assert_eq!(issued, vec![1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn 開き直しても_通し番号は戻らない() {
+    let dir = TestDir::new();
+    let first = dir.store().next_sequence().unwrap();
+    let second = dir.store().next_sequence().unwrap();
+    assert_eq!((first, second), (1, 2));
+}
+
+/// 二つの接続から交互に `rounds` 回ずつ払い出した番号を、払い出した順に返す。
+fn issued_alternately(
+    first: &mut RecordStore,
+    second: &mut RecordStore,
+    rounds: usize,
+) -> Vec<u64> {
+    (0..rounds)
+        .flat_map(|_| {
+            [
+                first.next_sequence().unwrap(),
+                second.next_sequence().unwrap(),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn 二つの接続から交互に払い出しても_番号は重ならない() {
+    let dir = TestDir::new();
+    let mut first = dir.store();
+    let mut second = dir.store();
+    assert_eq!(
+        issued_alternately(&mut first, &mut second, 4),
+        vec![1, 2, 3, 4, 5, 6, 7, 8]
+    );
+}
+
+/// 二つの接続を別のスレッドで同時に動かして払い出した番号のうち、重なったもの。
+fn duplicated_when_concurrent(dir: &TestDir) -> Vec<u64> {
+    let handles: Vec<_> = (0..2)
+        .map(|_| {
+            let mut store = dir.store();
+            std::thread::spawn(move || {
+                (0..50)
+                    .map(|_| store.next_sequence().unwrap())
+                    .collect::<Vec<u64>>()
+            })
+        })
+        .collect();
+    let mut all: Vec<u64> = handles
+        .into_iter()
+        .flat_map(|handle| handle.join().unwrap())
+        .collect();
+    all.sort_unstable();
+    all.windows(2)
+        .filter(|pair| pair[0] == pair[1])
+        .map(|pair| pair[0])
+        .collect()
+}
+
+#[test]
+fn 二つの接続を同時に動かしても_番号は重ならない() {
+    let dir = TestDir::new();
+    assert_eq!(duplicated_when_concurrent(&dir), Vec::<u64>::new());
 }

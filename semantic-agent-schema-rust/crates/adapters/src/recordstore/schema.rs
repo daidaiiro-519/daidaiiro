@@ -4,7 +4,8 @@
 pub(super) const USER_VERSION: i64 = 1;
 
 /// 追記専用にする表。どの表にも、更新と削除を拒否する trigger を張る。
-pub(super) const TABLES: [&str; 7] = [
+pub(super) const TABLES: [&str; 8] = [
+    "sequences",
     "operations",
     "intents",
     "confirmations",
@@ -16,6 +17,9 @@ pub(super) const TABLES: [&str; 7] = [
 
 /// 表と索引。件数の多い judgments と operation_judgments のハッシュは、32 バイトの BLOB で持つ。
 const TABLE_SQL: &str = "
+CREATE TABLE sequences (
+    seq INTEGER PRIMARY KEY
+);
 CREATE TABLE operations (
     id            TEXT PRIMARY KEY,
     kind          TEXT NOT NULL,
@@ -83,6 +87,9 @@ pub(super) fn creation_sql() -> String {
     }
     sql
 }
+
+/// 通し番号を払い出す。行を 1 つ追記し、その rowid（それまでの最大 + 1）が番号になる。行は消さないので、番号は戻らない。
+pub(super) const INSERT_SEQUENCE: &str = "INSERT INTO sequences DEFAULT VALUES";
 
 pub(super) const INSERT_OPERATION: &str =
     "INSERT INTO operations (id, kind, path, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5)";

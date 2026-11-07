@@ -122,3 +122,23 @@ fn by_の全値は_event_の_judgment_の_by_と一致する() {
     let listed = listed_enum(EVENT_JSON, "/$defs/judgment/properties/by/enum");
     assert_eq!(differences(&domain, &listed), Vec::<String>::new());
 }
+
+#[test]
+fn errorcode_の全値は_event_の_rejected_の_code_と一致する() {
+    let listed = listed_enum(EVENT_JSON, "/$defs/rejected/properties/code/enum");
+    assert_eq!(
+        differences(&domain_codes(&ErrorCode::ALL), &listed),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn errorcode_を1つ足して一覧に足さないと_rejected_の_code_との不一致が見つかる() {
+    let listed = listed_enum(EVENT_JSON, "/$defs/rejected/properties/code/enum");
+    let mut domain = domain_codes(&ErrorCode::ALL);
+    domain.insert("file_unmountable".to_owned());
+    assert_eq!(
+        differences(&domain, &listed),
+        vec!["domain のみ: file_unmountable".to_owned()]
+    );
+}

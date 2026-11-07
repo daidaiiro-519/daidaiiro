@@ -101,6 +101,8 @@ pub struct MemRecords {
     pub judgments: Vec<Judgment>,
     pub order: Vec<OperationId>,
     pub fail_confirmation: bool,
+    /// 払い出した通し番号の最後。
+    pub issued_sequence: u64,
 }
 
 impl MemRecords {
@@ -116,6 +118,11 @@ impl MemRecords {
 }
 
 impl Records for MemRecords {
+    fn next_sequence(&mut self) -> Result<u64, Failure> {
+        self.issued_sequence += 1;
+        Ok(self.issued_sequence)
+    }
+
     fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure> {
         let exists = self
             .entries
