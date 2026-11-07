@@ -45,7 +45,7 @@ fn document_hash() -> ContentHash {
     ContentHash::of(&memo(TITLE))
 }
 
-fn run_validate(world: &mut World, sequence: u64) -> Result<Vec<Event>, Failure> {
+fn run_validate(world: &mut World) -> Result<Vec<Event>, Failure> {
     validate(
         &world.documents,
         &world.validator,
@@ -53,7 +53,6 @@ fn run_validate(world: &mut World, sequence: u64) -> Result<Vec<Event>, Failure>
         &mut world.records,
         &world.clock,
         ValidateInput {
-            sequence,
             path: path(),
             next_commands: next_commands(),
         },
@@ -80,7 +79,6 @@ fn title_received(verdict: Verdict, reason: &str) -> ReceivedJudgment {
 
 fn run_semantic_validate(
     world: &mut World,
-    sequence: u64,
     hash: ContentHash,
     received_judgments: Vec<ReceivedJudgment>,
 ) -> Result<Vec<Event>, Failure> {
@@ -91,7 +89,6 @@ fn run_semantic_validate(
         &mut world.records,
         &world.clock,
         SemanticValidateInput {
-            sequence,
             path: path(),
             response: JudgmentResponse {
                 hash,
@@ -142,7 +139,7 @@ fn verdict_lines(events: &[Event]) -> Vec<String> {
 #[test]
 fn 検証に成功すると_検証が1件追記され_件数と判定を求める組がイベントで返り_文書は変わらない() {
     let mut world = world_with_document();
-    let events = run_validate(&mut world, 1).unwrap();
+    let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
     let row = world.records.validations.first();
     let problems = unmet(&[
@@ -210,7 +207,7 @@ fn 同じ対象の判定が記録にあれば_検証はそれを参照し_判定
     let mut world = world_with_document();
     let stored = judgment(Verdict::Verified, "20 文字以内");
     world.records.judgments.push(stored.clone());
-    let events = run_validate(&mut world, 1).unwrap();
+    let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
     let row = world.records.validations.first();
     let problems = unmet(&[
@@ -250,7 +247,7 @@ fn 文書の値が変わると_前の判定は数えず_判定を求める組に
         )
         .unwrap(),
     );
-    let events = run_validate(&mut world, 1).unwrap();
+    let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
     let problems = unmet(&[
         (
@@ -278,7 +275,7 @@ fn 文書の値が変わると_前の判定は数えず_判定を求める組に
 fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_update_の_next_を返す() {
     let mut world = world_with_document();
     world.validator.violations = vec![title_violation()];
-    let events = run_validate(&mut world, 1).unwrap();
+    let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
     let problems = unmet(&[
         (
@@ -319,7 +316,7 @@ fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_upd
 #[test]
 fn 文書が無ければ_file_not_found_で_記録に何も書かない() {
     let mut world = World::new();
-    let failure = run_validate(&mut world, 1).unwrap_err();
+    let failure = run_validate(&mut world).unwrap_err();
     let problems = unmet(&[
         (
             "code が file_not_found",
@@ -336,7 +333,7 @@ fn 検証の判定の並びは_機械の違反_判定が在る組_判定が無�
     let mut world = world_with_document();
     world.validator.violations = vec![title_violation()];
     world.validator.pairs = vec![crate::testing::title_pair(), crate::testing::title_pair()];
-    let events = run_validate(&mut world, 1).unwrap();
+    let events = run_validate(&mut world).unwrap();
     assert_eq!(
         verdict_lines(&events),
         ["violated/machine", "not-judged/ai", "not-judged/ai"]
@@ -350,7 +347,6 @@ fn 判定を受け取ると_対象つきで保存され_検証に参照が追記
     let mut world = world_with_document();
     let events = run_semantic_validate(
         &mut world,
-        1,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
     )
@@ -402,12 +398,11 @@ fn 判定を受け取ったあとの検証は_その判定を参照し_判定を
     let mut world = world_with_document();
     run_semantic_validate(
         &mut world,
-        1,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
     )
     .unwrap();
-    let events = run_validate(&mut world, 2).unwrap();
+    let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
     let problems = unmet(&[
         ("イベントは validated だけ", names(&events) == ["validated"]),
@@ -424,7 +419,6 @@ fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付�
     let mut world = world_with_document();
     let events = run_semantic_validate(
         &mut world,
-        1,
         document_hash(),
         vec![title_received(Verdict::Violated, "長すぎる")],
     )
@@ -452,7 +446,6 @@ fn 機械的な違反も_judged_の件数と判定の並びに数え_next_は_up
     world.validator.violations = vec![title_violation()];
     let events = run_semantic_validate(
         &mut world,
-        1,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
     )
@@ -487,7 +480,7 @@ fn wrongly_handled(cases: &[Case]) -> Vec<&'static str> {
         .filter(|(_, hash, received_judgments, code)| {
             let mut world = world_with_document();
             let result =
-                run_semantic_validate(&mut world, 1, hash.clone(), received_judgments.clone());
+                run_semantic_validate(&mut world, hash.clone(), received_judgments.clone());
             let rejected_as_expected = result.err().map(|failure| failure.code()) == Some(*code);
             let nothing_saved =
                 world.records.judgments.is_empty() && world.records.validations.is_empty();
@@ -918,6 +911,7 @@ fn update_intent(sequence: u64) -> WriteIntent {
         id: OperationId::new(&format!("update:{sequence}")).unwrap(),
         kind: OperationKind::Update,
         path: path(),
+        schema_id: MEMO.to_owned(),
         content_hash: ContentHash::of(b"after"),
         changes: vec![Change::replace(
             pointer("/title"),
@@ -939,10 +933,9 @@ fn world_with_history() -> World {
         .records
         .write_confirmation(&intent.id, Timestamp(1_700_000_001))
         .unwrap();
-    run_validate(&mut world, 1).unwrap();
+    run_validate(&mut world).unwrap();
     run_semantic_validate(
         &mut world,
-        2,
         document_hash(),
         vec![title_received(Verdict::Verified, "一回目の判定")],
     )
@@ -1005,6 +998,34 @@ fn 一覧は_操作を新しい順に_コマンドと通し番号と_path_と時
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 一覧が返す検証の番号は_command_を_validate_にして_意味的な検証も引ける() {
+    let world = world_with_history();
+    let judged = listed(
+        &world,
+        LogQuery::ById(OperationId::new("validate:2").unwrap()),
+    );
+    let problems = unmet(&[
+        ("1 件が返る", judged.len() == 1),
+        ("判定の記録である", judged[0]["validation"] == "judged"),
+        ("従うスキーマの $id を持つ", judged[0]["schemaId"] == MEMO),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 一覧は_schema_id_を持たず_1_件を指したときだけ持つ() {
+    let world = world_with_history();
+    let rows = listed(
+        &world,
+        LogQuery::List {
+            paths: Vec::new(),
+            limit: None,
+        },
+    );
+    assert!(rows.iter().all(|row| row.get("schemaId").is_none()));
 }
 
 #[test]
@@ -1169,18 +1190,17 @@ fn 確定のない意図は_write_unconfirmed_として一緒に報告し_記録
 fn 検証を続けても_判定の行は増えず_判定を受け取ったときだけ増える() {
     let mut world = world_with_document();
     let at_start = world.records.judgments.len();
-    run_validate(&mut world, 1).unwrap();
+    run_validate(&mut world).unwrap();
     let after_validate = world.records.judgments.len();
     run_semantic_validate(
         &mut world,
-        2,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
     )
     .unwrap();
     let after_judge = world.records.judgments.len();
-    run_validate(&mut world, 3).unwrap();
-    run_validate(&mut world, 4).unwrap();
+    run_validate(&mut world).unwrap();
+    run_validate(&mut world).unwrap();
     let after_validates = world.records.judgments.len();
     assert_eq!(
         (at_start, after_validate, after_judge, after_validates),

@@ -20,6 +20,7 @@ mod update;
 mod validate;
 mod validation_report;
 
+pub use assess::machine_violations;
 pub use create::{CreateInput, create};
 pub use event::{Event, Rejection, VerdictCounts, WriteResult};
 pub use next_commands::NextCommands;

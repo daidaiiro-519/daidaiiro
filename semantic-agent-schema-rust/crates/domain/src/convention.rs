@@ -1,16 +1,18 @@
 //! 作法（convention）の確認。具体スキーマ（Concrete）の rule の決まりを、書く前に確かめる。
 //!
-//! 範囲の決め（R4 の最小）。DESIGN-MODELING.md の「rule の id は重ならない」と「例の related のキーが
-//! related_fields に在る」の 2 つだけを確かめる。rule の文面の形（rule ・ why ・ check が空でない など）は、
+//! 確かめるのは、`$schema` の const が自分の `$id` と同じこと、rule の id が重ならないこと、例の related のキーが
+//! related_fields に在ることの 3 つ。rule の文面の形（rule ・ why ・ check が空でない など）は、
 //! vocabulary.schema.json に照らすスキーマの検査が見るので、ここでは見ない。同じ責務を 2 か所に置かないため。
 //! 具体スキーマでない文書（`$schema` が Abstract の `$id` でない JSON）は、確かめることが無いので、空で通る。
 
 use serde_json::Value;
 
-use crate::concrete::Concrete;
+use crate::concrete::{Concrete, Problem, rule_problems};
 use crate::document::Document;
 use crate::failure::{ErrorCode, Failure};
+use crate::pointer::Pointer;
 use crate::schema_definition::SchemaDefinition;
+use crate::violation::Violation;
 
 /// 作法を確かめ済みの文書。型の状態（typestate）で、作法の確認が済んだことを表す。
 ///
@@ -75,12 +77,43 @@ impl Conformance {
 
 /// 作法を確かめる。通れば、確かめ済みの印（[`Conformance`]）を、文書を持たせて返す。
 ///
-/// 文書が具体スキーマなら、rule を読み、id の重なりと例の related のキーを確かめる。違反は
-/// `convention_violation` の Failure（次にすることを持つ）で返す。具体スキーマでない文書は、空で通る。
+/// 文書が具体スキーマなら、`$schema` の const ・ rule の id の重なり ・ 例の related のキーを確かめる。違反は
+/// `convention_violation` の Failure（値の位置と、次にすることを持つ）で返す。具体スキーマでない文書は、空で通る。
 /// 文書が JSON として読めなければ、`invalid_json` の Failure を返す。
 ///
 /// `definitions` は、具体スキーマが参照する定義。渡した定義の rule も、id の重なりを確かめる。
 pub fn check(document: Document, definitions: &[SchemaDefinition]) -> Result<Conformance, Failure> {
+    match problems(&document, definitions)?.into_iter().next() {
+        Some(problem) => Err(problem.into_failure()),
+        None => Ok(Conformance::new(document)),
+    }
+}
+
+/// 既に在る文書の作法の違反を、すべて返す。値の位置は文書の中の位置で、keyword location は `convention`。
+/// 具体スキーマでない文書は、違反が無い。文書が JSON として読めなければ `invalid_json` の Failure を返す。
+pub fn violations(
+    document: &Document,
+    definitions: &[SchemaDefinition],
+) -> Result<Vec<Violation>, Failure> {
+    Ok(problems(document, definitions)?
+        .into_iter()
+        .map(|problem| {
+            Violation::new(
+                problem.pointer().clone(),
+                CONVENTION_RULE.to_owned(),
+                problem.message().to_owned(),
+            )
+        })
+        .collect())
+}
+
+/// 作法の違反の rule 名。検証の結果では、keyword location の代わりに rule として出る。
+pub const CONVENTION_RULE: &str = "convention";
+
+fn problems(
+    document: &Document,
+    definitions: &[SchemaDefinition],
+) -> Result<Vec<Problem>, Failure> {
     let value: Value = serde_json::from_slice(document.content()).map_err(|error| {
         Failure::new(
             ErrorCode::InvalidJson,
@@ -89,10 +122,27 @@ pub fn check(document: Document, definitions: &[SchemaDefinition]) -> Result<Con
             "JSON の文法を直す",
         )
     })?;
-    if Concrete::is_concrete(&value) {
-        Concrete::new(&value, definitions)?;
+    if !Concrete::is_concrete(&value) {
+        return Ok(Vec::new());
     }
-    Ok(Conformance::new(document))
+    let mut found: Vec<Problem> = schema_const_problem(&value).into_iter().collect();
+    found.extend(rule_problems(&value, definitions)?);
+    Ok(found)
+}
+
+/// 具体スキーマの `properties.$schema.const` が、自分の `$id` と違うときの違反。
+/// const が無い ・ 文字列でない場合は、Abstract に照らすスキーマの検査が見るので、ここでは見ない。
+fn schema_const_problem(root: &Value) -> Option<Problem> {
+    let id = root.get("$id").and_then(Value::as_str)?;
+    let constant = root.pointer("/properties/$schema/const")?.as_str()?;
+    (constant != id).then(|| {
+        Problem::new(
+            Pointer::from_tokens(["properties", "$schema", "const"]),
+            "$schema",
+            format!("properties.$schema.const {constant:?} が、自分の $id {id:?} と違う"),
+            "properties.$schema.const を、この具体スキーマの $id と同じ値にする",
+        )
+    })
 }
 
 #[cfg(test)]
@@ -103,6 +153,7 @@ mod tests {
     use crate::failure::ErrorCode;
     use crate::ids;
     use crate::path::Path;
+    use crate::pointer::Pointer;
     use crate::test_support::{concrete, rule};
 
     fn document(value: &Value) -> Document {
@@ -201,5 +252,70 @@ mod tests {
         )];
         let failure = check(document(&value), &definitions).unwrap_err();
         assert_eq!(failure.code(), ErrorCode::ConventionViolation);
+    }
+
+    /// 自分の `$id` と違う const を `properties.$schema.const` に持つ具体スキーマ。
+    fn with_schema_const(constant: &str) -> Value {
+        let mut value = concrete("urn:test:c:v1", vec![], vec![]);
+        value["properties"]["$schema"] = json!({"const": constant});
+        value
+    }
+
+    #[test]
+    fn schema_の_const_が自分の_id_と違えば_その位置つきで拒否する() {
+        let failure = check(document(&with_schema_const("urn:test:other:v1")), &[]).unwrap_err();
+        assert_eq!(
+            (
+                failure.code(),
+                failure.instance_location().map(Pointer::as_str)
+            ),
+            (
+                ErrorCode::ConventionViolation,
+                Some("/properties/$schema/const")
+            )
+        );
+    }
+
+    #[test]
+    fn schema_の_const_が自分の_id_と同じなら通る() {
+        assert!(check(document(&with_schema_const("urn:test:c:v1")), &[]).is_ok());
+    }
+
+    #[test]
+    fn 違反はすべて_rule_convention_の違反として_見つけた順に返る() {
+        let mut value = concrete(
+            "urn:test:c:v1",
+            vec![rule("a", &["/k"], &["/z"])],
+            vec![rule("a", &[], &[])],
+        );
+        value["properties"]["$schema"] = json!({"const": "urn:test:other:v1"});
+        let found: Vec<(String, String)> = violations(&document(&value), &[])
+            .unwrap()
+            .iter()
+            .map(|v| {
+                (
+                    v.instance_location().as_str().to_owned(),
+                    v.keyword_location().to_owned(),
+                )
+            })
+            .collect();
+        let convention = CONVENTION_RULE.to_owned();
+        assert_eq!(
+            found,
+            vec![
+                ("/properties/$schema/const".to_owned(), convention.clone()),
+                (
+                    "/x-prompt/rules/0/related_fields".to_owned(),
+                    convention.clone()
+                ),
+                ("/properties/p/x-prompt/rules/0/id".to_owned(), convention),
+            ]
+        );
+    }
+
+    #[test]
+    fn 具体スキーマでない文書には_違反が無い() {
+        let value = json!({"title": "memo"});
+        assert_eq!(violations(&document(&value), &[]).unwrap(), vec![]);
     }
 }

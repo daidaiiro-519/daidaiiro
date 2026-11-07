@@ -35,10 +35,7 @@ fn path() -> Path {
     Path::new("memo.json").unwrap()
 }
 
-fn create_memo(
-    dir: &TestDir,
-    sequence: u64,
-) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
+fn create_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
     create(
         &mut dir.documents(),
         &dir.schemas(),
@@ -46,7 +43,6 @@ fn create_memo(
         &mut dir.records(),
         &SystemClock,
         CreateInput {
-            sequence,
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
             next_commands: next_commands(),
@@ -56,7 +52,6 @@ fn create_memo(
 
 fn update_memo(
     dir: &TestDir,
-    sequence: u64,
     expected: &str,
 ) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
     update(
@@ -67,7 +62,6 @@ fn update_memo(
         &mut dir.records(),
         &SystemClock,
         UpdateInput {
-            sequence,
             path: path(),
             expected: ContentHash::of(expected.as_bytes()),
             patch: PATCH.to_owned(),
@@ -92,12 +86,12 @@ fn unmet(conditions: &[(&str, bool)]) -> Vec<String> {
 #[test]
 fn 作成して更新すると_文書と記録とイベントが実物でそろう() {
     let dir = TestDir::new("write-flow");
-    let created = create_memo(&dir, 1).unwrap();
+    let created = create_memo(&dir).unwrap();
     let after_create = dir.read("memo.json");
-    let updated = update_memo(&dir, 1, CONTENT).unwrap();
+    let updated = update_memo(&dir, CONTENT).unwrap();
     let records = dir.records();
     let create_record = records.find_operation(&operation_id("create:1")).unwrap();
-    let update_record = records.find_operation(&operation_id("update:1")).unwrap();
+    let update_record = records.find_operation(&operation_id("update:2")).unwrap();
     let problems = unmet(&[
         (
             "作成のイベントは created と judgment_requested",
@@ -148,8 +142,8 @@ fn 作成して更新すると_文書と記録とイベントが実物でそろ�
 #[test]
 fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変わらない() {
     let dir = TestDir::new("write-flow-stale");
-    create_memo(&dir, 1).unwrap();
-    let failure = update_memo(&dir, 1, UPDATED).unwrap_err();
+    create_memo(&dir).unwrap();
+    let failure = update_memo(&dir, UPDATED).unwrap_err();
     let problems = unmet(&[
         (
             "code が hash_mismatch",
@@ -162,7 +156,7 @@ fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変�
         (
             "更新の記録は無い",
             dir.records()
-                .find_operation(&operation_id("update:1"))
+                .find_operation(&operation_id("update:2"))
                 .is_err(),
         ),
     ]);
@@ -172,8 +166,8 @@ fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変�
 #[test]
 fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文書は変わらない() {
     let dir = TestDir::new("write-flow-exists");
-    create_memo(&dir, 1).unwrap();
-    let failure = create_memo(&dir, 2).unwrap_err();
+    create_memo(&dir).unwrap();
+    let failure = create_memo(&dir).unwrap_err();
     let problems = unmet(&[
         (
             "code が file_exists",
@@ -222,8 +216,8 @@ fn name_of(event: &Event) -> &'static str {
 
 /// 実物の流れで作った、種類ごとのイベント。
 fn one_of_each(dir: &TestDir) -> Vec<Event> {
-    let mut events = create_memo(dir, 1).unwrap();
-    events.extend(update_memo(dir, 1, CONTENT).unwrap());
+    let mut events = create_memo(dir).unwrap();
+    events.extend(update_memo(dir, CONTENT).unwrap());
     events.push(
         generation_requested(
             &dir.schemas(),
@@ -250,7 +244,7 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
         .unwrap(),
     );
     events.extend(read_events(dir));
-    let failure = update_memo(dir, 2, CONTENT).unwrap_err();
+    let failure = update_memo(dir, CONTENT).unwrap_err();
     events.push(Event::Rejected(rejection_for(
         failure,
         "semantic-agent-schema update memo.json".to_owned(),
@@ -269,7 +263,6 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         &mut dir.records(),
         &SystemClock,
         ValidateInput {
-            sequence: 1,
             path: path(),
             next_commands: next_commands(),
         },
@@ -283,7 +276,6 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
             &mut dir.records(),
             &SystemClock,
             SemanticValidateInput {
-                sequence: 2,
                 path: path(),
                 response: JudgmentResponse {
                     hash: hash.clone(),
@@ -336,7 +328,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
     events.extend(
         log(
             &dir.records(),
-            LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
+            LogQuery::ById(OperationId::new("semantic_validate:4").unwrap()),
         )
         .unwrap()
         .events,

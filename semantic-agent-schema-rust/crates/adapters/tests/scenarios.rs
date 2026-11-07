@@ -1,9 +1,7 @@
 //! シナリオ JSON を読み、実行ファイルを動かして、終了コードと events と files を比べる試験場。
 //!
 //! シナリオごとに別の一時ディレクトリ（working tree と、その外のファイル）を作る。
-//! シナリオの期待は仕様の写しなので、通らなくても期待は書き換えない。
-//! 承認した変更で期待が古くなったことが分かっているシナリオは、理由つきで `STALE` に入れる。
-//! `STALE` に無い失敗と、`STALE` にあるのに通ったシナリオがあれば、試験が落ちる。
+//! シナリオの期待は仕様の写しなので、通らないシナリオは、すべて失敗として扱う。
 //! 試験の本体には、ループと if を書かない。確認は関数にして、問題の一覧を返す。
 
 use std::collections::BTreeMap;
@@ -20,103 +18,6 @@ const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
 const SCENARIO_COUNT: usize = 81;
 /// まだ作っていないコマンド（描画）のシナリオのディレクトリ。
 const NOT_IMPLEMENTED_DIRECTORY: &str = "render";
-
-/// 期待が古い、または判断が要るシナリオ（`ディレクトリ/名前`）と、その理由。
-/// 理由の先頭は分類：`(a)` 承認した変更で期待が古い ／ `(c)` 判断が要る。
-const STALE: &[(&str, &str)] = &[
-    (
-        "create/concrete",
-        "(c) 作法の確認は rule の id の重なりと例の related のキーの2つだけ（R4 の範囲）。`$schema` の const が自分の $id と同じかの確認が無い",
-    ),
-    (
-        "create/concrete-keywords",
-        "(a) `$ref` の許可。違反の absoluteKeywordLocation が `…/$ref` から `…/$ref/pattern` になった",
-    ),
-    (
-        "create/prompt-then-value",
-        "(a) created の後に、判定を求める組があれば judgment_requested も返す（R7a の契約）。通し番号は全操作で通し、失敗でも消費する",
-    ),
-    (
-        "create/schema-violation",
-        "(a) 通し番号は全操作で通し、失敗でも消費する（期待 id 1 ／ 実際 2）。created の後に judgment_requested も返す",
-    ),
-    (
-        "create/value-from-stdin",
-        "(a) created の後に、判定を求める組があれば judgment_requested も返す（R7a の契約）",
-    ),
-    (
-        "judge/changed-after-update",
-        "(a) 判定の対象が Concrete 全体のハッシュになり、変更点だけを判定する `--all` の有無・not-judged の judgment・--all の next が無くなった。updated の後に judgment_requested も返す",
-    ),
-    (
-        "judge/concrete-x-prompt-locations",
-        "(c) Concrete 自身（Abstract に従う文書）は判定する組を持たない（R5 の決め）。期待は Abstract の rule を Concrete の x-prompt の位置ごとに判定する",
-    ),
-    (
-        "judge/create-judge-roundtrip",
-        "(a) 通し番号が全操作で通し（期待 id 1,2,3 ／ 実際 3,4,5）。判定の prompt の instruction の文面と、組が無いときの instruction が変わった。created の後に judgment_requested も返す",
-    ),
-    (
-        "judge/violated-by-machine",
-        "(c) 機械的な違反がある文書は、評価の組（通ったものだけ）が欠け、判定の prompt も update の next も出ない。judged も出せない",
-    ),
-    (
-        "log/after-operations",
-        "(a) 通し番号が全操作で通し（validate が 1 から数え直されない）。(c) 1件を指した listed に、祖先の changes と schemaId が無い（leaf の changes だけ）。created ・ updated ・ validated の後に judgment_requested も返す",
-    ),
-    (
-        "update/patch-from-stdin",
-        "(a) updated の後に、判定を求める組があれば judgment_requested も返す（R7a の契約）",
-    ),
-    (
-        "update/prompt-then-patch",
-        "(a) updated と validated の後に judgment_requested も返す（R7 の契約）",
-    ),
-    (
-        "update/prompt-with-violations",
-        "(a) `--range` の廃止（期待の next と step 3 の引数に `--range` が残る）",
-    ),
-    (
-        "update/result-violation",
-        "(a) 通し番号は全操作で通し、失敗でも消費する（期待 id 1 ／ 実際 2）。updated の後に judgment_requested も返す",
-    ),
-    (
-        "update/violation-then-next-update",
-        "(a) updated と validated の後に judgment_requested も返す（R7 の契約）",
-    ),
-    (
-        "validate/concrete-description-abstract",
-        "(c) 違反の reason に、スキーマの description を続ける仕様が実装に無い（R3 の試験は続けない文面を確かめている）",
-    ),
-    (
-        "validate/concrete-removed",
-        "(a) validated の後に judgment_requested も返す（R7b の契約）",
-    ),
-    (
-        "validate/concrete-valid",
-        "(c) Concrete 自身は判定する組を持たない（R5 の決め）ので、validated に next（semantic validate）が付かない",
-    ),
-    (
-        "validate/convention",
-        "(a) 作法の違反を rule `convention` の violated judgment として返す形が無くなり、作法は書く前の確認（convention_violation）になった。`--range` も残る",
-    ),
-    (
-        "validate/instance-description-concrete",
-        "(c) 違反の reason に、スキーマの description を続ける仕様が実装に無い（R3 の試験は続けない文面を確かめている）",
-    ),
-    (
-        "validate/log-unavailable",
-        "(a) ErrorCode の再定義（log_unavailable が record_unavailable になり、instruction の文も error-codes.json の定型文）",
-    ),
-    (
-        "validate/main-success",
-        "(a) validated の後に、判定を求める組があれば judgment_requested も返す（R7b の契約）。通し番号が全操作で通し",
-    ),
-    (
-        "validate/many-paths",
-        "(a) validated の後に、判定を求める組があれば judgment_requested も返す（R7b の契約）",
-    ),
-];
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -468,35 +369,6 @@ fn run_all() -> BTreeMap<String, Outcome> {
     })
 }
 
-fn reason_of(name: &str) -> Option<&'static str> {
-    STALE
-        .iter()
-        .find(|(stale, _)| *stale == name)
-        .map(|(_, reason)| *reason)
-}
-
-/// 失敗したのに `STALE` に無いシナリオと、その差。
-fn unclassified(outcomes: &BTreeMap<String, Outcome>) -> Vec<String> {
-    outcomes
-        .iter()
-        .filter_map(|(name, outcome)| match outcome {
-            Outcome::Failed(differences) if reason_of(name).is_none() => {
-                Some(format!("{name}\n  {}", differences.join("\n  ")))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-/// `STALE` にあるのに通った、または存在しないシナリオ。
-fn stale_but_fine(outcomes: &BTreeMap<String, Outcome>) -> Vec<String> {
-    STALE
-        .iter()
-        .filter(|(name, _)| !matches!(outcomes.get(*name), Some(Outcome::Failed(_))))
-        .map(|(name, _)| (*name).to_owned())
-        .collect()
-}
-
 fn count(outcomes: &BTreeMap<String, Outcome>, wanted: impl Fn(&str, &Outcome) -> bool) -> usize {
     outcomes
         .iter()
@@ -517,21 +389,16 @@ fn summary(outcomes: &BTreeMap<String, Outcome>) -> String {
         .map(|directory| {
             let here = |name: &str| directory_of(name) == *directory;
             let passed = count(outcomes, |n, o| here(n) && *o == Outcome::Passed);
-            let stale = count(outcomes, |n, o| {
-                here(n) && matches!(o, Outcome::Failed(_)) && reason_of(n).is_some()
-            });
-            let failed = count(outcomes, |n, o| {
-                here(n) && matches!(o, Outcome::Failed(_)) && reason_of(n).is_none()
-            });
+            let failed = count(outcomes, |n, o| here(n) && matches!(o, Outcome::Failed(_)));
             let missing = count(outcomes, |n, o| here(n) && *o == Outcome::NotImplemented);
-            format!("{directory:9} 通る {passed} ・ 除外（期待が古い ・ 判断が要る） {stale} ・ 失敗 {failed} ・ 未実装 {missing}")
+            format!("{directory:9} 通る {passed} ・ 失敗 {failed} ・ 未実装 {missing}")
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// 失敗したシナリオすべての差（除外の有無を問わない）。
-fn failures_report(outcomes: &BTreeMap<String, Outcome>) -> String {
+/// 失敗したシナリオすべての差。
+fn failures(outcomes: &BTreeMap<String, Outcome>) -> Vec<String> {
     outcomes
         .iter()
         .filter_map(|(name, outcome)| match outcome {
@@ -540,32 +407,18 @@ fn failures_report(outcomes: &BTreeMap<String, Outcome>) -> String {
             }
             _ => None,
         })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn reasons() -> String {
-    STALE
-        .iter()
-        .map(|(name, reason)| format!("{name}: {reason}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
 }
 
 #[test]
 fn シナリオを実行して比べる() {
     let outcomes = run_all();
-    eprintln!(
-        "シナリオ {} 件\n{}\n除外 {} 件\n{}",
-        outcomes.len(),
-        summary(&outcomes),
-        STALE.len(),
-        reasons()
-    );
+    eprintln!("シナリオ {} 件\n{}", outcomes.len(), summary(&outcomes));
     assert_eq!(outcomes.len(), SCENARIO_COUNT);
-    eprintln!("{}", failures_report(&outcomes));
-    let lost = unclassified(&outcomes);
-    assert!(lost.is_empty(), "分類していない失敗:\n{}", lost.join("\n"));
-    let fine = stale_but_fine(&outcomes);
-    assert!(fine.is_empty(), "除外の一覧から外すシナリオ: {fine:?}");
+    let failed = failures(&outcomes);
+    assert!(
+        failed.is_empty(),
+        "失敗したシナリオ:\n{}",
+        failed.join("\n")
+    );
 }

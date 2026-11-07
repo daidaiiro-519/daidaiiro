@@ -6,7 +6,7 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::Value;
 
-use crate::assess::{Assessment, assess};
+use crate::assess::{Assessment, assess, machine_violations};
 use crate::create::operation_id;
 use crate::event::Event;
 use crate::next_commands::NextCommands;
@@ -79,8 +79,6 @@ fn received_judgment_of(item: &Value) -> Result<ReceivedJudgment, Failure> {
 /// 意味的な検証の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticValidateInput {
-    /// 操作の通し番号（1 以上）。操作の id は `semantic_validate:<通し番号>`。
-    pub sequence: u64,
     pub path: Path,
     pub response: JudgmentResponse,
     /// 判定した AI のモデルの名前。判定と一緒に記録する。
@@ -103,13 +101,12 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
     clock: &C,
     input: SemanticValidateInput,
 ) -> Result<Vec<Event>, Failure> {
-    let id = operation_id(OperationKind::SemanticValidate, input.sequence)?;
     let content = documents
         .read(&input.path)?
         .ok_or_else(|| not_found(&input.path))?;
     let schema_id = schema_id_of(&input.path, &content)?;
     let document = Document::new(input.path.clone(), content);
-    let violations = validator.check(&schema_id, &document)?;
+    let violations = machine_violations(validator, &schema_id, &document)?;
     let Assessment {
         unjudged,
         entries,
@@ -136,10 +133,14 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         .iter()
         .filter_map(|(_, target)| found.get(target).cloned())
         .collect();
+    // 通し番号は、記録を追記すると決まった所で払い出す。受け取りを断った操作は番号を使わない。
+    let sequence = records.next_sequence()?;
+    let id = operation_id(OperationKind::SemanticValidate, sequence)?;
     let validation = Validation::new(
         id,
         OperationKind::SemanticValidate,
         &document,
+        &schema_id,
         violations.clone(),
         &referenced,
         &entries,
@@ -148,7 +149,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
     records.append_validation(&validation, &received, &input.model, clock.now())?;
     let result = build_report(
         Identity {
-            sequence: input.sequence,
+            sequence,
             path: input.path.clone(),
             schema_id,
             content_hash: document.hash().clone(),

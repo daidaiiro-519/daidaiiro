@@ -165,25 +165,16 @@ impl Command {
                 format!("{PROGRAM} validate {} {}", paths(ps), schema_flags(schemas))
             }
             Self::Judge {
-                path: p,
-                schemas,
-                all,
-                ..
+                path: p, schemas, ..
             } => format!(
-                "{PROGRAM} validate {} {} --judgments '<response の形に従う JSON>'{}",
+                "{PROGRAM} validate {} {} --judgments '<response の形に従う JSON>'",
                 paths(std::slice::from_ref(p)),
-                schema_flags(schemas),
-                if *all { " --all" } else { "" }
+                schema_flags(schemas)
             ),
-            Self::SemanticValidate {
-                path: p,
-                schemas,
-                all,
-            } => format!(
-                "{PROGRAM} semantic validate {} {}{}",
+            Self::SemanticValidate { path: p, schemas } => format!(
+                "{PROGRAM} semantic validate {} {}",
                 paths(std::slice::from_ref(p)),
-                schema_flags(schemas),
-                if *all { " --all" } else { "" }
+                schema_flags(schemas)
             ),
             Self::Search { paths: ps, .. } => {
                 format!("{PROGRAM} search {} --where <同じ条件>", paths(ps))

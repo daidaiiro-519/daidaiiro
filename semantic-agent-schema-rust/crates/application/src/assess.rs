@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict, judgment_targets,
-    require_coverage,
+    Concrete, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict, Violation,
+    convention, judgment_targets, require_coverage,
 };
 
 use crate::event::{Event, VerdictCounts};
@@ -12,6 +12,18 @@ use crate::next_commands::NextCommands;
 use crate::ports::{Records, Schemas, Validator};
 use crate::prompt::{Loaded, judgment_prompt};
 use crate::subschema::PromptSubschema;
+
+/// 文書の機械的な違反。スキーマの検査の違反に、具体スキーマ（Abstract に従う文書）の作法の違反を足す。
+/// 作法の違反は、rule `convention` の違反として返る。
+pub fn machine_violations<V: Validator>(
+    validator: &V,
+    schema_id: &str,
+    document: &Document,
+) -> Result<Vec<Violation>, Failure> {
+    let mut violations = validator.check(schema_id, document)?;
+    violations.extend(convention::violations(document, &[])?);
+    Ok(violations)
+}
 
 /// 網羅の状況。
 pub(crate) struct Assessment {
@@ -28,7 +40,8 @@ pub(crate) struct Assessment {
 }
 
 /// `document` が従う具体スキーマ `schema_id` について、網羅の状況を求める。
-/// 具体スキーマでないスキーマに従う文書（具体スキーマ自身など）は、組が無い。
+/// rule を持たないスキーマ（通常の JSON のスキーマなど）に従う文書は、組が無い。
+/// 具体スキーマ自身（Abstract に従う文書）は、Abstract の rule で判定する組を持つ。
 pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     validator: &V,
     schemas: &S,
@@ -38,7 +51,7 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
 ) -> Result<Assessment, Failure> {
     let loaded = Loaded::load(schemas, schema_id)?;
     let subschemas = loaded.subschemas();
-    if !Concrete::is_concrete(loaded.root()) {
+    if !Concrete::judges_documents(loaded.root()) {
         return Ok(Assessment {
             counts: VerdictCounts {
                 verified: 0,

@@ -204,6 +204,10 @@ impl Validator for SchemaCheck {
                 instance.pointer(entry.instance_location.as_str()),
                 rule,
             );
+            let message = match self.description_near(entry.schema_location) {
+                Some(description) => format!("{message}（{description}）"),
+                None => message,
+            };
             let violation = Violation::new(
                 Pointer::new(entry.instance_location.as_str())?,
                 entry.schema_location.to_owned(),
@@ -250,6 +254,62 @@ impl SchemaCheck {
             .lookup(keyword_location)
             .ok()
             .map(|resolved| resolved.contents())
+    }
+}
+
+/// 名前や番号で子のサブスキーマを持つキーワード。この下のサブスキーマは、別の値か、別の定義を指す。
+const VALUE_CONTAINERS: [&str; 4] = ["properties", "patternProperties", "prefixItems", "$defs"];
+
+/// 値の中へ下りる、サブスキーマ 1 つを取るキーワード。
+const VALUE_KEYWORDS: [&str; 6] = [
+    "items",
+    "additionalProperties",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "contains",
+    "propertyNames",
+];
+
+/// 同じ値に当たる枝を並べる入れ物。この下のサブスキーマは、同じ値を指す。
+const BRANCH_CONTAINERS: [&str; 4] = ["allOf", "anyOf", "oneOf", "dependentSchemas"];
+
+impl SchemaCheck {
+    /// 違反したキーワードのサブスキーマから上へたどって、最も近い description（スキーマの作者が書いた説明）。
+    /// たどるのは、同じ値に当たる枝（allOf ・ anyOf ・ oneOf ・ if ・ then ・ else ・ not の中）だけである。
+    /// 親の値へ上がると、別の値の説明になるので、そこで止める。
+    fn description_near(&self, keyword_location: &str) -> Option<String> {
+        let (resource, fragment) = keyword_location.split_once('#')?;
+        let mut tokens: Vec<&str> = fragment.split('/').skip(1).collect();
+        tokens.pop();
+        loop {
+            let location = format!(
+                "{resource}#{}",
+                tokens.iter().map(|t| format!("/{t}")).collect::<String>()
+            );
+            let described = self
+                .rule_value(&location)
+                .and_then(|node| node.get("description"))
+                .and_then(Value::as_str);
+            if let Some(description) = described {
+                return Some(description.to_owned());
+            }
+            let last = tokens.pop()?;
+            if !ascend(&mut tokens, last) {
+                return None;
+            }
+        }
+    }
+}
+
+/// `tokens` の最後の `last` を外して、同じ値のサブスキーマへ上がれるか。上がれないときは `false`。
+fn ascend(tokens: &mut Vec<&str>, last: &str) -> bool {
+    match tokens.last().copied() {
+        Some(container) if VALUE_CONTAINERS.contains(&container) => false,
+        Some(container) if BRANCH_CONTAINERS.contains(&container) => {
+            tokens.pop();
+            true
+        }
+        _ => !VALUE_KEYWORDS.contains(&last),
     }
 }
 

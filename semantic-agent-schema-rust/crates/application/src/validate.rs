@@ -2,7 +2,7 @@
 
 use semantic_agent_schema_domain::{Document, Failure, OperationKind, Path, Validation};
 
-use crate::assess::{Assessment, assess, judgment_request};
+use crate::assess::{Assessment, assess, judgment_request, machine_violations};
 use crate::create::operation_id;
 use crate::event::Event;
 use crate::next_commands::NextCommands;
@@ -13,8 +13,6 @@ use crate::validation_report::{Identity, build_report};
 /// 検証の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidateInput {
-    /// 操作の通し番号（1 以上）。操作の id は `validate:<通し番号>`。
-    pub sequence: u64,
     pub path: Path,
     pub next_commands: NextCommands,
 }
@@ -35,13 +33,12 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     clock: &C,
     input: ValidateInput,
 ) -> Result<Vec<Event>, Failure> {
-    let id = operation_id(OperationKind::Validate, input.sequence)?;
     let content = documents
         .read(&input.path)?
         .ok_or_else(|| not_found(&input.path))?;
     let schema_id = schema_id_of(&input.path, &content)?;
     let document = Document::new(input.path.clone(), content);
-    let violations = validator.check(&schema_id, &document)?;
+    let violations = machine_violations(validator, &schema_id, &document)?;
     let Assessment {
         subschemas,
         entries,
@@ -53,10 +50,14 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         .iter()
         .filter_map(|(_, target)| found.get(target).cloned())
         .collect();
+    // 通し番号は、記録を追記すると決まった所で払い出す。
+    let sequence = records.next_sequence()?;
+    let id = operation_id(OperationKind::Validate, sequence)?;
     let validation = Validation::new(
         id,
         OperationKind::Validate,
         &document,
+        &schema_id,
         violations.clone(),
         &referenced,
         &entries,
@@ -65,7 +66,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     records.append_validation(&validation, &[], "", clock.now())?;
     let result = build_report(
         Identity {
-            sequence: input.sequence,
+            sequence,
             path: input.path.clone(),
             schema_id,
             content_hash: document.hash().clone(),

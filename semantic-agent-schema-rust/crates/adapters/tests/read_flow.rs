@@ -38,7 +38,6 @@ fn created(dir: &TestDir) -> Vec<Event> {
         &mut dir.records(),
         &SystemClock,
         CreateInput {
-            sequence: 1,
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
             next_commands: next_commands(),
@@ -47,7 +46,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
     .unwrap()
 }
 
-fn validated(dir: &TestDir, sequence: u64) -> Result<Vec<Event>, Failure> {
+fn validated(dir: &TestDir) -> Result<Vec<Event>, Failure> {
     validate(
         &dir.documents(),
         &dir.schemas(),
@@ -55,19 +54,13 @@ fn validated(dir: &TestDir, sequence: u64) -> Result<Vec<Event>, Failure> {
         &mut dir.records(),
         &SystemClock,
         ValidateInput {
-            sequence,
             path: path(),
             next_commands: next_commands(),
         },
     )
 }
 
-fn judged(
-    dir: &TestDir,
-    sequence: u64,
-    hash: ContentHash,
-    reason: &str,
-) -> Result<Vec<Event>, Failure> {
+fn judged(dir: &TestDir, hash: ContentHash, reason: &str) -> Result<Vec<Event>, Failure> {
     semantic_validate(
         &dir.documents(),
         &dir.schemas(),
@@ -75,7 +68,6 @@ fn judged(
         &mut dir.records(),
         &SystemClock,
         SemanticValidateInput {
-            sequence,
             path: path(),
             response: JudgmentResponse {
                 hash,
@@ -121,11 +113,11 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
     let dir = TestDir::new("read-flow");
     let hash = ContentHash::of(CONTENT.as_bytes());
     created(&dir);
-    let first = validated(&dir, 1).unwrap();
-    let judgment = judged(&dir, 2, hash.clone(), "20 文字以内").unwrap();
+    let first = validated(&dir).unwrap();
+    let judgment = judged(&dir, hash.clone(), "20 文字以内").unwrap();
     let rows_after_judge = dir.judgment_rows();
-    let second = validated(&dir, 3).unwrap();
-    validated(&dir, 4).unwrap();
+    let second = validated(&dir).unwrap();
+    validated(&dir).unwrap();
     let all = listed_log(
         &dir,
         LogQuery::List {
@@ -135,7 +127,7 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
     );
     let detail = listed_log(
         &dir,
-        LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
+        LogQuery::ById(OperationId::new("semantic_validate:3").unwrap()),
     );
     let summary: Vec<String> = all
         .iter()
@@ -177,10 +169,10 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
             "記録の一覧は新しい順",
             summary
                 == [
+                    "validate:5",
                     "validate:4",
                     "validate:3",
                     "validate:2",
-                    "validate:1",
                     "create:1",
                 ],
         ),
@@ -212,7 +204,7 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
 fn 求めた組と合わない判定は_実物の記録にも保存されない() {
     let dir = TestDir::new("read-flow-mismatch");
     created(&dir);
-    let stale = judged(&dir, 1, ContentHash::of(b"{}"), "r").unwrap_err();
+    let stale = judged(&dir, ContentHash::of(b"{}"), "r").unwrap_err();
     let judgments = listed_log(
         &dir,
         LogQuery::List {

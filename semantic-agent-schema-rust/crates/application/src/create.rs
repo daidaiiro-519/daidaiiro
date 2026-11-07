@@ -15,8 +15,6 @@ use crate::prompt::schema_id_of;
 /// 作成の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateInput {
-    /// 操作の通し番号（1 以上）。操作の id は `create:<通し番号>`。
-    pub sequence: u64,
     /// 作成先の path。
     pub path: Path,
     /// 書く内容。`$schema` が従う具体スキーマを指す。
@@ -42,7 +40,7 @@ pub(crate) fn operation_id(kind: OperationKind, sequence: u64) -> Result<Operati
 /// 事前：作成先の path と、従う具体スキーマ（`$schema`）が決まっている。
 /// 成功：path に文書が在る。ハッシュは内容から決まる。機械的な検証を通っている。作法を確かめた Write で書く。
 /// 記録に意図と確定が残る。判定を求める組があれば、判定の prompt を持つイベントも返す。
-/// 失敗：path に文書は作られない。path に文書が在れば `file_exists`、検証に通らなければ `schema_violation`。
+/// 失敗：path に文書は作られない。通し番号も使わない。path に文書が在れば `file_exists`、検証に通らなければ `schema_violation`。
 pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     documents: &mut D,
     validator: &V,
@@ -51,7 +49,6 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     clock: &C,
     input: CreateInput,
 ) -> Result<Vec<Event>, Failure> {
-    let id = operation_id(OperationKind::Create, input.sequence)?;
     if documents.read(&input.path)?.is_some() {
         return Err(Failure::new(
             ErrorCode::FileExists,
@@ -71,16 +68,20 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     let conformance = convention::check(document, &[])?;
     // まだ無いファイルの内容として、空の内容のハッシュを期待値にする。
     let write = Write::new(conformance, ContentHash::of(&[]));
+    // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。
+    let sequence = records.next_sequence()?;
+    let id = operation_id(OperationKind::Create, sequence)?;
     let intent = WriteIntent {
         id,
         kind: OperationKind::Create,
         path: input.path.clone(),
+        schema_id: schema_id.clone(),
         content_hash: write.document().hash().clone(),
         changes: Vec::new(),
     };
     commit(documents, records, clock, &intent, &write)?;
     let mut events = vec![Event::Created(WriteResult {
-        sequence: input.sequence,
+        sequence,
         path: input.path.clone(),
         schema_id,
         content_hash: write.document().hash().clone(),

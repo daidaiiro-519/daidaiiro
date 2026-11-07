@@ -57,12 +57,10 @@ pub enum Command {
         path: Path,
         schemas: Vec<Path>,
         judgments: ValueSource,
-        all: bool,
     },
     SemanticValidate {
         path: Path,
         schemas: Vec<Path>,
-        all: bool,
     },
     Search {
         paths: Vec<Path>,
@@ -108,12 +106,11 @@ enum Kind {
     Text,
     Repeat,
     Number,
-    Switch,
     Condition,
 }
 
 /// フラグの名前 ・ JSON のキー ・ 値の種類。
-const FLAGS: [(&str, &str, Kind); 13] = [
+const FLAGS: [(&str, &str, Kind); 12] = [
     ("schemas", "schemas", Kind::Repeat),
     ("schema", "schema", Kind::Text),
     ("json", "json", Kind::Text),
@@ -126,7 +123,6 @@ const FLAGS: [(&str, &str, Kind); 13] = [
     ("where", "where", Kind::Condition),
     ("design-system", "designSystem", Kind::Text),
     ("out", "out", Kind::Text),
-    ("all", "all", Kind::Switch),
 ];
 
 const PROGRAM: &str = "semantic-agent-schema";
@@ -226,10 +222,6 @@ fn collect(
             )));
         };
         let location = format!("/{key}");
-        if matches!(kind, Kind::Switch) {
-            args.insert((*key).to_owned(), json!(true));
-            continue;
-        }
         let value = match inline {
             Some(value) => value,
             None => {
@@ -283,7 +275,6 @@ fn insert(
             })?;
             push(args, key, json!({"pointer": pointer, "value": parsed}));
         }
-        Kind::Switch => {}
     }
     Ok(())
 }
@@ -406,13 +397,11 @@ fn build(args: &Map<String, Value>) -> Result<Invocation, Failure> {
         (true, "validate") => Command::SemanticValidate {
             path: first_path(args)?,
             schemas,
-            all: has("all"),
         },
         (false, "validate") if has("judgments") => Command::Judge {
             path: first_path(args)?,
             schemas,
             judgments: ValueSource::of(&text(args, "judgments")),
-            all: has("all"),
         },
         (false, "validate") => Command::Validate {
             paths: paths_of(args, "paths")?,

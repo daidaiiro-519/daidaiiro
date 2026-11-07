@@ -15,8 +15,6 @@ use crate::prompt::{not_found, schema_id_of};
 /// 更新の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInput {
-    /// 操作の通し番号（1 以上）。操作の id は `update:<通し番号>`。
-    pub sequence: u64,
     pub path: Path,
     /// 呼び出し側が最後に読んだ内容のハッシュ。
     pub expected: ContentHash,
@@ -40,7 +38,6 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
     clock: &C,
     input: UpdateInput,
 ) -> Result<Vec<Event>, Failure> {
-    let id = operation_id(OperationKind::Update, input.sequence)?;
     let content = documents
         .read(&input.path)?
         .ok_or_else(|| not_found(&input.path))?;
@@ -57,16 +54,20 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
     let request = judgment_event(schemas, &document, &assessment, &input.next_commands)?;
     let conformance = convention::check(document, &[])?;
     let write = Write::new(conformance, input.expected.clone());
+    // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。
+    let sequence = records.next_sequence()?;
+    let id = operation_id(OperationKind::Update, sequence)?;
     let intent = WriteIntent {
         id,
         kind: OperationKind::Update,
         path: input.path.clone(),
+        schema_id: schema_id.clone(),
         content_hash: write.document().hash().clone(),
         changes: patched.changes,
     };
     commit(documents, records, clock, &intent, &write)?;
     let mut events = vec![Event::Updated(WriteResult {
-        sequence: input.sequence,
+        sequence,
         path: input.path.clone(),
         schema_id,
         content_hash: write.document().hash().clone(),

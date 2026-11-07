@@ -70,7 +70,7 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/next": "semantic-agent-schema update schemas/memo.json --schemas schemas --patch '<response の形に従う JSON Patch>' --range <この Concrete に従うインスタンスの path（無ければ値なし）>"
+          "/prompt/next": "semantic-agent-schema update schemas/memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
         }
       ]
     },
@@ -81,13 +81,21 @@
         "--schemas",
         "schemas",
         "--patch",
-        "[{\"op\": \"replace\", \"path\": \"/description\", \"value\": \"会議の記録\"}]",
-        "--range"
+        "[{\"op\": \"replace\", \"path\": \"/description\", \"value\": \"会議の記録\"}]"
       ],
       "exit": 0,
       "events": [
         {
           "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "not-judged": 12,
+            "unverified": 0,
+            "verified": 0,
+            "violated": 0
+          }
         }
       ]
     }

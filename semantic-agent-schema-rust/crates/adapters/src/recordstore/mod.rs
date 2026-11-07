@@ -260,6 +260,7 @@ impl Records for RecordStore {
                     id,
                     intent.kind.as_str(),
                     intent.path.as_str(),
+                    intent.schema_id,
                     intent.content_hash.as_str(),
                     at.0
                 ],
@@ -335,6 +336,7 @@ impl Records for RecordStore {
                     id,
                     validation.kind().as_str(),
                     validation.path().as_str(),
+                    validation.schema_id(),
                     validation.document_hash().as_str(),
                     at.0
                 ],
@@ -443,15 +445,23 @@ impl Records for RecordStore {
     fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure> {
         let doing = "操作を読む";
         let connection = &self.connection;
-        let head: Option<(String, String, String, i64)> = connection
+        let head: Option<(String, String, String, String, i64)> = connection
             .query_row(
-                "SELECT kind, path, document_hash, at FROM operations WHERE id = ?1",
+                "SELECT kind, path, schema_id, document_hash, at FROM operations WHERE id = ?1",
                 params![id.as_str()],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .optional()
             .map_err(|error| failure(&error, doing))?;
-        let Some((kind, path, document_hash, at)) = head else {
+        let Some((kind, path, schema_id, document_hash, at)) = head else {
             return Err(not_found(id));
         };
         let intent_hash: Option<String> = connection
@@ -482,6 +492,7 @@ impl Records for RecordStore {
             id: id.clone(),
             kind: kind_from(&kind)?,
             path: path_from(&path)?,
+            schema_id,
             document_hash: hash_from("operations.document_hash", &document_hash)?,
             at: Timestamp(at),
             intent_hash: intent_hash

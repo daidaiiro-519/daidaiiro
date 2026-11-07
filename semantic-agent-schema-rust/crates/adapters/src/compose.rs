@@ -9,12 +9,12 @@ use std::io::{self, Read, Write};
 use std::path::{Path as FsPath, PathBuf};
 use std::process::{self, ExitCode};
 
-use semantic_agent_schema_application::ports::{Documents, Records, Validator};
+use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
     CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
     SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
-    receive_matches, search_by_conditions, search_requested, semantic_validate, update,
-    update_requested, validate,
+    machine_violations, receive_matches, search_by_conditions, search_requested, semantic_validate,
+    update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
@@ -340,7 +340,9 @@ fn current_violations(
         return Ok(Vec::new());
     };
     match schema_id_of_bytes(&content) {
-        Some(schema_id) => check.check(&schema_id, &Document::new(path.clone(), content)),
+        Some(schema_id) => {
+            machine_violations(check, &schema_id, &Document::new(path.clone(), content))
+        }
         None => Ok(Vec::new()),
     }
 }
@@ -387,7 +389,6 @@ fn execute<R: Read, W: Write>(
                 verify_concrete(&workspace, &check, schemas, &schema_id)?;
             }
             let mut records = open_records(&workspace)?;
-            let sequence = records.next_sequence()?;
             let events = create(
                 &mut documents.clone(),
                 &check,
@@ -395,7 +396,6 @@ fn execute<R: Read, W: Write>(
                 &mut records,
                 &SystemClock,
                 CreateInput {
-                    sequence,
                     path: path.clone(),
                     content: normalized(&content).into_bytes(),
                     next_commands: next_commands(schemas),
@@ -427,7 +427,6 @@ fn execute<R: Read, W: Write>(
                 None => ContentHash::of(&[]),
             };
             let mut records = open_records(&workspace)?;
-            let sequence = records.next_sequence()?;
             let events = update(
                 &mut documents.clone(),
                 &check,
@@ -436,7 +435,6 @@ fn execute<R: Read, W: Write>(
                 &mut records,
                 &SystemClock,
                 UpdateInput {
-                    sequence,
                     path: path.clone(),
                     expected,
                     patch: text,
@@ -465,7 +463,6 @@ fn execute<R: Read, W: Write>(
             let mut violated = false;
             for path in paths {
                 verify_used(&workspace, &documents, &check, schemas, path)?;
-                let sequence = records.next_sequence()?;
                 let events = validate(
                     &documents,
                     &check,
@@ -473,7 +470,6 @@ fn execute<R: Read, W: Write>(
                     &mut records,
                     &SystemClock,
                     ValidateInput {
-                        sequence,
                         path: path.clone(),
                         next_commands: next_commands(schemas),
                     },
@@ -494,7 +490,6 @@ fn execute<R: Read, W: Write>(
             verify_used(&workspace, &documents, &check, schemas, path)?;
             let response = JudgmentResponse::parse(&text)?;
             let mut records = open_records(&workspace)?;
-            let sequence = records.next_sequence()?;
             let events = semantic_validate(
                 &documents,
                 &check,
@@ -502,7 +497,6 @@ fn execute<R: Read, W: Write>(
                 &mut records,
                 &SystemClock,
                 SemanticValidateInput {
-                    sequence,
                     path: path.clone(),
                     response,
                     model: MODEL.to_owned(),
@@ -515,7 +509,6 @@ fn execute<R: Read, W: Write>(
             let check = schemas_of(&workspace, schemas)?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
             let mut records = open_records(&workspace)?;
-            let sequence = records.next_sequence()?;
             let events = validate(
                 &documents,
                 &check,
@@ -523,7 +516,6 @@ fn execute<R: Read, W: Write>(
                 &mut records,
                 &SystemClock,
                 ValidateInput {
-                    sequence,
                     path: path.clone(),
                     next_commands: next_commands(schemas),
                 },

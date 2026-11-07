@@ -397,7 +397,7 @@ fn シナリオ_memo_必須の欠け() {
 }
 
 #[test]
-fn シナリオ_memo_文字数の下限の文面() {
+fn シナリオ_memo_文字数の下限の文面は_親の値の_description_を続けない() {
     let check = inline(&[("memo.json", MEMO_SCHEMA)]);
     let target = document(r#"{"$schema": "urn:example:memo:v1", "title": ""}"#);
     let found = violations(&check, "urn:example:memo:v1", &target);
@@ -518,7 +518,7 @@ fn シナリオ_additional_properties_の無い_object_の_2_件目の文面() {
         "/properties/tags/items".to_owned(),
         "urn:semantic-agent-schema:abstract:v1#/$defs/shape/allOf/0/then/anyOf/0/required"
             .to_owned(),
-        "missing property 'additionalProperties'".to_owned(),
+        "missing property 'additionalProperties'（type が object なら additionalProperties か unevaluatedProperties（false かサブスキーマ）を書く。書かないと、x-prompt の無い値を AI が書けてしまう）".to_owned(),
     );
     assert_eq!(found[1], expected);
 }
@@ -537,7 +537,7 @@ fn シナリオ_タグの名前が空のインスタンスの文面() {
     let expected = vec![(
         "/tags/0/name".to_owned(),
         "urn:example:a:v1#/properties/tags/items/properties/name/minLength".to_owned(),
-        "minLength: got 0, want 1".to_owned(),
+        "minLength: got 0, want 1（タグの名前。空にしない）".to_owned(),
     )];
     assert_eq!(found, expected);
 }

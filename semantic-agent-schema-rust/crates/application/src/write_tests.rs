@@ -23,9 +23,8 @@ fn next_commands() -> NextCommands {
     }
 }
 
-fn create_input(sequence: u64, content: Vec<u8>) -> CreateInput {
+fn create_input(content: Vec<u8>) -> CreateInput {
     CreateInput {
-        sequence,
         path: path(),
         content,
         next_commands: next_commands(),
@@ -43,9 +42,8 @@ fn run_create(world: &mut World, input: CreateInput) -> Result<Vec<Event>, Failu
     )
 }
 
-fn update_input(sequence: u64, expected: &[u8]) -> UpdateInput {
+fn update_input(expected: &[u8]) -> UpdateInput {
     UpdateInput {
-        sequence,
         path: path(),
         expected: ContentHash::of(expected),
         patch: "[]".to_owned(),
@@ -106,7 +104,7 @@ fn file(world: &World, name: &str) -> Option<Vec<u8>> {
 fn 作成に成功すると_文書が在り_記録に意図と確定が残り_判定を求める組がイベントで返る() {
     let mut world = World::new();
     let content = memo("定例会議");
-    let events = run_create(&mut world, create_input(1, content.clone())).unwrap();
+    let events = run_create(&mut world, create_input(content.clone())).unwrap();
     let hash = ContentHash::of(&content);
     let entry = operation(&world, "create:1");
     let created = events.first().map(Event::to_json);
@@ -186,7 +184,7 @@ fn 同じ対象の判定が記録にあれば_作成で判定を求める組は�
         )
         .unwrap(),
     );
-    let events = run_create(&mut world, create_input(1, content)).unwrap();
+    let events = run_create(&mut world, create_input(content)).unwrap();
     assert_eq!(events.len(), 1);
 }
 
@@ -195,7 +193,7 @@ fn 同じ対象の判定が記録にあれば_作成で判定を求める組は�
 #[test]
 fn 作成先に文書が在れば_file_exists_で_記録にも書かない() {
     let mut world = world_with_document();
-    let failure = run_create(&mut world, create_input(1, memo("別"))).unwrap_err();
+    let failure = run_create(&mut world, create_input(memo("別"))).unwrap_err();
     let problems = unmet(&[
         (
             "code が file_exists",
@@ -218,7 +216,7 @@ fn 機械的な検証に通らなければ_schema_violation_で_文書も記録�
         format!("{MEMO}#/properties/title/minLength"),
         "minLength: got 0, want 1".to_owned(),
     )];
-    let failure = run_create(&mut world, create_input(1, memo(""))).unwrap_err();
+    let failure = run_create(&mut world, create_input(memo(""))).unwrap_err();
     let problems = unmet(&[
         (
             "code が schema_violation",
@@ -325,7 +323,7 @@ fn after_failed_write(world: &World, document_written: bool) -> Vec<String> {
 fn 一時ファイルの書き込み後に失敗すると_文書は作られず_意図が未確定として残る() {
     let mut world = World::new();
     world.documents.fail_at = Some(Stage::AfterTemporaryWrite);
-    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    let result = run_create(&mut world, create_input(memo("定例会議")));
     assert!(result.is_err());
     assert_eq!(after_failed_write(&world, false), Vec::<String>::new());
 }
@@ -334,7 +332,7 @@ fn 一時ファイルの書き込み後に失敗すると_文書は作られず_
 fn 名前の変更の前に失敗すると_文書は作られず_意図が未確定として残る() {
     let mut world = World::new();
     world.documents.fail_at = Some(Stage::BeforeRename);
-    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    let result = run_create(&mut world, create_input(memo("定例会議")));
     assert!(result.is_err());
     assert_eq!(after_failed_write(&world, false), Vec::<String>::new());
 }
@@ -343,7 +341,7 @@ fn 名前の変更の前に失敗すると_文書は作られず_意図が未確
 fn 確定の行の前に失敗すると_文書は完全な内容で在り_意図が未確定として残る() {
     let mut world = World::new();
     world.records.fail_confirmation = true;
-    let result = run_create(&mut world, create_input(1, memo("定例会議")));
+    let result = run_create(&mut world, create_input(memo("定例会議")));
     assert!(result.is_err());
     assert_eq!(after_failed_write(&world, true), Vec::<String>::new());
 }
@@ -352,7 +350,7 @@ fn 確定の行の前に失敗すると_文書は完全な内容で在り_意図
 fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確定として残る() {
     let mut world = world_with_document();
     world.documents.fail_at = Some(Stage::BeforeRename);
-    let result = run_update(&mut world, update_input(1, &memo("定例会議")));
+    let result = run_update(&mut world, update_input(&memo("定例会議")));
     let problems = unmet(&[
         ("失敗を返す", result.is_err()),
         (
@@ -376,7 +374,7 @@ fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確
 #[test]
 fn 更新に成功すると_差分を当てた内容になり_変更の1件が位置ごとに記録される() {
     let mut world = world_with_document();
-    let events = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap();
+    let events = run_update(&mut world, update_input(&memo("定例会議"))).unwrap();
     let entry = operation(&world, "update:1");
     let updated = events.first().map(Event::to_json);
     let problems = unmet(&[
@@ -408,7 +406,7 @@ fn 更新に成功すると_差分を当てた内容になり_変更の1件が�
 #[test]
 fn 呼び出し側のハッシュが現在と違えば_hash_mismatch_で_文書は変わらない() {
     let mut world = world_with_document();
-    let failure = run_update(&mut world, update_input(1, &memo("別の内容"))).unwrap_err();
+    let failure = run_update(&mut world, update_input(&memo("別の内容"))).unwrap_err();
     let problems = unmet(&[
         (
             "code が hash_mismatch",
@@ -426,7 +424,7 @@ fn 呼び出し側のハッシュが現在と違えば_hash_mismatch_で_文書�
 #[test]
 fn 対象の文書が無ければ_file_not_found() {
     let mut world = World::new();
-    let failure = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap_err();
+    let failure = run_update(&mut world, update_input(&memo("定例会議"))).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::FileNotFound);
 }
 
@@ -439,7 +437,7 @@ fn 差分が当てられなければ_patch_not_applicable_で_文書は変わら
         "/x が無い".to_owned(),
         "path を直す",
     ));
-    let failure = run_update(&mut world, update_input(1, &memo("定例会議"))).unwrap_err();
+    let failure = run_update(&mut world, update_input(&memo("定例会議"))).unwrap_err();
     let problems = unmet(&[
         (
             "code が patch_not_applicable",
@@ -645,7 +643,7 @@ fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_
 #[test]
 fn 確定のある操作は_未確定として報告されない() {
     let mut world = World::new();
-    run_create(&mut world, create_input(1, memo("定例会議"))).unwrap();
+    run_create(&mut world, create_input(memo("定例会議"))).unwrap();
     assert_eq!(
         unconfirmed_intent_failures(&world.records).unwrap(),
         Vec::<Failure>::new()
@@ -653,16 +651,13 @@ fn 確定のある操作は_未確定として報告されない() {
 }
 
 #[test]
-fn 通し番号が0なら_arguments_invalid_で何も書かない() {
+fn 検証に通らず断った作成は_通し番号を使わない() {
     let mut world = World::new();
-    let failure = run_create(&mut world, create_input(0, memo("定例会議"))).unwrap_err();
-    let problems = unmet(&[
-        (
-            "code が arguments_invalid",
-            failure.code() == ErrorCode::ArgumentsInvalid,
-        ),
-        ("文書は作られない", file(&world, "memo.json").is_none()),
-        ("記録は空", world.records.entries.is_empty()),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
+    world.validator.violations = vec![semantic_agent_schema_domain::Violation::new(
+        Pointer::new("/title").unwrap(),
+        format!("{MEMO}#/properties/title/minLength"),
+        "minLength: got 0, want 1".to_owned(),
+    )];
+    run_create(&mut world, create_input(memo(""))).unwrap_err();
+    assert_eq!(world.records.issued_sequence, 0);
 }

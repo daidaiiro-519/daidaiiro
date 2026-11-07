@@ -17,6 +17,8 @@ pub struct WriteIntent {
     pub id: OperationId,
     pub kind: OperationKind,
     pub path: Path,
+    /// 文書が従うスキーマの `$id`。
+    pub schema_id: String,
     /// 書こうとする内容のハッシュ。
     pub content_hash: ContentHash,
     /// 位置ごとの変更の1件。作成なら空でよい。
@@ -39,6 +41,8 @@ pub struct OperationRecord {
     pub id: OperationId,
     pub kind: OperationKind,
     pub path: Path,
+    /// 文書が従うスキーマの `$id`。
+    pub schema_id: String,
     pub document_hash: ContentHash,
     pub at: Timestamp,
     /// 意図の行があれば、その内容のハッシュ。

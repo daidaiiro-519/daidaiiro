@@ -169,22 +169,13 @@ fn ハイフンは_標準入力から読む印になる() {
 
 #[test]
 fn judgments_を渡した_validate_は_判定を受け取るコマンド() {
-    let command = run(&[
-        "validate",
-        "a.json",
-        "--schemas",
-        "s",
-        "--judgments",
-        "{}",
-        "--all",
-    ]);
+    let command = run(&["validate", "a.json", "--schemas", "s", "--judgments", "{}"]);
     assert_eq!(
         command,
         Command::Judge {
             path: path("a.json"),
             schemas: vec![path("s")],
             judgments: ValueSource::Inline("{}".to_owned()),
-            all: true,
         }
     );
 }

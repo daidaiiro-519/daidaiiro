@@ -69,41 +69,28 @@ impl Concrete {
         root.get("$schema").and_then(Value::as_str) == Some(ids::ABSTRACT)
     }
 
+    /// 文書を判定する rule を持つスキーマか。具体スキーマか、Abstract 自身である。
+    /// 具体スキーマは Abstract に従う文書で、その x-prompt の位置を Abstract の rule で判定するので、
+    /// Abstract は rule を持つスキーマとして扱う。
+    pub fn judges_documents(root: &Value) -> bool {
+        Self::is_concrete(root) || root.get("$id").and_then(Value::as_str) == Some(ids::ABSTRACT)
+    }
+
     /// 具体スキーマ `root` と、それが参照する定義から rule を集める。
     /// `$id` が無い ・ rule の形が違う ・ rule の id が重なるときは、`convention_violation` の Failure を返す。
     pub fn new(root: &Value, definitions: &[SchemaDefinition]) -> Result<Self, Failure> {
-        let id = root
-            .get("$id")
-            .and_then(Value::as_str)
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| {
-                violation(
-                    "",
-                    "具体スキーマに文字列の $id が無い".to_owned(),
-                    "ルートに $id を書く",
-                )
-            })?;
-        let mut sites: HashMap<String, Vec<Rule>> = HashMap::new();
-        let mut owners: HashMap<String, String> = HashMap::new();
-        read_resource(id, root, &mut sites, &mut owners)?;
-        let mut parsed: Vec<(&str, Value)> = Vec::with_capacity(definitions.len());
-        for definition in definitions {
-            let value: Value = serde_json::from_str(definition.content()).map_err(|error| {
-                Failure::new(
-                    ErrorCode::InvalidJson,
-                    definition.id(),
-                    format!("{} が JSON として読めない（{error}）", definition.id()),
-                    "参照先の定義の JSON の文法を直す",
-                )
-            })?;
-            read_resource(definition.id(), &value, &mut sites, &mut owners)?;
-            parsed.push((definition.id(), value));
+        let Some(id) = id_of(root) else {
+            return Err(missing_id().into_failure());
+        };
+        let gathered = gather(id, root, definitions)?;
+        match gathered.problems.into_iter().next() {
+            Some(problem) => Err(problem.into_failure()),
+            None => Ok(Self {
+                id: id.to_owned(),
+                sites: gathered.sites,
+                digest: gathered.digest,
+            }),
         }
-        Ok(Self {
-            id: id.to_owned(),
-            sites,
-            digest: digest_of(root, parsed),
-        })
     }
 
     /// 具体スキーマ全体（参照先の定義を含む）の、正規化した内容のハッシュ。
@@ -139,8 +126,9 @@ impl Concrete {
     /// いまの評価の組（`prompt_pairs`）から、判定する組を作る。
     /// 組は、いまの評価で通った x-prompt の位置だけから作る。変更点や前回の評価は使わない。
     /// 持たない位置の組（参照先の定義を渡していないもの）は、rule が無いので何も作らない。
+    /// 組は、値の位置の文字列の昇順に並べる（同じ位置の組は、評価の順のまま）。評価の順に依らず、同じ文書から同じ並びになる。
     pub fn pairs(&self, prompt_pairs: &[PromptPair]) -> Vec<RulePair> {
-        prompt_pairs
+        let mut pairs: Vec<RulePair> = prompt_pairs
             .iter()
             .flat_map(|pair| {
                 self.sites
@@ -151,7 +139,13 @@ impl Concrete {
                         RulePair::new(rule.id().to_owned(), pair.instance_location().clone())
                     })
             })
-            .collect()
+            .collect();
+        pairs.sort_by(|a, b| {
+            a.instance_location()
+                .as_str()
+                .cmp(b.instance_location().as_str())
+        });
+        pairs
     }
 }
 
@@ -199,8 +193,116 @@ fn decode_location(location: &str) -> String {
     format!("{resource}#{}", String::from_utf8_lossy(&decoded))
 }
 
-fn violation(path: &str, message: String, next_action: &str) -> Failure {
-    Failure::new(ErrorCode::ConventionViolation, path, message, next_action)
+/// 作法の違反 1 件。値の位置（具体スキーマの中の JSON Pointer）と文面と次にすることを持つ。
+/// 集めて数えるときはそのまま使い、1 件で拒否するときは Failure にする。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Problem {
+    pointer: Pointer,
+    subject: String,
+    message: String,
+    next_action: String,
+}
+
+impl Problem {
+    pub(crate) fn new(pointer: Pointer, subject: &str, message: String, next_action: &str) -> Self {
+        Self {
+            pointer,
+            subject: subject.to_owned(),
+            message,
+            next_action: next_action.to_owned(),
+        }
+    }
+
+    pub(crate) fn pointer(&self) -> &Pointer {
+        &self.pointer
+    }
+
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub(crate) fn into_failure(self) -> Failure {
+        Failure::new(
+            ErrorCode::ConventionViolation,
+            &self.subject,
+            self.message,
+            &self.next_action,
+        )
+        .with_instance_location(self.pointer)
+    }
+}
+
+/// `at`（JSON Pointer）の下の `name` の位置。
+fn child(at: &str, name: &str) -> Pointer {
+    let escaped = name.replace('~', "~0").replace('/', "~1");
+    Pointer::new(&format!("{at}/{escaped}")).unwrap_or_else(|_| Pointer::from_tokens([name]))
+}
+
+fn id_of(root: &Value) -> Option<&str> {
+    root.get("$id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+}
+
+fn missing_id() -> Problem {
+    Problem::new(
+        child("", "$id"),
+        "",
+        "具体スキーマに文字列の $id が無い".to_owned(),
+        "ルートに $id を書く",
+    )
+}
+
+/// 具体スキーマと参照先の定義から集めたもの。
+struct Gathered {
+    sites: HashMap<String, Vec<Rule>>,
+    problems: Vec<Problem>,
+    digest: ContentHash,
+}
+
+/// rule を集める。作法の違反は、見つけたものをすべて `problems` に入れる。
+/// 参照先の定義が JSON として読めなければ、集められないので Failure を返す。
+fn gather(id: &str, root: &Value, definitions: &[SchemaDefinition]) -> Result<Gathered, Failure> {
+    let mut sites: HashMap<String, Vec<Rule>> = HashMap::new();
+    let mut owners: HashMap<String, String> = HashMap::new();
+    let mut problems: Vec<Problem> = Vec::new();
+    read_resource(id, root, &mut sites, &mut owners, &mut problems);
+    let mut parsed: Vec<(&str, Value)> = Vec::with_capacity(definitions.len());
+    for definition in definitions {
+        let value: Value = serde_json::from_str(definition.content()).map_err(|error| {
+            Failure::new(
+                ErrorCode::InvalidJson,
+                definition.id(),
+                format!("{} が JSON として読めない（{error}）", definition.id()),
+                "参照先の定義の JSON の文法を直す",
+            )
+        })?;
+        read_resource(
+            definition.id(),
+            &value,
+            &mut sites,
+            &mut owners,
+            &mut problems,
+        );
+        parsed.push((definition.id(), value));
+    }
+    Ok(Gathered {
+        sites,
+        problems,
+        digest: digest_of(root, parsed),
+    })
+}
+
+/// 具体スキーマの rule の作法の違反を、すべて返す。`$id` が無いときは、それを 1 件として返す。
+/// 参照先の定義が JSON として読めなければ Failure。
+pub(crate) fn rule_problems(
+    root: &Value,
+    definitions: &[SchemaDefinition],
+) -> Result<Vec<Problem>, Failure> {
+    match id_of(root) {
+        Some(id) => Ok(gather(id, root, definitions)?.problems),
+        None => Ok(vec![missing_id()]),
+    }
 }
 
 /// 1 つのスキーマ（`$id` が `resource`）の中の x-prompt を集め、rule を `sites` に入れる。
@@ -210,26 +312,26 @@ fn read_resource(
     root: &Value,
     sites: &mut HashMap<String, Vec<Rule>>,
     owners: &mut HashMap<String, String>,
-) -> Result<(), Failure> {
+    problems: &mut Vec<Problem>,
+) {
     let mut found: Vec<(String, &Value)> = Vec::new();
     collect_prompts(resource, root, &mut Vec::new(), &mut found);
     for (location, prompt) in found {
-        let rules = read_rules(&location, prompt)?;
-        for rule in &rules {
-            if let Some(earlier) = owners.insert(rule.id().to_owned(), location.clone()) {
-                return Err(violation(
-                    rule.id(),
-                    format!(
-                        "rule の id {:?} が重なっている（{earlier} と {location}）",
-                        rule.id()
-                    ),
+        // `location` は `<resource>#<node の位置>`。x-prompt はその node の下にある。
+        let prompt_at = format!("{}/x-prompt", &location[resource.len() + 1..]);
+        let read = read_rules(&location, &prompt_at, prompt, problems);
+        for (id, rule_at) in &read.ids {
+            if let Some(earlier) = owners.insert(id.clone(), location.clone()) {
+                problems.push(Problem::new(
+                    child(rule_at, "id"),
+                    id,
+                    format!("rule の id {id:?} が重なっている（{earlier} と {location}）"),
                     "rule の id を、具体スキーマの中で重ならないように付け直す",
                 ));
             }
         }
-        sites.insert(location, rules);
+        sites.insert(location, read.rules);
     }
-    Ok(())
 }
 
 /// `node` の中の x-prompt を、その位置（`$id#/…`）といっしょに集める。
@@ -278,73 +380,139 @@ fn location(resource: &str, tokens: &[String]) -> String {
     format!("{resource}#{pointer}")
 }
 
-/// x-prompt の rules を読み、Rule の並びにする。
-fn read_rules(location: &str, prompt: &Value) -> Result<Vec<Rule>, Failure> {
-    let rules = prompt
-        .get("rules")
-        .and_then(Value::as_array)
-        .ok_or_else(|| {
-            violation(
-                location,
-                format!("{location} の x-prompt に、配列の rules が無い"),
-                "x-prompt に rules（配列）を書く",
-            )
-        })?;
-    rules
-        .iter()
-        .enumerate()
-        .map(|(index, rule)| read_rule(&format!("{location}（rules の {index} 件目）"), rule))
-        .collect()
+/// x-prompt の rules を読んだ結果。
+struct ReadRules {
+    /// 読めた rule。
+    rules: Vec<Rule>,
+    /// rule の id と、その rule の位置。ほかの違反で rule が読めなくても、id の重なりを見るために持つ。
+    ids: Vec<(String, String)>,
 }
 
-fn read_rule(place: &str, rule: &Value) -> Result<Rule, Failure> {
-    let id = rule.get("id").and_then(Value::as_str).ok_or_else(|| {
-        violation(
-            place,
-            format!("{place} に文字列の id が無い"),
-            "rule に id を書く",
-        )
-    })?;
-    let related_fields = rule
-        .get("related_fields")
-        .and_then(Value::as_array)
-        .ok_or_else(|| {
-            violation(
+/// x-prompt の rules を読み、Rule の並びにする。読めない rule は、違反として `problems` に入れる。
+fn read_rules(
+    location: &str,
+    prompt_at: &str,
+    prompt: &Value,
+    problems: &mut Vec<Problem>,
+) -> ReadRules {
+    let mut read = ReadRules {
+        rules: Vec::new(),
+        ids: Vec::new(),
+    };
+    let Some(rules) = prompt.get("rules").and_then(Value::as_array) else {
+        problems.push(Problem::new(
+            child(prompt_at, "rules"),
+            location,
+            format!("{location} の x-prompt に、配列の rules が無い"),
+            "x-prompt に rules（配列）を書く",
+        ));
+        return read;
+    };
+    for (index, rule) in rules.iter().enumerate() {
+        let rule_at = format!("{}/{index}", child(prompt_at, "rules"));
+        if let Some(id) = rule
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        {
+            read.ids.push((id.to_owned(), rule_at.clone()));
+        }
+        let place = format!("{location}（rules の {index} 件目）");
+        read.rules
+            .extend(read_rule(&place, &rule_at, rule, problems));
+    }
+    read
+}
+
+/// rule 1 件を読む。直すところごとに違反を 1 件ずつ `problems` に入れる。
+fn read_rule(
+    place: &str,
+    rule_at: &str,
+    rule: &Value,
+    problems: &mut Vec<Problem>,
+) -> Option<Rule> {
+    let id = match rule.get("id").and_then(Value::as_str) {
+        Some("") => {
+            problems.push(Problem::new(
+                child(rule_at, "id"),
+                "",
+                "rule の id が空である".to_owned(),
+                "rule に、空でない id を書く",
+            ));
+            None
+        }
+        Some(id) => Some(id),
+        None => {
+            problems.push(Problem::new(
+                child(rule_at, "id"),
                 place,
-                format!("{place} に、配列の related_fields が無い"),
-                "rule に related_fields（配列。無ければ空）を書く",
-            )
-        })?
+                format!("{place} に文字列の id が無い"),
+                "rule に id を書く",
+            ));
+            None
+        }
+    };
+    let related_at = child(rule_at, "related_fields");
+    let related_fields = read_related_fields(place, &related_at, rule, problems);
+    let (id, related_fields) = (id?, related_fields?);
+    let keys = example_keys(rule);
+    Rule::new(id, related_fields, &keys)
+        .map_err(|failure| {
+            problems.push(Problem::new(
+                related_at,
+                failure.path(),
+                failure.message().to_owned(),
+                failure.next_action(),
+            ));
+        })
+        .ok()
+}
+
+fn read_related_fields(
+    place: &str,
+    related_at: &Pointer,
+    rule: &Value,
+    problems: &mut Vec<Problem>,
+) -> Option<Vec<Pointer>> {
+    let Some(fields) = rule.get("related_fields").and_then(Value::as_array) else {
+        problems.push(Problem::new(
+            related_at.clone(),
+            place,
+            format!("{place} に、配列の related_fields が無い"),
+            "rule に related_fields（配列。無ければ空）を書く",
+        ));
+        return None;
+    };
+    let parsed: Result<Vec<Pointer>, &Value> = fields
         .iter()
         .map(|field| {
             field
                 .as_str()
                 .and_then(|text| Pointer::new(text).ok())
-                .ok_or_else(|| {
-                    violation(
-                        place,
-                        format!(
-                            "{place} の related_fields に、JSON Pointer でない値 {field} がある"
-                        ),
-                        "related_fields を、インスタンスの JSON Pointer（例 /start）の文字列にする",
-                    )
-                })
+                .ok_or(field)
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut keys: Vec<&str> = Vec::new();
-    for examples in ["bad", "good"] {
-        for example in rule
-            .get(examples)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if let Some(related) = example.get("related").and_then(Value::as_object) {
-                keys.extend(related.keys().map(String::as_str));
-            }
-        }
-    }
-    Rule::new(id, related_fields, &keys)
+        .collect();
+    parsed
+        .map_err(|field| {
+            problems.push(Problem::new(
+                related_at.clone(),
+                place,
+                format!("{place} の related_fields に、JSON Pointer でない値 {field} がある"),
+                "related_fields を、インスタンスの JSON Pointer（例 /start）の文字列にする",
+            ));
+        })
+        .ok()
+}
+
+/// bad と good の全部の例の `related` のキー。
+fn example_keys(rule: &Value) -> Vec<&str> {
+    ["bad", "good"]
+        .into_iter()
+        .filter_map(|examples| rule.get(examples).and_then(Value::as_array))
+        .flatten()
+        .filter_map(|example| example.get("related").and_then(Value::as_object))
+        .flat_map(|related| related.keys().map(String::as_str))
+        .collect()
 }
 
 #[cfg(test)]

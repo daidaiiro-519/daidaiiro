@@ -101,6 +101,7 @@ fn validation_of(
         operation(id),
         kind,
         document,
+        "urn:test:c:v1",
         violations,
         judgments,
         &current,
@@ -130,6 +131,7 @@ fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> WriteIntent {
         id: operation(id),
         kind: OperationKind::Update,
         path: path("a.json"),
+        schema_id: "urn:test:c:v1".to_owned(),
         content_hash: ContentHash::of(content),
         changes,
     }

@@ -24,6 +24,7 @@ CREATE TABLE operations (
     id            TEXT PRIMARY KEY,
     kind          TEXT NOT NULL,
     path          TEXT NOT NULL,
+    schema_id     TEXT NOT NULL,
     document_hash TEXT NOT NULL,
     at            INTEGER NOT NULL
 );
@@ -91,9 +92,8 @@ pub(super) fn creation_sql() -> String {
 /// 通し番号を払い出す。行を 1 つ追記し、その rowid（それまでの最大 + 1）が番号になる。行は消さないので、番号は戻らない。
 pub(super) const INSERT_SEQUENCE: &str = "INSERT INTO sequences DEFAULT VALUES";
 
-pub(super) const INSERT_OPERATION: &str =
-    "INSERT INTO operations (id, kind, path, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5)";
-pub(super) const INSERT_OPERATION_IF_ABSENT: &str = "INSERT OR IGNORE INTO operations (id, kind, path, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5)";
+pub(super) const INSERT_OPERATION: &str = "INSERT INTO operations (id, kind, path, schema_id, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+pub(super) const INSERT_OPERATION_IF_ABSENT: &str = "INSERT OR IGNORE INTO operations (id, kind, path, schema_id, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
 pub(super) const INSERT_INTENT: &str =
     "INSERT INTO intents (operation_id, content_hash, at) VALUES (?1, ?2, ?3)";
 pub(super) const INSERT_CONFIRMATION: &str =

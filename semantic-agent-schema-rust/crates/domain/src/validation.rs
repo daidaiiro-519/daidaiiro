@@ -85,6 +85,7 @@ pub struct Validation {
     id: OperationId,
     kind: OperationKind,
     path: Path,
+    schema_id: String,
     document_hash: ContentHash,
     violations: Vec<Violation>,
     judgments: Vec<JudgmentId>,
@@ -97,6 +98,7 @@ impl Validation {
         id: OperationId,
         kind: OperationKind,
         document: &Document,
+        schema_id: &str,
         violations: Vec<Violation>,
         referenced: &[Judgment],
         current: &[(RulePair, JudgmentTarget)],
@@ -132,6 +134,7 @@ impl Validation {
             id,
             kind,
             path: document.path().clone(),
+            schema_id: schema_id.to_owned(),
             document_hash: document.hash().clone(),
             violations,
             judgments,
@@ -148,6 +151,11 @@ impl Validation {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// 文書が従うスキーマの `$id`。
+    pub fn schema_id(&self) -> &str {
+        &self.schema_id
     }
 
     /// 操作の時点の文書のハッシュ。
@@ -220,6 +228,7 @@ mod tests {
             operation(),
             OperationKind::SemanticValidate,
             &document(),
+            "urn:test:c:v1",
             vec![],
             referenced,
             current,

@@ -205,13 +205,21 @@
         "--schemas",
         "schemas",
         "--patch",
-        "[{\"op\": \"replace\", \"path\": \"/properties/title/x-prompt/rules/1/rule\", \"value\": \"題名に日付と曜日を含めない\"}]",
-        "--range"
+        "[{\"op\": \"replace\", \"path\": \"/properties/title/x-prompt/rules/1/rule\", \"value\": \"題名に日付と曜日を含めない\"}]"
       ],
       "exit": 0,
       "events": [
         {
           "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "not-judged": 6,
+            "unverified": 0,
+            "verified": 24,
+            "violated": 0
+          }
         }
       ]
     },

@@ -2,8 +2,8 @@
 //! 形は published-language/prompt.schema.json が決める。文書の内容は貼らず、path で渡す。
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, Path, Pointer, RulePair, SchemaDefinition,
-    Violation, ids,
+    ContentHash, Document, ErrorCode, Failure, Path, Pointer, PromptPair, RulePair,
+    SchemaDefinition, Violation, convention, ids,
 };
 use serde_json::{Map, Value, json};
 
@@ -248,7 +248,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         // 違反した値は評価で通らないので、x-prompt の組には出ない。違反の位置と、それを含むサブスキーマで指す。
         let mut steps: Vec<(Pointer, String)> = Vec::new();
         for violation in violations {
-            let location = keyword_location(&schema_id, violation.keyword_location());
+            let location = violated_location(&schema_id, &pairs, violation);
             if let Some(enclosing) = enclosing_subschema(&all, &location) {
                 let step = (violation.instance_location().clone(), enclosing);
                 if !steps.contains(&step) {
@@ -291,6 +291,32 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         response_schema,
         next: next_commands.update(path.as_str()),
     }))
+}
+
+/// 違反した値を指すサブスキーマの位置。スキーマの検査の違反は、違反したキーワードの位置。
+/// 作法の違反はキーワードを持たないので、評価で通った x-prompt の組のうち、違反した値の位置か、その一番深い親のものにする。
+fn violated_location(schema_id: &str, pairs: &[PromptPair], violation: &Violation) -> String {
+    if violation.keyword_location() != convention::CONVENTION_RULE {
+        return keyword_location(schema_id, violation.keyword_location());
+    }
+    let at = violation.instance_location().as_str();
+    let is_parent = |parent: &str| {
+        at == parent
+            || at
+                .strip_prefix(parent)
+                .is_some_and(|rest| rest.starts_with('/'))
+    };
+    pairs
+        .iter()
+        .filter(|pair| is_parent(pair.instance_location().as_str()))
+        .map(|pair| {
+            (
+                pair.instance_location().as_str().len(),
+                keyword_location(schema_id, pair.schema_location()),
+            )
+        })
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)))
+        .map_or_else(|| "#".to_owned(), |(_, location)| location)
 }
 
 /// `location`（`#` から始まる位置）を含む、x-prompt を持つ最も内側のサブスキーマの位置。

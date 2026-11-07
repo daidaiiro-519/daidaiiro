@@ -42,6 +42,8 @@ pub struct ListedOperation {
     pub content_hash: ContentHash,
     /// 検証の記録の種類（validated ・ judged）。書く操作には無い。
     pub validation: Option<&'static str>,
+    /// 従うスキーマの `$id`。1 件を指したときだけ持つ。
+    pub schema_id: Option<String>,
     /// 1 件を指したときだけ持つ。
     pub detail: Option<OperationDetail>,
 }
@@ -59,6 +61,9 @@ impl ListedOperation {
         if let Some(map) = object.as_object_mut() {
             if let Some(validation) = self.validation {
                 map.insert("validation".to_owned(), json!(validation));
+            }
+            if let Some(schema_id) = &self.schema_id {
+                map.insert("schemaId".to_owned(), json!(schema_id));
             }
             match &self.detail {
                 Some(OperationDetail::Changes(changes)) => {
@@ -127,13 +132,33 @@ pub fn log<R: Records>(records: &R, query: LogQuery) -> Result<LogResult, Failur
             .map(|operation| listed(operation, false).map(Event::Listed))
             .collect::<Result<Vec<Event>, Failure>>()?,
         LogQuery::ById(id) => {
-            let operation = records.find_operation(&id)?;
+            let operation = find_listed(records, &id)?;
             vec![Event::Listed(listed(&operation, true)?)]
         }
     };
     Ok(LogResult {
         events,
         unconfirmed: unconfirmed_intent_failures(records)?,
+    })
+}
+
+/// listed の `<command>:<id>` で操作を引く。listed は意味的な検証も command `validate` で返す。
+/// 通し番号は全操作で通しなので、`validate:<番号>` が無ければ、同じ番号の意味的な検証を引く。
+fn find_listed<R: Records>(records: &R, id: &OperationId) -> Result<OperationRecord, Failure> {
+    records.find_operation(id).or_else(|failure| {
+        let judged = id.as_str().strip_prefix("validate:").and_then(|number| {
+            OperationId::new(&format!(
+                "{}:{number}",
+                OperationKind::SemanticValidate.as_str()
+            ))
+            .ok()
+        });
+        match judged {
+            Some(judged) if failure.code() == ErrorCode::OperationNotFound => {
+                records.find_operation(&judged).map_err(|_| failure)
+            }
+            _ => Err(failure),
+        }
     })
 }
 
@@ -155,6 +180,7 @@ fn listed(operation: &OperationRecord, with_detail: bool) -> Result<ListedOperat
         at: rfc3339(operation.at),
         content_hash: operation.document_hash.clone(),
         validation,
+        schema_id: with_detail.then(|| operation.schema_id.clone()),
         detail,
     })
 }

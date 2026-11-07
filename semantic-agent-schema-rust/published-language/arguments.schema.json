@@ -461,7 +461,7 @@
       }
     },
     "semantic-validate": {
-      "description": "semantic validate <path> --schemas <ディレクトリ> [--all]。判定の prompt を依頼する。--all が無ければ変更点に当たる rule だけ",
+      "description": "semantic validate <path> --schemas <ディレクトリ> 。判定の prompt を依頼する",
       "type": "object",
       "required": [
         "command",
@@ -511,10 +511,6 @@
             "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
-        },
-        "all": {
-          "description": "すべての rule とすべての instance location を判定する",
-          "const": true
         }
       },
       "x-prompt": {
@@ -524,7 +520,7 @@
       }
     },
     "validate": {
-      "description": "validate <path>... --schemas <ディレクトリ>。機械的な検証。validate <path> --schemas <ディレクトリ> --judgments <JSON | -> [--all] は、AI が判定した judgments を受け取って記録する",
+      "description": "validate <path>... --schemas <ディレクトリ>。機械的な検証。validate <path> --schemas <ディレクトリ> --judgments <JSON | -> は、AI が判定した judgments を受け取って記録する",
       "type": "object",
       "required": [
         "command",
@@ -582,10 +578,6 @@
             "when": "AI が判定した judgments を渡すとき",
             "rules": []
           }
-        },
-        "all": {
-          "const": true,
-          "description": "すべての rule とすべての instance location を判定する"
         }
       },
       "allOf": [
@@ -605,14 +597,6 @@
                   "rules": []
                 }
               }
-            }
-          },
-          "else": {
-            "description": "--all は semantic validate か --judgments と一緒に渡す",
-            "not": {
-              "required": [
-                "all"
-              ]
             }
           }
         }

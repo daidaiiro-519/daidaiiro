@@ -87,7 +87,6 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         &mut dir.records(),
         &SystemClock,
         CreateInput {
-            sequence: 1,
             path: path("memo.json"),
             content: MEMO.as_bytes().to_vec(),
             next_commands: next_commands(),
@@ -102,7 +101,6 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         &mut dir.records(),
         &SystemClock,
         UpdateInput {
-            sequence: 1,
             path: path("memo.json"),
             expected: ContentHash::of(MEMO.as_bytes()),
             patch: r#"[{"op": "replace", "path": "/title", "value": ""}]"#.to_owned(),
@@ -142,7 +140,6 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
         &mut dir.records(),
         &SystemClock,
         UpdateInput {
-            sequence: 1,
             path: path("missing.json"),
             expected: ContentHash::of(b""),
             patch: r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#.to_owned(),
@@ -166,7 +163,6 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
         &mut dir.records(),
         &SystemClock,
         CreateInput {
-            sequence: 1,
             path: path("memo.json"),
             content: b"{\"$schema\": \"urn:example:memo:v1\"}".to_vec(),
             next_commands: next_commands(),

@@ -20,6 +20,15 @@
         {
           "/event": "created",
           "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "not-judged": 2,
+            "unverified": 0,
+            "verified": 0,
+            "violated": 0
+          }
         }
       ]
     },
@@ -119,7 +128,7 @@
               }
             }
           ],
-          "/prompt/instruction": "path のファイルを読み、steps の組ごとに、keywordLocation で subschemas から引く x-prompt の rule（id が step の rule）に照らして、instanceLocation の値を判定する。判定を response の形の JSON にし、hash はそのまま写して next を実行する"
+          "/prompt/instruction": "path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。hash を写し、組ごとに judgment を 1 つ持つ response を作り、next を実行する"
         }
       ]
     },
@@ -136,7 +145,7 @@
       "events": [
         {
           "/event": "judged",
-          "/id": 1,
+          "/id": 3,
           "/counts": {
             "verified": 2,
             "violated": 0,
@@ -163,7 +172,7 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 2,
+          "/id": 4,
           "/counts/verified": 2,
           "/counts/not-judged": 0
         }
@@ -181,10 +190,9 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 3,
+          "/id": 5,
           "/counts/verified": 2,
-          "/counts/not-judged": 0,
-          "/instruction": "plan.json には、判定する rule と instance location の組が無い（rule を持つ x-prompt が当たる値が無いか、変更点が無い）。意味的な検証は要らない"
+          "/counts/not-judged": 0
         }
       ]
     }
