@@ -1,0 +1,92 @@
+{
+  "title": "更新で判定が一部だけ引き継がれ、not-judged と violated が残っているとき、validate は validated（counts つき。instruction は先に判定を記録するよう促し、next は更新の依頼）に続けて judgment_requested（next は判定の記録）を返し、終了コード 1 にする",
+  "files": {
+    "schemas/schedule.json": {
+      "$fixture": "schedule.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "create",
+        "s.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:schedule:v1\", \"title\": \"2026年3月の準備\", \"tasks\": [{\"name\": \"資料\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts/not-judged": 3
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "s.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"hash\": \"{sha256 s.json}\", \"judgments\": [{\"rule\": \"title-no-date\", \"instanceLocation\": \"/title\", \"verdict\": \"violated\", \"reason\": \"日付を含む\"}, {\"rule\": \"title-subject\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"ok\"}, {\"rule\": \"task-verb\", \"instanceLocation\": \"/tasks/0/name\", \"verdict\": \"violated\", \"reason\": \"名詞\"}]}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "judged",
+          "/counts/violated": 2
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "s.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/tasks/0/name\", \"value\": \"資料を作る\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts/not-judged": 1,
+          "/counts/verified": 1,
+          "/counts/violated": 1
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "s.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "validated",
+          "/counts/not-judged": 1,
+          "/counts/verified": 1,
+          "/counts/violated": 1,
+          "/instruction": "s.json に violated がある。終了コード 1 は、violated があることを示す。エラーではない。まだ判定していない組が 1 件あるので、先に、続く judgment_requested の next で判定を記録する。そのあと judgments の reason を見て、ここの next を実行し、直す依頼を受け取る",
+          "/next": "semantic-agent-schema semantic update s.json --schemas schemas"
+        },
+        {
+          "/event": "judgment_requested",
+          "/prompt/next": "semantic-agent-schema validate s.json --schemas schemas --judgments '<response の形に従う JSON>'"
+        }
+      ]
+    }
+  ]
+}

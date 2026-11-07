@@ -205,10 +205,18 @@ fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Optio
                 ),
                 next: Some(next_commands.update_violated(path)),
             }
-        } else {
+        } else if report.unjudged_pairs.is_empty() {
             NextAction {
                 instruction: format!(
                     "{path} に violated がある。{EXIT_CODE_NOTE}。judgments の reason を見て、next を実行し、直す依頼を受け取る"
+                ),
+                next: Some(next_commands.semantic_update(path)),
+            }
+        } else {
+            NextAction {
+                instruction: format!(
+                    "{path} に violated がある。{EXIT_CODE_NOTE}。まだ判定していない組が {} 件あるので、先に、続く judgment_requested の next で判定を記録する。そのあと judgments の reason を見て、ここの next を実行し、直す依頼を受け取る",
+                    report.unjudged_pairs.len()
                 ),
                 next: Some(next_commands.semantic_update(path)),
             }

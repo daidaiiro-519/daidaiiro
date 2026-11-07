@@ -348,12 +348,15 @@ fn current_violations(
     }
 }
 
-/// イベントを書く。検証の結果に violated が 1 つでもあれば `true`（コマンドは失敗で終わる）。
+/// イベントを書く。検証の結果（validated ・ judged）に violated が 1 つでもあれば `true`（コマンドは失敗で終わる）。
+/// 判定の依頼（judgment_requested）は結果の報告ではないので、violated の件数を持っていても数えない
+/// （update が成功したのに、続く依頼のせいで終了コードが 1 になるのを避ける）。
 fn emit<W: Write>(output: &mut Output<W>, events: &[Event]) -> Result<bool, Stop> {
     let mut violated = false;
     for event in events {
         let json = event.to_json();
-        violated |= json["counts"]["violated"].as_u64().is_some_and(|n| n > 0);
+        let reports_result = matches!(json["event"].as_str(), Some("validated" | "judged"));
+        violated |= reports_result && json["counts"]["violated"].as_u64().is_some_and(|n| n > 0);
         output.line(&json)?;
     }
     Ok(violated)
