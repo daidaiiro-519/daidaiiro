@@ -20,7 +20,7 @@ pub fn template_instruction(code: ErrorCode) -> Option<String> {
 }
 
 /// 失敗から拒否を作る。
-pub fn reject(failure: Failure, next: String) -> Rejection {
+pub fn rejection_for(failure: Failure, next: String) -> Rejection {
     let own = failure.next_action();
     let instruction = if own.is_empty() {
         template_instruction(failure.code()).unwrap_or_else(|| failure.message().to_owned())

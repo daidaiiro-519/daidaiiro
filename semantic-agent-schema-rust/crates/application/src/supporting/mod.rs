@@ -4,8 +4,8 @@
 mod log;
 mod search;
 
-pub use log::{Detail, Listed, Log, LogQuery, log};
+pub use log::{ListedOperation, LogQuery, LogResult, OperationDetail, log};
 pub use search::{
-    Condition, Found, Match, SearchMatch, SearchPrompt, SearchResponse, search_matches,
-    search_requested, search_where,
+    MatchedLocation, ResponseMatch, SearchCondition, SearchPrompt, SearchResponse, SearchResult,
+    receive_matches, search_by_conditions, search_requested,
 };

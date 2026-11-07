@@ -1,29 +1,29 @@
 use crate::concrete::RulePair;
 use crate::judgment::{Judgment, Verdict};
-use crate::subject::Subject;
+use crate::judgment_target::JudgmentTarget;
 
 /// 網羅の状況。適用される組のうち、判定が在る組の数 ・ 違反の数 ・ 判定が無い組。
 /// 件数は、組と判定から、その場で導いた値である。どこにも保存しない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Coverage {
-    judged: usize,
-    violated: usize,
+    judged_count: usize,
+    violated_count: usize,
     unjudged: Vec<RulePair>,
 }
 
 impl Coverage {
     /// 判定が在る組の数（違反を含む）。
-    pub fn judged(&self) -> usize {
-        self.judged
+    pub fn judged_count(&self) -> usize {
+        self.judged_count
     }
 
     /// 判定が在る組のうち、verdict が violated の数。
-    pub fn violated(&self) -> usize {
-        self.violated
+    pub fn violated_count(&self) -> usize {
+        self.violated_count
     }
 
     /// 判定が無い組の数。
-    pub fn unjudged(&self) -> usize {
+    pub fn unjudged_count(&self) -> usize {
         self.unjudged.len()
     }
 
@@ -36,15 +36,15 @@ impl Coverage {
 /// 網羅を求める。適用される組（`entries`。組と、その対象）ごとに、同じ対象の判定を `find` で探す。
 /// 判定が無い組が、判定を求める組になる。Concrete や文書が変わると対象が変わり、前の判定は見つからない。
 /// 同じ対象の判定が複数在るときに、どれを使うかは `find` が決める。
-pub fn coverage<'a>(
-    entries: &[(RulePair, Subject)],
-    find: impl Fn(&Subject) -> Option<&'a Judgment>,
+pub fn require_coverage<'a>(
+    entries: &[(RulePair, JudgmentTarget)],
+    find: impl Fn(&JudgmentTarget) -> Option<&'a Judgment>,
 ) -> Coverage {
     let mut judged = 0;
     let mut violated = 0;
     let mut unjudged = Vec::new();
-    for (pair, subject) in entries {
-        match find(subject) {
+    for (pair, target) in entries {
+        match find(target) {
             Some(judgment) => {
                 judged += 1;
                 violated += usize::from(judgment.verdict() == Verdict::Violated);
@@ -53,8 +53,8 @@ pub fn coverage<'a>(
         }
     }
     Coverage {
-        judged,
-        violated,
+        judged_count: judged,
+        violated_count: violated,
         unjudged,
     }
 }
@@ -65,28 +65,28 @@ mod tests {
 
     use super::*;
     use crate::hash::ContentHash;
-    use crate::judgment::By;
+    use crate::judgment::JudgedBy;
     use crate::path::Path;
     use crate::pointer::Pointer;
 
-    fn entry(rule: &str, value: &[u8]) -> (RulePair, Subject) {
+    fn entry(rule: &str, value: &[u8]) -> (RulePair, JudgmentTarget) {
         let location = Pointer::new("/p").unwrap();
-        let subject = Subject::new(
+        let target = JudgmentTarget::new(
             ContentHash::of(rule.as_bytes()),
             rule,
             Path::new("a.json").unwrap(),
             location.clone(),
             ContentHash::of(value),
         );
-        (RulePair::new(rule.to_owned(), location), subject)
+        (RulePair::new(rule.to_owned(), location), target)
     }
 
-    fn judgment(entry: &(RulePair, Subject), verdict: Verdict) -> Judgment {
-        Judgment::new(entry.1.clone(), verdict, By::Ai, "r").unwrap()
+    fn judgment(entry: &(RulePair, JudgmentTarget), verdict: Verdict) -> Judgment {
+        Judgment::new(entry.1.clone(), verdict, JudgedBy::Ai, "r").unwrap()
     }
 
-    fn lookup(judgments: &[Judgment]) -> HashMap<&Subject, &Judgment> {
-        judgments.iter().map(|j| (j.subject(), j)).collect()
+    fn lookup(judgments: &[Judgment]) -> HashMap<&JudgmentTarget, &Judgment> {
+        judgments.iter().map(|j| (j.target(), j)).collect()
     }
 
     #[test]
@@ -102,11 +102,11 @@ mod tests {
             judgment(&entries[1], Verdict::Violated),
             judgment(&entries[2], Verdict::Unverified),
         ];
-        let by_subject = lookup(&judgments);
-        let result = coverage(&entries, |s| by_subject.get(s).copied());
-        assert_eq!(result.judged(), 3);
-        assert_eq!(result.violated(), 1);
-        assert_eq!(result.unjudged(), 1);
+        let by_target = lookup(&judgments);
+        let result = require_coverage(&entries, |s| by_target.get(s).copied());
+        assert_eq!(result.judged_count(), 3);
+        assert_eq!(result.violated_count(), 1);
+        assert_eq!(result.unjudged_count(), 1);
         assert_eq!(result.unjudged_pairs(), [entries[3].0.clone()]);
     }
 
@@ -115,17 +115,21 @@ mod tests {
         let before = entry("a", b"1");
         let after = entry("a", b"2");
         let judgments = [judgment(&before, Verdict::Verified)];
-        let by_subject = lookup(&judgments);
-        let result = coverage(std::slice::from_ref(&after), |s| by_subject.get(s).copied());
-        assert_eq!(result.judged(), 0);
+        let by_target = lookup(&judgments);
+        let result = require_coverage(std::slice::from_ref(&after), |s| by_target.get(s).copied());
+        assert_eq!(result.judged_count(), 0);
         assert_eq!(result.unjudged_pairs(), [after.0]);
     }
 
     #[test]
     fn 組が無ければ_件数はすべて_0() {
-        let result = coverage(&[], |_| None);
+        let result = require_coverage(&[], |_| None);
         assert_eq!(
-            (result.judged(), result.violated(), result.unjudged()),
+            (
+                result.judged_count(),
+                result.violated_count(),
+                result.unjudged_count()
+            ),
             (0, 0, 0)
         );
     }

@@ -2,13 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::concrete::RulePair;
-use crate::coverage::{Coverage, coverage};
+use crate::coverage::{Coverage, require_coverage};
 use crate::document::Document;
 use crate::failure::{ErrorCode, Failure};
 use crate::hash::ContentHash;
 use crate::judgment::{Judgment, JudgmentId};
+use crate::judgment_target::JudgmentTarget;
 use crate::path::Path;
-use crate::subject::Subject;
 use crate::violation::Violation;
 
 /// 操作の id。検証（集約）を識別する。空でない文字列。
@@ -99,17 +99,18 @@ impl Validation {
         document: &Document,
         violations: Vec<Violation>,
         referenced: &[Judgment],
-        current: &[(RulePair, Subject)],
+        current: &[(RulePair, JudgmentTarget)],
     ) -> Result<Self, Failure> {
-        let subjects: HashSet<&Subject> = current.iter().map(|(_, subject)| subject).collect();
+        let judgment_targets: HashSet<&JudgmentTarget> =
+            current.iter().map(|(_, target)| target).collect();
         let foreign: Vec<String> = referenced
             .iter()
-            .filter(|judgment| !subjects.contains(judgment.subject()))
+            .filter(|judgment| !judgment_targets.contains(judgment.target()))
             .map(|judgment| {
                 format!(
                     "{}（位置 {}）",
                     judgment.id(),
-                    judgment.subject().location()
+                    judgment.target().instance_location()
                 )
             })
             .collect();
@@ -168,39 +169,39 @@ impl Validation {
     /// 引けない参照は、その判定が無いものとして数える。
     pub fn coverage<'a>(
         &self,
-        current: &[(RulePair, Subject)],
+        current: &[(RulePair, JudgmentTarget)],
         resolve: impl Fn(&JudgmentId) -> Option<&'a Judgment>,
     ) -> Coverage {
-        let by_subject: HashMap<&Subject, &Judgment> = self
+        let by_target: HashMap<&JudgmentTarget, &Judgment> = self
             .judgments
             .iter()
             .filter_map(&resolve)
-            .map(|judgment| (judgment.subject(), judgment))
+            .map(|judgment| (judgment.target(), judgment))
             .collect();
-        coverage(current, |subject| by_subject.get(subject).copied())
+        require_coverage(current, |target| by_target.get(target).copied())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::judgment::{By, Verdict};
+    use crate::judgment::{JudgedBy, Verdict};
     use crate::pointer::Pointer;
 
-    fn entry(rule: &str, value: &[u8]) -> (RulePair, Subject) {
+    fn entry(rule: &str, value: &[u8]) -> (RulePair, JudgmentTarget) {
         let location = Pointer::new("/p").unwrap();
-        let subject = Subject::new(
+        let target = JudgmentTarget::new(
             ContentHash::of(rule.as_bytes()),
             rule,
             Path::new("a.json").unwrap(),
             location.clone(),
             ContentHash::of(value),
         );
-        (RulePair::new(rule.to_owned(), location), subject)
+        (RulePair::new(rule.to_owned(), location), target)
     }
 
-    fn judgment(entry: &(RulePair, Subject), verdict: Verdict) -> Judgment {
-        Judgment::new(entry.1.clone(), verdict, By::Ai, "r").unwrap()
+    fn judgment(entry: &(RulePair, JudgmentTarget), verdict: Verdict) -> Judgment {
+        Judgment::new(entry.1.clone(), verdict, JudgedBy::Ai, "r").unwrap()
     }
 
     fn document() -> Document {
@@ -213,7 +214,7 @@ mod tests {
 
     fn validation(
         referenced: &[Judgment],
-        current: &[(RulePair, Subject)],
+        current: &[(RulePair, JudgmentTarget)],
     ) -> Result<Validation, Failure> {
         Validation::new(
             operation(),
@@ -294,7 +295,14 @@ mod tests {
         let store: HashMap<JudgmentId, Judgment> =
             judgments.iter().map(|j| (j.id(), j.clone())).collect();
         let now = made.coverage(&current, |id| store.get(id));
-        assert_eq!((now.judged(), now.violated(), now.unjudged()), (2, 1, 1));
+        assert_eq!(
+            (
+                now.judged_count(),
+                now.violated_count(),
+                now.unjudged_count()
+            ),
+            (2, 1, 1)
+        );
         // 文書が変わって c の対象が変わっても、参照は同じまま、その時点の組から導き直す。
         let later = [
             entry("a", b"1"),
@@ -303,7 +311,14 @@ mod tests {
             entry("d", b"1"),
         ];
         let then = made.coverage(&later, |id| store.get(id));
-        assert_eq!((then.judged(), then.violated(), then.unjudged()), (2, 1, 2));
+        assert_eq!(
+            (
+                then.judged_count(),
+                then.violated_count(),
+                then.unjudged_count()
+            ),
+            (2, 1, 2)
+        );
     }
 
     #[test]
@@ -312,6 +327,6 @@ mod tests {
         let judgments = [judgment(&current[0], Verdict::Verified)];
         let made = validation(&judgments, &current).unwrap();
         let now = made.coverage(&current, |_| None);
-        assert_eq!((now.judged(), now.unjudged()), (0, 1));
+        assert_eq!((now.judged_count(), now.unjudged_count()), (0, 1));
     }
 }

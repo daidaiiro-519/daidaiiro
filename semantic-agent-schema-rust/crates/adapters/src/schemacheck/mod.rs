@@ -54,7 +54,7 @@ impl SchemaCheck {
                     "スキーマの $id と $schema を直す",
                 )
             })?;
-        let vocabulary = published_language::id_of(VOCABULARY_NAME)
+        let vocabulary = published_language::id_by_name(VOCABULARY_NAME)
             .unwrap_or("")
             .to_owned();
         Ok(Self {

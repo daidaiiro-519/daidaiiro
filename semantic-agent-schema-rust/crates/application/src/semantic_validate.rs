@@ -1,25 +1,25 @@
-//! ユースケース judge（意味的な検証）。AI が返した判定の response を受け取って記録する。
+//! ユースケース semantic_validate（意味的な検証）。AI が返した判定の response を受け取って記録する。
 
 use semantic_agent_schema_domain::{
-    Answer, By, ContentHash, Document, ErrorCode, Failure, OperationKind, Path, Pointer,
-    Validation, Verdict, accept,
+    ContentHash, Document, ErrorCode, Failure, JudgedBy, OperationKind, Path, Pointer,
+    ReceivedJudgment, Validation, Verdict, receive_judgments,
 };
 use serde_json::Value;
 
 use crate::assess::{Assessment, assess};
-use crate::commands::Invocation;
 use crate::create::operation_id;
 use crate::event::Event;
-use crate::outcome::{Identity, outcome};
+use crate::next_commands::NextCommands;
 use crate::ports::{Clock, Documents, Records, Schemas, Validator};
 use crate::prompt::{not_found, schema_id_of};
+use crate::validation_report::{Identity, build_report};
 
 /// 判定の response（judgment-response.schema.json の形）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgmentResponse {
     /// prompt から写した、判定した内容のハッシュ。
     pub hash: ContentHash,
-    pub judgments: Vec<Answer>,
+    pub judgments: Vec<ReceivedJudgment>,
 }
 
 impl JudgmentResponse {
@@ -44,8 +44,8 @@ impl JudgmentResponse {
             .ok_or_else(|| shape("judgments が無い"))?;
         let judgments = items
             .iter()
-            .map(answer_of)
-            .collect::<Result<Vec<Answer>, Failure>>()?;
+            .map(received_judgment_of)
+            .collect::<Result<Vec<ReceivedJudgment>, Failure>>()?;
         Ok(Self {
             hash: ContentHash::parse(hash)?,
             judgments,
@@ -62,14 +62,14 @@ fn shape(what: &str) -> Failure {
     )
 }
 
-fn answer_of(item: &Value) -> Result<Answer, Failure> {
+fn received_judgment_of(item: &Value) -> Result<ReceivedJudgment, Failure> {
     let text = |key: &str| {
         item.get(key)
             .and_then(Value::as_str)
             .ok_or_else(|| shape(&format!("judgments の要素に {key} が無い")))
     };
-    Ok(Answer {
-        rule: text("rule")?.to_owned(),
+    Ok(ReceivedJudgment {
+        rule_id: text("rule")?.to_owned(),
         instance_location: Pointer::new(text("instanceLocation")?)?,
         verdict: Verdict::parse(text("verdict")?)?,
         reason: text("reason")?.to_owned(),
@@ -78,14 +78,14 @@ fn answer_of(item: &Value) -> Result<Answer, Failure> {
 
 /// 意味的な検証の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JudgeInput {
+pub struct SemanticValidateInput {
     /// 操作の通し番号（1 以上）。操作の id は `semantic_validate:<通し番号>`。
     pub sequence: u64,
     pub path: Path,
     pub response: JudgmentResponse,
     /// 判定した AI のモデルの名前。判定と一緒に記録する。
     pub model: String,
-    pub invocation: Invocation,
+    pub next_commands: NextCommands,
 }
 
 /// 判定の response を受け取って記録する。
@@ -95,13 +95,13 @@ pub struct JudgeInput {
 /// 網羅の状況は judged で返る。件数は、記録の判定と受け取った判定から、その場で導く。
 /// 失敗：求めた組（いまの評価から作った、判定が無い組）と過不足なく一致しない判定は保存されない
 /// （`response_mismatch`）。response のハッシュが文書のいまのハッシュと違えば `hash_mismatch`。
-pub fn judge<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     documents: &D,
     validator: &V,
     schemas: &S,
     records: &mut R,
     clock: &C,
-    input: JudgeInput,
+    input: SemanticValidateInput,
 ) -> Result<Vec<Event>, Failure> {
     let id = operation_id(OperationKind::SemanticValidate, input.sequence)?;
     let content = documents
@@ -118,23 +118,23 @@ pub fn judge<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         ..
     } = assess(validator, schemas, &*records, &document, &schema_id)?;
     let accepted = match concrete {
-        Some(concrete) => accept(
+        Some(concrete) => receive_judgments(
             &concrete,
             &document,
             &input.response.hash,
             unjudged,
             &input.response.judgments,
-            By::Ai,
+            JudgedBy::Ai,
         )?,
         None => accept_without_pairs(&document, &input.response)?,
     };
     let received = accepted.clone();
     for judgment in accepted {
-        found.insert(judgment.subject().clone(), judgment);
+        found.insert(judgment.target().clone(), judgment);
     }
     let referenced: Vec<_> = entries
         .iter()
-        .filter_map(|(_, subject)| found.get(subject).cloned())
+        .filter_map(|(_, target)| found.get(target).cloned())
         .collect();
     let validation = Validation::new(
         id,
@@ -146,9 +146,9 @@ pub fn judge<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     )?;
     // 判定の行になるのは、今回新しく受け取った判定だけ。
     records.append_validation(&validation, &received, &input.model, clock.now())?;
-    let result = outcome(
+    let result = build_report(
         Identity {
-            id: input.sequence,
+            sequence: input.sequence,
             path: input.path.clone(),
             schema_id,
             content_hash: document.hash().clone(),
@@ -156,7 +156,7 @@ pub fn judge<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         violations,
         &entries,
         found,
-        &input.invocation,
+        &input.next_commands,
     );
     Ok(vec![Event::Judged(result)])
 }

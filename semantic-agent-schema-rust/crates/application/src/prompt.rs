@@ -7,41 +7,41 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::commands::Invocation;
 use crate::event::Event;
+use crate::next_commands::NextCommands;
 use crate::ports::{Documents, Schemas, Validator};
-use crate::subschema::{Resource, Subschema, collect, keyword_location};
+use crate::subschema::{PromptSubschema, Resource, collect, keyword_location};
 
 /// prompt の step。作業の対象 1 件。
 #[derive(Debug, Clone, PartialEq)]
-pub enum Step {
+pub enum PromptStep {
     /// 作成：サブスキーマ 1 件。
-    Subschema(Subschema),
+    Create(PromptSubschema),
     /// 更新：値の位置と、それを指すサブスキーマの位置。
-    Location {
+    Update {
         instance_location: Pointer,
         keyword_location: String,
     },
     /// 判定：値の位置とサブスキーマの位置に、判定する rule の id を足したもの。
-    Rule {
+    Judge {
         instance_location: Pointer,
         keyword_location: String,
         rule: String,
     },
 }
 
-impl Step {
+impl PromptStep {
     fn to_json(&self) -> Value {
         match self {
-            Step::Subschema(subschema) => subschema.to_json(),
-            Step::Location {
+            PromptStep::Create(subschema) => subschema.to_json(),
+            PromptStep::Update {
                 instance_location,
                 keyword_location,
             } => json!({
                 "instanceLocation": instance_location.as_str(),
                 "keywordLocation": keyword_location,
             }),
-            Step::Rule {
+            PromptStep::Judge {
                 instance_location,
                 keyword_location,
                 rule,
@@ -58,7 +58,7 @@ impl Step {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptViolation {
     /// 違反したキーワードの位置。
-    pub rule: String,
+    pub keyword_location: String,
     pub instance_location: Pointer,
     pub reason: String,
 }
@@ -70,12 +70,12 @@ pub struct Prompt {
     pub instruction: Option<String>,
     /// 判定する文書の内容のハッシュ。
     pub hash: Option<ContentHash>,
-    pub steps: Vec<Step>,
+    pub steps: Vec<PromptStep>,
     /// 更新と判定で、steps が keywordLocation で指すサブスキーマ。
-    pub subschemas: Vec<Subschema>,
+    pub subschemas: Vec<PromptSubschema>,
     pub violations: Vec<PromptViolation>,
     /// AI が作って渡すものが従う JSON Schema の中身。
-    pub response: Value,
+    pub response_schema: Value,
     /// response を渡すコマンド行。
     pub next: String,
 }
@@ -93,12 +93,17 @@ impl Prompt {
         }
         object.insert(
             "steps".to_owned(),
-            Value::Array(self.steps.iter().map(Step::to_json).collect()),
+            Value::Array(self.steps.iter().map(PromptStep::to_json).collect()),
         );
         if !self.subschemas.is_empty() {
             object.insert(
                 "subschemas".to_owned(),
-                Value::Array(self.subschemas.iter().map(Subschema::to_json).collect()),
+                Value::Array(
+                    self.subschemas
+                        .iter()
+                        .map(PromptSubschema::to_json)
+                        .collect(),
+                ),
             );
         }
         if !self.violations.is_empty() {
@@ -107,7 +112,7 @@ impl Prompt {
                 .iter()
                 .map(|violation| {
                     json!({
-                        "rule": violation.rule,
+                        "rule": violation.keyword_location,
                         "instanceLocation": violation.instance_location.as_str(),
                         "verdict": "violated",
                         "by": "machine",
@@ -117,7 +122,7 @@ impl Prompt {
                 .collect();
             object.insert("violations".to_owned(), Value::Array(violations));
         }
-        object.insert("response".to_owned(), self.response.clone());
+        object.insert("response".to_owned(), self.response_schema.clone());
         object.insert("next".to_owned(), json!(self.next));
         Value::Object(object)
     }
@@ -147,7 +152,7 @@ impl Loaded {
         &self.resources[0].value
     }
 
-    pub(crate) fn subschemas(&self) -> Vec<Subschema> {
+    pub(crate) fn subschemas(&self) -> Vec<PromptSubschema> {
         collect(&self.resources)
     }
 }
@@ -182,11 +187,11 @@ pub fn generation_requested<S: Schemas>(
     schemas: &S,
     path: &Path,
     schema_id: &str,
-    invocation: &Invocation,
+    next_commands: &NextCommands,
 ) -> Result<Event, Failure> {
     let loaded = Loaded::load(schemas, schema_id)?;
-    let mut response = loaded.root().clone();
-    if let Some(object) = response.as_object_mut() {
+    let mut response_schema = loaded.root().clone();
+    if let Some(object) = response_schema.as_object_mut() {
         let defs = object
             .entry("$defs")
             .or_insert_with(|| Value::Object(Map::new()));
@@ -203,12 +208,12 @@ pub fn generation_requested<S: Schemas>(
         steps: loaded
             .subschemas()
             .into_iter()
-            .map(Step::Subschema)
+            .map(PromptStep::Create)
             .collect(),
         subschemas: Vec::new(),
         violations: Vec::new(),
-        response,
-        next: invocation.create(path.as_str()),
+        response_schema,
+        next: next_commands.create(path.as_str()),
     }))
 }
 
@@ -220,7 +225,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
     schemas: &S,
     path: &Path,
     violations: &[Violation],
-    invocation: &Invocation,
+    next_commands: &NextCommands,
 ) -> Result<Event, Failure> {
     let content = documents.read(path)?.ok_or_else(|| not_found(path))?;
     let schema_id = schema_id_of(path, &content)?;
@@ -245,7 +250,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         .collect();
     let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
     let patch = schemas.definition(ids::PATCH)?;
-    let response = Resource::parse(&patch)?.value;
+    let response_schema = Resource::parse(&patch)?.value;
     let instruction = if violations.is_empty() {
         "path のファイルを読み、steps の instanceLocation の値を、keywordLocation で subschemas から引く x-prompt に従って直す。x-prompt を満たす JSON Patch を response の形で作り、next を実行する"
     } else {
@@ -257,7 +262,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         hash: None,
         steps: steps
             .into_iter()
-            .map(|(instance_location, keyword_location)| Step::Location {
+            .map(|(instance_location, keyword_location)| PromptStep::Update {
                 instance_location,
                 keyword_location,
             })
@@ -266,13 +271,13 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas>(
         violations: violations
             .iter()
             .map(|violation| PromptViolation {
-                rule: violation.keyword_location().to_owned(),
+                keyword_location: violation.keyword_location().to_owned(),
                 instance_location: violation.instance_location().clone(),
                 reason: violation.message().to_owned(),
             })
             .collect(),
-        response,
-        next: invocation.update(path.as_str()),
+        response_schema,
+        next: next_commands.update(path.as_str()),
     }))
 }
 
@@ -282,9 +287,9 @@ pub fn judgment_prompt<S: Schemas>(
     schemas: &S,
     path: &Path,
     hash: &ContentHash,
-    subschemas: &[Subschema],
+    subschemas: &[PromptSubschema],
     unjudged: &[RulePair],
-    invocation: &Invocation,
+    next_commands: &NextCommands,
 ) -> Result<Prompt, Failure> {
     let steps = unjudged
         .iter()
@@ -303,23 +308,23 @@ pub fn judgment_prompt<S: Schemas>(
                         "具体スキーマの x-prompt の rules に、その id の rule を書く",
                     )
                 })?;
-            Ok(Step::Rule {
+            Ok(PromptStep::Judge {
                 instance_location: pair.instance_location().clone(),
                 keyword_location: owner.keyword_location().to_owned(),
                 rule: pair.rule_id().to_owned(),
             })
         })
-        .collect::<Result<Vec<Step>, Failure>>()?;
+        .collect::<Result<Vec<PromptStep>, Failure>>()?;
     let used = referenced(
         subschemas,
         steps.iter().filter_map(|step| match step {
-            Step::Rule {
+            PromptStep::Judge {
                 keyword_location, ..
             } => Some(keyword_location.as_str()),
-            Step::Subschema(_) | Step::Location { .. } => None,
+            PromptStep::Create(_) | PromptStep::Update { .. } => None,
         }),
     );
-    let response = Resource::parse(&schemas.definition(ids::JUDGMENT_RESPONSE)?)?.value;
+    let response_schema = Resource::parse(&schemas.definition(ids::JUDGMENT_RESPONSE)?)?.value;
     Ok(Prompt {
         path: path.clone(),
         instruction: Some(
@@ -330,14 +335,17 @@ pub fn judgment_prompt<S: Schemas>(
         steps,
         subschemas: used,
         violations: Vec::new(),
-        response,
-        next: invocation.judge(path.as_str()),
+        response_schema,
+        next: next_commands.judge(path.as_str()),
     })
 }
 
 /// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。
-fn referenced<'a>(all: &[Subschema], locations: impl Iterator<Item = &'a str>) -> Vec<Subschema> {
-    let mut used: Vec<Subschema> = Vec::new();
+fn referenced<'a>(
+    all: &[PromptSubschema],
+    locations: impl Iterator<Item = &'a str>,
+) -> Vec<PromptSubschema> {
+    let mut used: Vec<PromptSubschema> = Vec::new();
     for location in locations {
         let known = used
             .iter()

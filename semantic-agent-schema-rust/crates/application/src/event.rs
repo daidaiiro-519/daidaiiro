@@ -4,35 +4,35 @@
 use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde_json::{Value, json};
 
-use crate::outcome::Outcome;
 use crate::prompt::Prompt;
-use crate::supporting::{Found, Listed, SearchPrompt};
+use crate::supporting::{ListedOperation, SearchPrompt, SearchResult};
+use crate::validation_report::ValidationReport;
 
-/// 判定の数。verdict ごとに数え、判定が無い組は `not_judged` に数える。
+/// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Counts {
+pub struct VerdictCounts {
     pub verified: u64,
     pub violated: u64,
     pub unverified: u64,
-    pub not_judged: u64,
+    pub unjudged: u64,
 }
 
-impl Counts {
+impl VerdictCounts {
     pub(crate) fn to_json(self) -> Value {
         json!({
             "verified": self.verified,
             "violated": self.violated,
             "unverified": self.unverified,
-            "not-judged": self.not_judged,
+            "not-judged": self.unjudged,
         })
     }
 }
 
 /// 文書を書いた結果（created と updated が持つ）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Written {
+pub struct WriteResult {
     /// 操作の通し番号。操作の id は `<種類>:<通し番号>`。
-    pub id: u64,
+    pub sequence: u64,
     pub path: Path,
     /// 文書の `$schema`。
     pub schema_id: String,
@@ -42,11 +42,11 @@ pub struct Written {
     pub next: String,
 }
 
-impl Written {
+impl WriteResult {
     fn to_json(&self, event: &str) -> Value {
         json!({
             "event": event,
-            "id": self.id,
+            "id": self.sequence,
             "path": self.path.as_str(),
             "schemaId": self.schema_id,
             "contentHash": self.content_hash.as_str(),
@@ -99,21 +99,24 @@ pub enum Event {
     /// 更新の prompt を返した。
     UpdateRequested(Prompt),
     /// 文書を作った。
-    Created(Written),
+    Created(WriteResult),
     /// 文書を更新した。
-    Updated(Written),
+    Updated(WriteResult),
     /// 判定を求める組があるので、判定の prompt を返した。
-    JudgmentRequested { prompt: Prompt, counts: Counts },
+    JudgmentRequested {
+        prompt: Prompt,
+        counts: VerdictCounts,
+    },
     /// 検証した。機械的な検証の結果と、網羅の状況。
-    Validated(Outcome),
+    Validated(ValidationReport),
     /// 判定の response を受け取って記録した。
-    Judged(Outcome),
+    Judged(ValidationReport),
     /// 問いで探す prompt を返した。
     SearchRequested(SearchPrompt),
     /// 範囲の中を探して、見つけた位置を返した。
-    Found(Found),
+    Found(SearchResult),
     /// 操作の記録の 1 件を返した。
-    Listed(Listed),
+    Listed(ListedOperation),
     /// 拒否した。
     Rejected(Rejection),
 }
@@ -135,8 +138,8 @@ impl Event {
                 "prompt": prompt.to_json(),
                 "counts": counts.to_json(),
             }),
-            Event::Validated(outcome) => outcome.to_json("validated"),
-            Event::Judged(outcome) => outcome.to_json("judged"),
+            Event::Validated(report) => report.to_json("validated"),
+            Event::Judged(report) => report.to_json("judged"),
             Event::SearchRequested(prompt) => {
                 json!({"event": "search_requested", "prompt": prompt.to_json()})
             }

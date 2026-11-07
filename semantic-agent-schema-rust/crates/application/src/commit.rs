@@ -1,6 +1,6 @@
 //! 書き込みの順。意図の行 → 文書（一時ファイル ・ fsync ・ 名前の変更）→ 確定の行。
 
-use semantic_agent_schema_domain::{Failure, Intent, Violation, Write};
+use semantic_agent_schema_domain::{Failure, Violation, Write, WriteIntent};
 
 use crate::ports::{Clock, Documents, Records};
 
@@ -14,7 +14,7 @@ pub(crate) fn commit<D: Documents, R: Records, C: Clock>(
     documents: &mut D,
     records: &mut R,
     clock: &C,
-    intent: &Intent,
+    intent: &WriteIntent,
     write: &Write,
 ) -> Result<(), Failure> {
     records.write_intent(intent, clock.now())?;

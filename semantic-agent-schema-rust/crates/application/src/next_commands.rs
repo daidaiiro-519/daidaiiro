@@ -4,23 +4,23 @@ use semantic_agent_schema_domain::Path;
 
 /// 呼び出し側のコマンド行の文脈。次にすることのコマンド行を組むのに使う。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Invocation {
+pub struct NextCommands {
     /// `--schemas` に渡されたディレクトリ。
-    pub schemas: Vec<String>,
+    pub schema_directories: Vec<String>,
 }
 
 const PROGRAM: &str = "semantic-agent-schema";
 
-impl Invocation {
-    fn schemas_flag(&self) -> String {
-        format!("--schemas {}", self.schemas.join(" "))
+impl NextCommands {
+    fn schema_directories_flag(&self) -> String {
+        format!("--schemas {}", self.schema_directories.join(" "))
     }
 
     /// 作成の response を渡すコマンド行。
     pub(crate) fn create(&self, path: &str) -> String {
         format!(
             "{PROGRAM} create {path} {} --json '<response の形に従う JSON ドキュメント>'",
-            self.schemas_flag()
+            self.schema_directories_flag()
         )
     }
 
@@ -28,25 +28,31 @@ impl Invocation {
     pub(crate) fn update(&self, path: &str) -> String {
         format!(
             "{PROGRAM} update {path} {} --patch '<response の形に従う JSON Patch>'",
-            self.schemas_flag()
+            self.schema_directories_flag()
         )
     }
 
     /// 書いたあとに意味的な検証へ進むコマンド行。
     pub(crate) fn semantic_validate(&self, path: &str) -> String {
-        format!("{PROGRAM} semantic validate {path} {}", self.schemas_flag())
+        format!(
+            "{PROGRAM} semantic validate {path} {}",
+            self.schema_directories_flag()
+        )
     }
 
     /// 更新の prompt の依頼（AI の判定の違反を直す）。
     pub(crate) fn semantic_update(&self, path: &str) -> String {
-        format!("{PROGRAM} semantic update {path} {}", self.schemas_flag())
+        format!(
+            "{PROGRAM} semantic update {path} {}",
+            self.schema_directories_flag()
+        )
     }
 
     /// 機械的な違反を JSON Patch で直す update のコマンド行。
     pub(crate) fn update_violated(&self, path: &str) -> String {
         format!(
             "{PROGRAM} update {path} {} --patch '<violated の instance location を直す JSON Patch>'",
-            self.schemas_flag()
+            self.schema_directories_flag()
         )
     }
 
@@ -63,7 +69,7 @@ impl Invocation {
     pub(crate) fn judge(&self, path: &str) -> String {
         format!(
             "{PROGRAM} validate {path} {} --judgments '<response の形に従う JSON>'",
-            self.schemas_flag()
+            self.schema_directories_flag()
         )
     }
 }

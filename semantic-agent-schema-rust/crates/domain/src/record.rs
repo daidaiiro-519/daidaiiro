@@ -13,7 +13,7 @@ pub struct Timestamp(pub i64);
 
 /// 書く操作の意図。文書を書く前に、記録へ先に書く。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Intent {
+pub struct WriteIntent {
     pub id: OperationId,
     pub kind: OperationKind,
     pub path: Path,
@@ -35,7 +35,7 @@ pub struct UnconfirmedIntent {
 
 /// 記録から読んだ操作。判定は複製でなく参照で持ち、読むときに引く。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredOperation {
+pub struct OperationRecord {
     pub id: OperationId,
     pub kind: OperationKind,
     pub path: Path,

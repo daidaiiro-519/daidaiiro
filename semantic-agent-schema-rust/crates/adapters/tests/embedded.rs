@@ -39,7 +39,7 @@ fn lookup_problems() -> Vec<String> {
             let by_name = embedded::schema_by_name(&name);
             let parsed: Option<Value> = by_id.and_then(|text| serde_json::from_str(text).ok());
             let same_id = parsed.is_some_and(|schema| schema["$id"] == id.as_str());
-            (!same_id || by_id != by_name || embedded::id_of(&name) != Some(id.as_str()))
+            (!same_id || by_id != by_name || embedded::id_by_name(&name) != Some(id.as_str()))
                 .then(|| format!("{name}: {id}"))
         })
         .collect()
@@ -61,7 +61,7 @@ fn 無い_id_と名前は_none() {
         (
             embedded::schema_by_id("urn:semantic-agent-schema:nothing:v1"),
             embedded::schema_by_name("nothing"),
-            embedded::id_of("nothing"),
+            embedded::id_by_name("nothing"),
         ),
         (None, None, None)
     );

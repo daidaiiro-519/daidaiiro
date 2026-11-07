@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, ErrorCode, Failure, Intent, Judgment, JudgmentId, OperationId, Path,
-    Pointer, PromptPair, SchemaDefinition, StoredOperation, Subject, Timestamp, UnconfirmedIntent,
-    Validation, Violation, ids, subjects,
+    Concrete, Document, ErrorCode, Failure, Judgment, JudgmentId, JudgmentTarget, OperationId,
+    OperationRecord, Path, Pointer, PromptPair, SchemaDefinition, Timestamp, UnconfirmedIntent,
+    Validation, Violation, WriteIntent, ids, judgment_targets,
 };
 use serde_json::{Value, json};
 
@@ -79,7 +79,7 @@ impl Documents for MemDocuments {
 /// 記録の 1 行ぶん。
 #[derive(Debug, Clone)]
 pub struct Entry {
-    pub intent: Intent,
+    pub intent: WriteIntent,
     pub at: Timestamp,
     pub confirmed_at: Option<Timestamp>,
 }
@@ -123,7 +123,7 @@ impl Records for MemRecords {
         Ok(self.issued_sequence)
     }
 
-    fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure> {
+    fn write_intent(&mut self, intent: &WriteIntent, at: Timestamp) -> Result<(), Failure> {
         let exists = self
             .entries
             .iter()
@@ -186,18 +186,18 @@ impl Records for MemRecords {
         Ok(())
     }
 
-    fn find(&self, subject: &Subject) -> Result<Option<Judgment>, Failure> {
+    fn find_judgment(&self, target: &JudgmentTarget) -> Result<Option<Judgment>, Failure> {
         Ok(self
             .judgments
             .iter()
             .rev()
-            .find(|judgment| judgment.subject() == subject)
+            .find(|judgment| judgment.target() == target)
             .cloned())
     }
 
-    fn operation(&self, id: &OperationId) -> Result<StoredOperation, Failure> {
+    fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure> {
         if let Some(entry) = self.entries.iter().find(|entry| &entry.intent.id == id) {
-            return Ok(StoredOperation {
+            return Ok(OperationRecord {
                 id: entry.intent.id.clone(),
                 kind: entry.intent.kind,
                 path: entry.intent.path.clone(),
@@ -223,7 +223,7 @@ impl Records for MemRecords {
                 )
             })?;
         let validation = &row.validation;
-        Ok(StoredOperation {
+        Ok(OperationRecord {
             id: id.clone(),
             kind: validation.kind(),
             path: validation.path().clone(),
@@ -241,15 +241,15 @@ impl Records for MemRecords {
         })
     }
 
-    fn operations(
+    fn list_operations(
         &self,
         paths: &[Path],
         limit: Option<usize>,
-    ) -> Result<Vec<StoredOperation>, Failure> {
+    ) -> Result<Vec<OperationRecord>, Failure> {
         let newest_first = self.order.iter().rev();
         let mut found = Vec::new();
         for id in newest_first {
-            let operation = self.operation(id)?;
+            let operation = self.find_operation(id)?;
             if paths.is_empty() || paths.contains(&operation.path) {
                 found.push(operation);
             }
@@ -377,11 +377,13 @@ pub fn title_pair() -> PromptPair {
 }
 
 /// 文書の題名の rule の対象。
-pub fn title_subject(content: &[u8]) -> Subject {
+pub fn title_target(content: &[u8]) -> JudgmentTarget {
     let concrete = Concrete::new(&memo_schema(), &[]).unwrap();
     let document = Document::new(Path::new("memo.json").unwrap(), content.to_vec());
     let pairs = concrete.pairs(&[title_pair()]);
-    subjects(&concrete, &document, pairs).unwrap()[0].1.clone()
+    judgment_targets(&concrete, &document, pairs).unwrap()[0]
+        .1
+        .clone()
 }
 
 /// ユースケースに渡す port の一式。

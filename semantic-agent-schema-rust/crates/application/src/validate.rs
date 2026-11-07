@@ -3,12 +3,12 @@
 use semantic_agent_schema_domain::{Document, Failure, OperationKind, Path, Validation};
 
 use crate::assess::{Assessment, assess, judgment_request};
-use crate::commands::Invocation;
 use crate::create::operation_id;
 use crate::event::Event;
-use crate::outcome::{Identity, outcome};
+use crate::next_commands::NextCommands;
 use crate::ports::{Clock, Documents, Records, Schemas, Validator};
 use crate::prompt::{not_found, schema_id_of};
+use crate::validation_report::{Identity, build_report};
 
 /// 検証の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +16,7 @@ pub struct ValidateInput {
     /// 操作の通し番号（1 以上）。操作の id は `validate:<通し番号>`。
     pub sequence: u64,
     pub path: Path,
-    pub invocation: Invocation,
+    pub next_commands: NextCommands,
 }
 
 /// 文書を検証する。
@@ -51,7 +51,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     // 参照する判定は、いまの組に当たる記録の判定。組の並びで参照する。
     let referenced: Vec<_> = entries
         .iter()
-        .filter_map(|(_, subject)| found.get(subject).cloned())
+        .filter_map(|(_, target)| found.get(target).cloned())
         .collect();
     let validation = Validation::new(
         id,
@@ -63,9 +63,9 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     )?;
     // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
     records.append_validation(&validation, &[], "", clock.now())?;
-    let result = outcome(
+    let result = build_report(
         Identity {
-            id: input.sequence,
+            sequence: input.sequence,
             path: input.path.clone(),
             schema_id,
             content_hash: document.hash().clone(),
@@ -73,15 +73,15 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         violations,
         &entries,
         found,
-        &input.invocation,
+        &input.next_commands,
     );
     let request = judgment_request(
         schemas,
         &document,
         &subschemas,
-        &result.unjudged,
+        &result.unjudged_pairs,
         result.counts,
-        &input.invocation,
+        &input.next_commands,
     )?;
     let mut events = vec![Event::Validated(result)];
     events.extend(request);

@@ -17,7 +17,7 @@ use crate::subtrees::Subtrees;
 /// 版が違えば、同じ入力でも別の対象になり、古い判定は合わなくなる。
 pub const IDENTITY_VERSION: u32 = 1;
 
-/// 値オブジェクト Subject（判定の対象）。判定が答える相手を、4 つのハッシュまたは値で決める。
+/// 値オブジェクト JudgmentTarget（判定の対象）。判定が答える相手を、4 つのハッシュまたは値で決める。
 ///
 /// - 尋ねた内容：具体スキーマ全体（参照先の定義の全部を含む）の正規化したハッシュと rule の id から決まるハッシュ
 /// - path：文書の path
@@ -26,23 +26,23 @@ pub const IDENTITY_VERSION: u32 = 1;
 ///
 /// 識別関数に版（`IDENTITY_VERSION`）を付ける。JSON は正規化してからハッシュを取るので、字下げ ・ 空白 ・ キーの並びには依らない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Subject {
+pub struct JudgmentTarget {
     version: u32,
     query: [u8; 32],
     rule_id: Arc<str>,
     path: Path,
-    location: Pointer,
+    instance_location: Pointer,
     value: [u8; 32],
 }
 
-impl Subject {
+impl JudgmentTarget {
     /// 現在の版の対象を作る。
     /// `rule_id` は尋ねた内容のハッシュに混ざっている rule の id で、読む側が rule を示せるように持つ。
     pub fn new(
         query: ContentHash,
         rule_id: &str,
         path: Path,
-        location: Pointer,
+        instance_location: Pointer,
         value: ContentHash,
     ) -> Self {
         Self::with_version(
@@ -50,7 +50,7 @@ impl Subject {
             query.to_digest(),
             Arc::from(rule_id),
             path,
-            location,
+            instance_location,
             value.to_digest(),
         )
     }
@@ -60,10 +60,17 @@ impl Subject {
         query: [u8; 32],
         rule_id: Arc<str>,
         path: Path,
-        location: Pointer,
+        instance_location: Pointer,
         value: [u8; 32],
     ) -> Self {
-        Self::with_version(IDENTITY_VERSION, query, rule_id, path, location, value)
+        Self::with_version(
+            IDENTITY_VERSION,
+            query,
+            rule_id,
+            path,
+            instance_location,
+            value,
+        )
     }
 
     fn with_version(
@@ -71,7 +78,7 @@ impl Subject {
         query: [u8; 32],
         rule_id: Arc<str>,
         path: Path,
-        location: Pointer,
+        instance_location: Pointer,
         value: [u8; 32],
     ) -> Self {
         Self {
@@ -79,7 +86,7 @@ impl Subject {
             query,
             rule_id,
             path,
-            location,
+            instance_location,
             value,
         }
     }
@@ -89,7 +96,7 @@ impl Subject {
     }
 
     /// 尋ねた内容のハッシュ。
-    pub fn query(&self) -> ContentHash {
+    pub fn query_hash(&self) -> ContentHash {
         ContentHash::from_digest(&self.query)
     }
 
@@ -113,12 +120,12 @@ impl Subject {
     }
 
     /// rule が当たる値の位置。
-    pub fn location(&self) -> &Pointer {
-        &self.location
+    pub fn instance_location(&self) -> &Pointer {
+        &self.instance_location
     }
 
     /// 値のハッシュ。
-    pub fn value(&self) -> ContentHash {
+    pub fn value_hash(&self) -> ContentHash {
         ContentHash::from_digest(&self.value)
     }
 
@@ -128,7 +135,7 @@ impl Subject {
         push_field(&mut bytes, &self.version.to_be_bytes());
         push_field(&mut bytes, &self.query);
         push_field(&mut bytes, self.path.as_str().as_bytes());
-        push_field(&mut bytes, self.location.as_str().as_bytes());
+        push_field(&mut bytes, self.instance_location.as_str().as_bytes());
         push_field(&mut bytes, &self.value);
         ContentHash::of(&bytes)
     }
@@ -137,11 +144,11 @@ impl Subject {
 /// 組ごとに判定の対象を作る。戻り値は `pairs` と同じ並びで、組を対象と組にして返す。
 /// 文書は 1 回だけ読み、木を 1 回だけ歩く（位置ごとに部分木を歩き直さない）。
 /// 文書が JSON でなければ `invalid_json`、組の rule が `concrete` に無ければ `convention_violation` の Failure を返す。
-pub fn subjects(
+pub fn judgment_targets(
     concrete: &Concrete,
     document: &Document,
     pairs: Vec<RulePair>,
-) -> Result<Vec<(RulePair, Subject)>, Failure> {
+) -> Result<Vec<(RulePair, JudgmentTarget)>, Failure> {
     let rules = concrete.rules_by_id();
     let mut related: Vec<&[Pointer]> = Vec::with_capacity(pairs.len());
     for pair in &pairs {
@@ -161,7 +168,7 @@ pub fn subjects(
     }
     let values = value_hashes(document, &pairs, &related)?;
     let mut queries: HashMap<String, ([u8; 32], Arc<str>)> = HashMap::new();
-    let made: Vec<(RulePair, Subject)> = pairs
+    let made: Vec<(RulePair, JudgmentTarget)> = pairs
         .into_iter()
         .zip(values)
         .map(|(pair, value)| {
@@ -174,14 +181,14 @@ pub fn subjects(
                     (query, rule_id)
                 }
             };
-            let subject = Subject::from_digests(
+            let target = JudgmentTarget::from_digests(
                 query,
                 rule_id,
                 document.path().clone(),
                 pair.instance_location().clone(),
                 value,
             );
-            (pair, subject)
+            (pair, target)
         })
         .collect();
     Ok(made)
@@ -297,7 +304,7 @@ mod tests {
     }
 
     fn id_of(concrete: &Concrete, text: &str, rule_id: &str, location: &str) -> ContentHash {
-        subjects(concrete, &doc(text), vec![pair(rule_id, location)])
+        judgment_targets(concrete, &doc(text), vec![pair(rule_id, location)])
             .unwrap()
             .remove(0)
             .1
@@ -401,7 +408,7 @@ mod tests {
         let text = r#"{"p":"x","q":"x","start":1}"#;
         let at_p = id_of(&concrete, text, "r1", "/p");
         let at_q = id_of(&concrete, text, "r1", "/q");
-        let other_path = subjects(
+        let other_path = judgment_targets(
             &concrete,
             &Document::new(Path::new("b.json").unwrap(), text.as_bytes().to_vec()),
             vec![pair("r1", "/p")],
@@ -507,7 +514,7 @@ mod tests {
     #[test]
     fn 識別関数の版が違えば_同じ入力でも別の対象() {
         let make = |version| {
-            Subject::with_version(
+            JudgmentTarget::with_version(
                 version,
                 [1; 32],
                 Arc::from("r"),
@@ -519,7 +526,7 @@ mod tests {
         };
         assert_ne!(make(IDENTITY_VERSION), make(IDENTITY_VERSION + 1));
         assert_eq!(
-            Subject::new(
+            JudgmentTarget::new(
                 ContentHash::of(b"q"),
                 "r",
                 Path::new("a.json").unwrap(),
@@ -542,14 +549,16 @@ mod tests {
 
     #[test]
     fn 文書が_json_でなければ_invalid_json() {
-        let failure = subjects(&schema(vec![]), &doc("{"), vec![pair("r1", "/p")]).unwrap_err();
+        let failure =
+            judgment_targets(&schema(vec![]), &doc("{"), vec![pair("r1", "/p")]).unwrap_err();
         assert_eq!(failure.code(), ErrorCode::InvalidJson);
         assert_eq!(failure.path(), "a.json");
     }
 
     #[test]
     fn 具体スキーマに無い_rule_の組は_convention_violation() {
-        let failure = subjects(&schema(vec![]), &doc("{}"), vec![pair("zz", "/p")]).unwrap_err();
+        let failure =
+            judgment_targets(&schema(vec![]), &doc("{}"), vec![pair("zz", "/p")]).unwrap_err();
         assert_eq!(failure.code(), ErrorCode::ConventionViolation);
         assert!(!failure.next_action().is_empty());
     }
@@ -558,9 +567,13 @@ mod tests {
     fn 組と同じ並びで_対象を返す() {
         let concrete = schema(vec![rule("r2", &[], &[])]);
         let pairs = vec![pair("r2", "/p"), pair("r1", "/p"), pair("r1", "")];
-        let made = subjects(&concrete, &doc(r#"{"p":"x","start":1}"#), pairs.clone()).unwrap();
+        let made =
+            judgment_targets(&concrete, &doc(r#"{"p":"x","start":1}"#), pairs.clone()).unwrap();
         let order: Vec<RulePair> = made.iter().map(|(p, _)| p.clone()).collect();
-        let locations: Vec<&str> = made.iter().map(|(_, s)| s.location().as_str()).collect();
+        let locations: Vec<&str> = made
+            .iter()
+            .map(|(_, s)| s.instance_location().as_str())
+            .collect();
         assert_eq!(order, pairs);
         assert_eq!(locations, ["/p", "/p", ""]);
     }

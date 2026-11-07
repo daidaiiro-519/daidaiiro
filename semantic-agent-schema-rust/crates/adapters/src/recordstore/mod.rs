@@ -10,9 +10,9 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
-    By, Change, ChangeOp, ContentHash, ErrorCode, Failure, IDENTITY_VERSION, Intent, Judgment,
-    OperationId, OperationKind, Path, Pointer, StoredOperation, Subject, Timestamp,
-    UnconfirmedIntent, Validation, Verdict, Violation,
+    Change, ChangeOp, ContentHash, ErrorCode, Failure, IDENTITY_VERSION, JudgedBy, Judgment,
+    JudgmentTarget, OperationId, OperationKind, OperationRecord, Path, Pointer, Timestamp,
+    UnconfirmedIntent, Validation, Verdict, Violation, WriteIntent,
 };
 
 /// ロックで待つ時間の既定。
@@ -178,17 +178,17 @@ fn violations_from_json(text: &str) -> Result<Vec<Violation>, Failure> {
 }
 
 fn judgment_from(
-    subject: Subject,
+    target: JudgmentTarget,
     verdict: &str,
     judged_by: &str,
     reason: &str,
 ) -> Result<Judgment, Failure> {
     let verdict = Verdict::parse(verdict).map_err(|_| corrupt("judgments.verdict", verdict))?;
-    let by = By::ALL
+    let by = JudgedBy::ALL
         .into_iter()
         .find(|by| by.as_str() == judged_by)
         .ok_or_else(|| corrupt("judgments.judged_by", judged_by))?;
-    Judgment::new(subject, verdict, by, reason).map_err(|_| corrupt("judgments.reason", reason))
+    Judgment::new(target, verdict, by, reason).map_err(|_| corrupt("judgments.reason", reason))
 }
 
 /// 32 バイトを `sha256:` ＋ 16進64桁のハッシュにする。32 バイトでなければ読めない記録として扱う。
@@ -246,7 +246,7 @@ impl Records for RecordStore {
         u64::try_from(sequence).map_err(|_| corrupt("sequences.seq", &sequence.to_string()))
     }
 
-    fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure> {
+    fn write_intent(&mut self, intent: &WriteIntent, at: Timestamp) -> Result<(), Failure> {
         let doing = "意図を書く";
         let transaction = self
             .connection
@@ -346,18 +346,18 @@ impl Records for RecordStore {
                 .prepare(schema::INSERT_JUDGMENT)
                 .map_err(|error| failure(&error, doing))?;
             for judgment in judgments {
-                let subject = judgment.subject();
+                let target = judgment.target();
                 let digest = judgment.id().to_digest();
                 written.insert(digest);
                 insert
                     .execute(params![
                         digest,
-                        subject.version(),
-                        subject.query_digest(),
-                        subject.rule_id(),
-                        subject.path().as_str(),
-                        subject.location().as_str(),
-                        subject.value_digest(),
+                        target.version(),
+                        target.query_digest(),
+                        target.rule_id(),
+                        target.path().as_str(),
+                        target.instance_location().as_str(),
+                        target.value_digest(),
                         judgment.verdict().as_str(),
                         judgment.by().as_str(),
                         judgment.reason(),
@@ -406,7 +406,7 @@ impl Records for RecordStore {
         transaction.commit().map_err(|error| failure(&error, doing))
     }
 
-    fn find(&self, subject: &Subject) -> Result<Option<Judgment>, Failure> {
+    fn find_judgment(&self, target: &JudgmentTarget) -> Result<Option<Judgment>, Failure> {
         let doing = "判定を引く";
         let row: Option<(String, String, String, String)> = self
             .connection
@@ -415,11 +415,11 @@ impl Records for RecordStore {
                 statement
                     .query_row(
                         params![
-                            subject.query_digest(),
-                            subject.path().as_str(),
-                            subject.location().as_str(),
-                            subject.value_digest(),
-                            subject.version()
+                            target.query_digest(),
+                            target.path().as_str(),
+                            target.instance_location().as_str(),
+                            target.value_digest(),
+                            target.version()
                         ],
                         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                     )
@@ -428,19 +428,19 @@ impl Records for RecordStore {
             .map_err(|error| failure(&error, doing))?;
         row.map(|(rule, verdict, judged_by, reason)| {
             // rule の id は、記録に書かれた値を読む。
-            let stored = Subject::new(
-                subject.query(),
+            let stored = JudgmentTarget::new(
+                target.query_hash(),
                 &rule,
-                subject.path().clone(),
-                subject.location().clone(),
-                subject.value(),
+                target.path().clone(),
+                target.instance_location().clone(),
+                target.value_hash(),
             );
             judgment_from(stored, &verdict, &judged_by, &reason)
         })
         .transpose()
     }
 
-    fn operation(&self, id: &OperationId) -> Result<StoredOperation, Failure> {
+    fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure> {
         let doing = "操作を読む";
         let connection = &self.connection;
         let head: Option<(String, String, String, i64)> = connection
@@ -478,7 +478,7 @@ impl Records for RecordStore {
             )
             .optional()
             .map_err(|error| failure(&error, doing))?;
-        Ok(StoredOperation {
+        Ok(OperationRecord {
             id: id.clone(),
             kind: kind_from(&kind)?,
             path: path_from(&path)?,
@@ -497,11 +497,11 @@ impl Records for RecordStore {
         })
     }
 
-    fn operations(
+    fn list_operations(
         &self,
         paths: &[Path],
         limit: Option<usize>,
-    ) -> Result<Vec<StoredOperation>, Failure> {
+    ) -> Result<Vec<OperationRecord>, Failure> {
         let doing = "操作の一覧を読む";
         let mut sql = String::from("SELECT id FROM operations");
         if !paths.is_empty() {
@@ -527,7 +527,7 @@ impl Records for RecordStore {
         for row in rows {
             ids.push(id_from(&row.map_err(|error| failure(&error, doing))?)?);
         }
-        ids.iter().map(|id| self.operation(id)).collect()
+        ids.iter().map(|id| self.find_operation(id)).collect()
     }
 
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {
@@ -570,7 +570,7 @@ impl Records for RecordStore {
 impl RecordStore {
     /// 検査用：Find の実行計画（`EXPLAIN QUERY PLAN` の出力の detail を行ごとに）。
     /// 索引が使われることを、時間でなく計画で確かめるために公開する。
-    pub fn find_plan(&self) -> Result<Vec<String>, Failure> {
+    pub fn find_judgment_plan(&self) -> Result<Vec<String>, Failure> {
         let doing = "実行計画を読む";
         let sql = format!("EXPLAIN QUERY PLAN {}", schema::FIND_JUDGMENT);
         let mut statement = self
@@ -646,14 +646,14 @@ impl RecordStore {
             if version != IDENTITY_VERSION {
                 return Err(corrupt("judgments.version", &version.to_string()));
             }
-            let subject = Subject::new(
+            let target = JudgmentTarget::new(
                 hash_from_blob("judgments.query", &query)?,
                 &rule,
                 path_from(&path)?,
                 Pointer::new(&location).map_err(|_| corrupt("judgments.location", &location))?,
                 hash_from_blob("judgments.value", &value)?,
             );
-            found.push(judgment_from(subject, &verdict, &judged_by, &reason)?);
+            found.push(judgment_from(target, &verdict, &judged_by, &reason)?);
         }
         Ok(found)
     }

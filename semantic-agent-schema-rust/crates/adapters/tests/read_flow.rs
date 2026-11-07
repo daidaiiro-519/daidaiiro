@@ -9,20 +9,20 @@ use common::TestDir;
 use semantic_agent_schema_adapters::clock::SystemClock;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_application::{
-    Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery,
-    SearchResponse, ValidateInput, create, judge, log, search_matches, search_requested,
-    search_where, validate,
+    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
+    SemanticValidateInput, ValidateInput, create, log, receive_matches, search_by_conditions,
+    search_requested, semantic_validate, validate,
 };
 use semantic_agent_schema_domain::{
-    Answer, ContentHash, Failure, OperationId, Path, Pointer, Verdict,
+    ContentHash, Failure, OperationId, Path, Pointer, ReceivedJudgment, Verdict,
 };
 use serde_json::{Value, json};
 
 const CONTENT: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
 
-fn invocation() -> Invocation {
-    Invocation {
-        schemas: vec!["schemas".to_owned()],
+fn next_commands() -> NextCommands {
+    NextCommands {
+        schema_directories: vec!["schemas".to_owned()],
     }
 }
 
@@ -41,7 +41,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
             sequence: 1,
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap()
@@ -57,7 +57,7 @@ fn validated(dir: &TestDir, sequence: u64) -> Result<Vec<Event>, Failure> {
         ValidateInput {
             sequence,
             path: path(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
 }
@@ -68,26 +68,26 @@ fn judged(
     hash: ContentHash,
     reason: &str,
 ) -> Result<Vec<Event>, Failure> {
-    judge(
+    semantic_validate(
         &dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
         &mut dir.records(),
         &SystemClock,
-        JudgeInput {
+        SemanticValidateInput {
             sequence,
             path: path(),
             response: JudgmentResponse {
                 hash,
-                judgments: vec![Answer {
-                    rule: "title-short".to_owned(),
+                judgments: vec![ReceivedJudgment {
+                    rule_id: "title-short".to_owned(),
                     instance_location: Pointer::new("/title").unwrap(),
                     verdict: Verdict::Verified,
                     reason: reason.to_owned(),
                 }],
             },
             model: "test-model".to_owned(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
 }
@@ -128,14 +128,14 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
     validated(&dir, 4).unwrap();
     let all = listed_log(
         &dir,
-        LogQuery::All {
+        LogQuery::List {
             paths: Vec::new(),
             limit: None,
         },
     );
     let detail = listed_log(
         &dir,
-        LogQuery::One(OperationId::new("semantic_validate:2").unwrap()),
+        LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
     );
     let summary: Vec<String> = all
         .iter()
@@ -215,7 +215,7 @@ fn 求めた組と合わない判定は_実物の記録にも保存されない(
     let stale = judged(&dir, 1, ContentHash::of(b"{}"), "r").unwrap_err();
     let judgments = listed_log(
         &dir,
-        LogQuery::All {
+        LogQuery::List {
             paths: Vec::new(),
             limit: None,
         },
@@ -237,14 +237,14 @@ fn 求めた組と合わない判定は_実物の記録にも保存されない(
 fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記録も変えない() {
     let dir = TestDir::new("read-flow-search");
     created(&dir);
-    let before = dir.records().operations(&[], None).unwrap().len();
+    let before = dir.records().list_operations(&[], None).unwrap().len();
     let range = vec![path()];
     let prompt = search_requested(
         &dir.documents(),
         &dir.schemas(),
         &range,
         "定例の会議はどれか",
-        &invocation(),
+        &next_commands(),
     )
     .unwrap();
     let hash = ContentHash::of(CONTENT.as_bytes());
@@ -258,11 +258,11 @@ fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記
         .to_string(),
     )
     .unwrap();
-    let by_question = search_matches(&dir.documents(), &range, &response).unwrap();
-    let by_condition = search_where(
+    let by_question = receive_matches(&dir.documents(), &range, &response).unwrap();
+    let by_condition = search_by_conditions(
         &dir.documents(),
         &range,
-        &[Condition {
+        &[SearchCondition {
             pointer: Pointer::new("/title").unwrap(),
             value: json!("定例会議"),
         }],
@@ -288,7 +288,7 @@ fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記
         ),
         (
             "記録は増えない",
-            dir.records().operations(&[], None).unwrap().len() == before,
+            dir.records().list_operations(&[], None).unwrap().len() == before,
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());

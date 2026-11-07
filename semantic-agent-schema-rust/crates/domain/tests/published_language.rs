@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use semantic_agent_schema_domain::{By, ErrorCode, Verdict, ids};
+use semantic_agent_schema_domain::{ErrorCode, JudgedBy, Verdict, ids};
 use serde_json::Value;
 
 const ERROR_CODES_JSON: &str = include_str!("../../../published-language/error-codes.json");
@@ -72,7 +72,7 @@ fn errorcode_の全値は_error_codes_json_の_code_と一致する() {
 #[test]
 fn ids_の定数は_ids_json_の_id_と一致する() {
     assert_eq!(
-        id_differences(&ids::ALL, &listed_ids()),
+        id_differences(&ids::SCHEMA_NAMES_AND_IDS, &listed_ids()),
         Vec::<String>::new()
     );
 }
@@ -88,7 +88,7 @@ fn errorcode_を1つ欠くと不一致が見つかる() {
 
 #[test]
 fn ids_の定数を1つ変えると不一致が見つかる() {
-    let mut changed = ids::ALL;
+    let mut changed = ids::SCHEMA_NAMES_AND_IDS;
     changed[0].1 = "urn:semantic-agent-schema:abstract:v2";
     assert_eq!(id_differences(&changed, &listed_ids()).len(), 2);
 }
@@ -118,7 +118,10 @@ fn verdict_の全値は_judgment_response_の_verdict_と一致する() {
 
 #[test]
 fn by_の全値は_event_の_judgment_の_by_と一致する() {
-    let domain: BTreeSet<String> = By::ALL.iter().map(|v| v.as_str().to_owned()).collect();
+    let domain: BTreeSet<String> = JudgedBy::ALL
+        .iter()
+        .map(|v| v.as_str().to_owned())
+        .collect();
     let listed = listed_enum(EVENT_JSON, "/$defs/judgment/properties/by/enum");
     assert_eq!(differences(&domain, &listed), Vec::<String>::new());
 }

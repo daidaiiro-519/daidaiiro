@@ -6,7 +6,7 @@ use crate::ports::Records;
 
 /// 確定のない意図を、`write_unconfirmed` の Failure の一覧にして返す（書いた順）。
 /// 自動では直さない。文書と記録のどちらが進んでいるかは、Failure の path の文書を読んで確かめる。
-pub fn unconfirmed_writes<R: Records>(records: &R) -> Result<Vec<Failure>, Failure> {
+pub fn unconfirmed_intent_failures<R: Records>(records: &R) -> Result<Vec<Failure>, Failure> {
     Ok(records
         .unconfirmed_intents()?
         .into_iter()

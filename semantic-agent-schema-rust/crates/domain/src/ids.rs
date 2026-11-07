@@ -14,7 +14,7 @@ pub const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitio
 pub const VOCABULARY: &str = "urn:semantic-agent-schema:vocabulary:v1";
 
 /// 全件。名前は ids.json のキー。
-pub const ALL: [(&str, &str); 12] = [
+pub const SCHEMA_NAMES_AND_IDS: [(&str, &str); 12] = [
     ("abstract", ABSTRACT),
     ("arguments", ARGUMENTS),
     ("design-system", DESIGN_SYSTEM),

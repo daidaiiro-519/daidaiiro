@@ -10,10 +10,10 @@ use std::path::Path as FsPath;
 use common::TestDir;
 use semantic_agent_schema_adapters::clock::SystemClock;
 use semantic_agent_schema_adapters::patcher::JsonPatcher;
-use semantic_agent_schema_adapters::rejection::{reject, template_instruction};
+use semantic_agent_schema_adapters::rejection::{rejection_for, template_instruction};
 use semantic_agent_schema_application::ports::Patcher;
 use semantic_agent_schema_application::{
-    CreateInput, Event, Invocation, UpdateInput, create, update,
+    CreateInput, Event, NextCommands, UpdateInput, create, update,
 };
 use semantic_agent_schema_domain::{ContentHash, ErrorCode, Failure, Path, Pointer, Violation};
 use serde_json::Value;
@@ -24,9 +24,9 @@ fn path(value: &str) -> Path {
     Path::new(value).unwrap()
 }
 
-fn invocation() -> Invocation {
-    Invocation {
-        schemas: vec!["schemas".to_owned()],
+fn next_commands() -> NextCommands {
+    NextCommands {
+        schema_directories: vec!["schemas".to_owned()],
     }
 }
 
@@ -73,7 +73,7 @@ fn mismatches(actual: &Value, expected: &Value) -> Vec<String> {
 fn rejection_mismatches(failure: Failure, scenario: &str, code: &str) -> Vec<String> {
     let expected = expected_rejection(scenario, code);
     let next = expected["/next"].as_str().unwrap_or("").to_owned();
-    let actual = Event::Rejected(reject(failure, next)).to_json();
+    let actual = Event::Rejected(rejection_for(failure, next)).to_json();
     mismatches(&actual, &expected)
 }
 
@@ -90,7 +90,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
             sequence: 1,
             path: path("memo.json"),
             content: MEMO.as_bytes().to_vec(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap();
@@ -106,7 +106,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
             path: path("memo.json"),
             expected: ContentHash::of(MEMO.as_bytes()),
             patch: r#"[{"op": "replace", "path": "/title", "value": ""}]"#.to_owned(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap_err();
@@ -146,7 +146,7 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
             path: path("missing.json"),
             expected: ContentHash::of(b""),
             patch: r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#.to_owned(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap_err();
@@ -169,7 +169,7 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
             sequence: 1,
             path: path("memo.json"),
             content: b"{\"$schema\": \"urn:example:memo:v1\"}".to_vec(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap_err();
@@ -201,7 +201,7 @@ fn 位置を持たない失敗の拒否は_位置のキーを持たない() {
         "Git の外".to_owned(),
         "Git の中で実行する",
     );
-    let event = Event::Rejected(reject(failure, "next".to_owned())).to_json();
+    let event = Event::Rejected(rejection_for(failure, "next".to_owned())).to_json();
     assert_eq!(
         (
             event.get("instanceLocation"),
@@ -214,7 +214,7 @@ fn 位置を持たない失敗の拒否は_位置のキーを持たない() {
 #[test]
 fn 失敗が次にすることを持たなければ_error_codes_json_の定型文が_instruction_になる() {
     let failure = Failure::new(ErrorCode::NotInGit, "", "Git の外".to_owned(), "");
-    let rejection = reject(failure, "next".to_owned());
+    let rejection = rejection_for(failure, "next".to_owned());
     assert_eq!(
         Some(rejection.instruction),
         template_instruction(ErrorCode::NotInGit)
@@ -230,7 +230,7 @@ fn 失敗が次にすることを持てば_それが_instruction_になる() {
         "個別の直し方",
     );
     assert_eq!(
-        reject(failure, "next".to_owned()).instruction,
+        rejection_for(failure, "next".to_owned()).instruction,
         "個別の直し方"
     );
 }

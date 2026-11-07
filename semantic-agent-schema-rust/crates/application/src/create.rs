@@ -1,14 +1,14 @@
 //! ユースケース create（作成）。
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, Intent, OperationId, OperationKind, Path, Write,
-    convention,
+    ContentHash, Document, ErrorCode, Failure, OperationId, OperationKind, Path, Write,
+    WriteIntent, convention,
 };
 
 use crate::assess::{assess, judgment_event};
-use crate::commands::Invocation;
 use crate::commit::{commit, violations_failure};
-use crate::event::{Event, Written};
+use crate::event::{Event, WriteResult};
+use crate::next_commands::NextCommands;
 use crate::ports::{Clock, Documents, Records, Schemas, Validator};
 use crate::prompt::schema_id_of;
 
@@ -21,7 +21,7 @@ pub struct CreateInput {
     pub path: Path,
     /// 書く内容。`$schema` が従う具体スキーマを指す。
     pub content: Vec<u8>,
-    pub invocation: Invocation,
+    pub next_commands: NextCommands,
 }
 
 /// 操作の id を `<種類>:<通し番号>` で作る。
@@ -67,11 +67,11 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(schemas, &document, &assessment, &input.invocation)?;
+    let request = judgment_event(schemas, &document, &assessment, &input.next_commands)?;
     let conformance = convention::check(document, &[])?;
     // まだ無いファイルの内容として、空の内容のハッシュを期待値にする。
     let write = Write::new(conformance, ContentHash::of(&[]));
-    let intent = Intent {
+    let intent = WriteIntent {
         id,
         kind: OperationKind::Create,
         path: input.path.clone(),
@@ -79,12 +79,12 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         changes: Vec::new(),
     };
     commit(documents, records, clock, &intent, &write)?;
-    let mut events = vec![Event::Created(Written {
-        id: input.sequence,
+    let mut events = vec![Event::Created(WriteResult {
+        sequence: input.sequence,
         path: input.path.clone(),
         schema_id,
         content_hash: write.document().hash().clone(),
-        next: input.invocation.semantic_validate(input.path.as_str()),
+        next: input.next_commands.semantic_validate(input.path.as_str()),
     })];
     events.extend(request);
     Ok(events)

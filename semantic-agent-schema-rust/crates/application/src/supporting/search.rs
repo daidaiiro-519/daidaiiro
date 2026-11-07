@@ -1,14 +1,14 @@
 //! ユースケース search（検索）。二段で行う。
 //! 問いで探すときは、依頼（`search_requested`：範囲の path とハッシュだけを渡す）→
-//! AI が探した matches の受け取り（`search_matches`：出どころを確かめる）。
-//! 条件で探すときは、一段（`search_where`：範囲の文書を読んで、すべての条件を満たすものを返す）。
+//! AI が探した matches の受け取り（`receive_matches`：出どころを確かめる）。
+//! 条件で探すときは、一段（`search_by_conditions`：範囲の文書を読んで、すべての条件を満たすものを返す）。
 //! どれも文書も記録も変えない。
 
 use semantic_agent_schema_domain::{ContentHash, Document, ErrorCode, Failure, Path, Pointer, ids};
 use serde_json::{Value, json};
 
-use crate::commands::Invocation;
 use crate::event::Event;
+use crate::next_commands::NextCommands;
 use crate::ports::{Documents, Schemas};
 use crate::prompt::not_found;
 use crate::subschema::Resource;
@@ -19,7 +19,7 @@ pub struct SearchPrompt {
     pub question: String,
     pub documents: Vec<(Path, ContentHash)>,
     /// AI が作って渡すものが従う JSON Schema の中身（search-response）。
-    pub response: Value,
+    pub response_schema: Value,
     pub next: String,
 }
 
@@ -33,7 +33,7 @@ impl SearchPrompt {
         json!({
             "question": self.question,
             "documents": documents,
-            "response": self.response,
+            "response": self.response_schema,
             "next": self.next,
         })
     }
@@ -41,7 +41,7 @@ impl SearchPrompt {
 
 /// 見つけた位置の 1 件。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Match {
+pub struct MatchedLocation {
     pub path: Path,
     /// 見つけた時点の文書のハッシュ。
     pub hash: ContentHash,
@@ -52,12 +52,12 @@ pub struct Match {
 
 /// 検索の結果。範囲の中だけを探した位置の一覧。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
+pub struct SearchResult {
     pub range: Vec<Path>,
-    pub matches: Vec<Match>,
+    pub matches: Vec<MatchedLocation>,
 }
 
-impl Found {
+impl SearchResult {
     pub(crate) fn to_json(&self) -> Value {
         let range: Vec<&str> = self.range.iter().map(Path::as_str).collect();
         let matches: Vec<Value> = self
@@ -81,14 +81,14 @@ impl Found {
 
 /// 条件 1 件。その位置の値が、`value` と同じであること。
 #[derive(Debug, Clone, PartialEq)]
-pub struct Condition {
+pub struct SearchCondition {
     pub pointer: Pointer,
     pub value: Value,
 }
 
 /// AI が返した matches の 1 件（search-response.schema.json の形）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchMatch {
+pub struct ResponseMatch {
     pub path: Path,
     pub hash: ContentHash,
     pub instance_location: Pointer,
@@ -98,7 +98,7 @@ pub struct SearchMatch {
 /// 検索の response。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchResponse {
-    pub matches: Vec<SearchMatch>,
+    pub matches: Vec<ResponseMatch>,
 }
 
 impl SearchResponse {
@@ -120,7 +120,7 @@ impl SearchResponse {
         let matches = items
             .iter()
             .map(match_of)
-            .collect::<Result<Vec<SearchMatch>, Failure>>()?;
+            .collect::<Result<Vec<ResponseMatch>, Failure>>()?;
         Ok(Self { matches })
     }
 }
@@ -134,13 +134,13 @@ fn shape(what: &str) -> Failure {
     )
 }
 
-fn match_of(item: &Value) -> Result<SearchMatch, Failure> {
+fn match_of(item: &Value) -> Result<ResponseMatch, Failure> {
     let text = |key: &str| {
         item.get(key)
             .and_then(Value::as_str)
             .ok_or_else(|| shape(&format!("matches の要素に {key} が無い")))
     };
-    Ok(SearchMatch {
+    Ok(ResponseMatch {
         path: Path::new(text("path")?)?,
         hash: ContentHash::parse(text("hash")?)?,
         instance_location: Pointer::new(text("instanceLocation")?)?,
@@ -191,7 +191,7 @@ pub fn search_requested<D: Documents, S: Schemas>(
     schemas: &S,
     paths: &[Path],
     question: &str,
-    invocation: &Invocation,
+    next_commands: &NextCommands,
 ) -> Result<Event, Failure> {
     require_range(paths)?;
     if question.is_empty() {
@@ -204,12 +204,12 @@ pub fn search_requested<D: Documents, S: Schemas>(
         .iter()
         .map(|path| read_document(documents, path).map(|d| (path.clone(), d.hash().clone())))
         .collect::<Result<Vec<_>, Failure>>()?;
-    let response = Resource::parse(&schemas.definition(ids::SEARCH_RESPONSE)?)?.value;
+    let response_schema = Resource::parse(&schemas.definition(ids::SEARCH_RESPONSE)?)?.value;
     Ok(Event::SearchRequested(SearchPrompt {
         question: question.to_owned(),
         documents: listed,
-        response,
-        next: invocation.search_matches(paths),
+        response_schema,
+        next: next_commands.search_matches(paths),
     }))
 }
 
@@ -218,10 +218,10 @@ pub fn search_requested<D: Documents, S: Schemas>(
 ///
 /// 事前：範囲の文書が作成済みである。事後：文書も記録も変わらない。
 /// 文書は 1 件ずつ読み、読み終えた文書は持たない。
-pub fn search_where<D: Documents>(
+pub fn search_by_conditions<D: Documents>(
     documents: &D,
     paths: &[Path],
-    conditions: &[Condition],
+    conditions: &[SearchCondition],
 ) -> Result<Event, Failure> {
     require_range(paths)?;
     if conditions.is_empty() {
@@ -238,7 +238,7 @@ pub fn search_where<D: Documents>(
             .iter()
             .all(|condition| value.pointer(condition.pointer.as_str()) == Some(&condition.value));
         if satisfied {
-            matches.extend(conditions.iter().map(|condition| Match {
+            matches.extend(conditions.iter().map(|condition| MatchedLocation {
                 path: path.clone(),
                 hash: document.hash().clone(),
                 instance_location: condition.pointer.clone(),
@@ -246,7 +246,7 @@ pub fn search_where<D: Documents>(
             }));
         }
     }
-    Ok(Event::Found(Found {
+    Ok(Event::Found(SearchResult {
         range: paths.to_vec(),
         matches,
     }))
@@ -258,7 +258,7 @@ pub fn search_where<D: Documents>(
 /// 事前：問いで探す prompt を返してある。事後：文書も記録も変わらない。
 /// 失敗：範囲の外の path ・ 文書に無い instance location ・ 空の理由は `response_mismatch`、
 /// ハッシュがいまの内容と違えば `hash_mismatch`。1 件でも違えば、何も返さない。
-pub fn search_matches<D: Documents>(
+pub fn receive_matches<D: Documents>(
     documents: &D,
     paths: &[Path],
     response: &SearchResponse,
@@ -278,7 +278,7 @@ pub fn search_matches<D: Documents>(
     }
     let mut matches = Vec::with_capacity(response.matches.len());
     for path in paths {
-        let wanted: Vec<&SearchMatch> = response
+        let wanted: Vec<&ResponseMatch> = response
             .matches
             .iter()
             .filter(|found| &found.path == path)
@@ -294,20 +294,20 @@ pub fn search_matches<D: Documents>(
     }
     // 返す並びは、response の並びのまま。
     for found in &response.matches {
-        matches.push(Match {
+        matches.push(MatchedLocation {
             path: found.path.clone(),
             hash: found.hash.clone(),
             instance_location: found.instance_location.clone(),
             reason: Some(found.reason.clone()),
         });
     }
-    Ok(Event::Found(Found {
+    Ok(Event::Found(SearchResult {
         range: paths.to_vec(),
         matches,
     }))
 }
 
-fn check_origin(document: &Document, value: &Value, found: &SearchMatch) -> Result<(), Failure> {
+fn check_origin(document: &Document, value: &Value, found: &ResponseMatch) -> Result<(), Failure> {
     document.verify_hash(&found.hash)?;
     if value.pointer(found.instance_location.as_str()).is_none() {
         return Err(Failure::new(

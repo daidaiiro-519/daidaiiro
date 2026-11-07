@@ -7,25 +7,27 @@ mod common;
 use common::TestDir;
 use semantic_agent_schema_adapters::clock::SystemClock;
 use semantic_agent_schema_adapters::patcher::JsonPatcher;
-use semantic_agent_schema_adapters::rejection::reject;
+use semantic_agent_schema_adapters::rejection::rejection_for;
 use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Records, Validator};
 use semantic_agent_schema_application::{
-    Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery, UpdateInput,
-    ValidateInput, create, generation_requested, judge, log, search_requested, search_where,
-    unconfirmed_writes, update, update_requested, validate,
+    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition,
+    SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
+    search_by_conditions, search_requested, semantic_validate, unconfirmed_intent_failures, update,
+    update_requested, validate,
 };
 use semantic_agent_schema_domain::{
-    Answer, ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Verdict, Violation, ids,
+    ContentHash, Document, ErrorCode, OperationId, Path, Pointer, ReceivedJudgment, Verdict,
+    Violation, ids,
 };
 
 const CONTENT: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
 const UPDATED: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n";
 const PATCH: &str = r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#;
 
-fn invocation() -> Invocation {
-    Invocation {
-        schemas: vec!["schemas".to_owned()],
+fn next_commands() -> NextCommands {
+    NextCommands {
+        schema_directories: vec!["schemas".to_owned()],
     }
 }
 
@@ -47,7 +49,7 @@ fn create_memo(
             sequence,
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
 }
@@ -69,7 +71,7 @@ fn update_memo(
             path: path(),
             expected: ContentHash::of(expected.as_bytes()),
             patch: PATCH.to_owned(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
 }
@@ -94,8 +96,8 @@ fn 作成して更新すると_文書と記録とイベントが実物でそろ�
     let after_create = dir.read("memo.json");
     let updated = update_memo(&dir, 1, CONTENT).unwrap();
     let records = dir.records();
-    let create_record = records.operation(&operation_id("create:1")).unwrap();
-    let update_record = records.operation(&operation_id("update:1")).unwrap();
+    let create_record = records.find_operation(&operation_id("create:1")).unwrap();
+    let update_record = records.find_operation(&operation_id("update:1")).unwrap();
     let problems = unmet(&[
         (
             "作成のイベントは created と judgment_requested",
@@ -137,7 +139,7 @@ fn 作成して更新すると_文書と記録とイベントが実物でそろ�
         ),
         (
             "確定のない意図は無い",
-            unconfirmed_writes(&records).unwrap().is_empty(),
+            unconfirmed_intent_failures(&records).unwrap().is_empty(),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -159,7 +161,9 @@ fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変�
         ),
         (
             "更新の記録は無い",
-            dir.records().operation(&operation_id("update:1")).is_err(),
+            dir.records()
+                .find_operation(&operation_id("update:1"))
+                .is_err(),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -225,7 +229,7 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
             &dir.schemas(),
             &path(),
             "urn:example:memo:v1",
-            &invocation(),
+            &next_commands(),
         )
         .unwrap(),
     );
@@ -241,13 +245,13 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
             &dir.schemas(),
             &path(),
             &[violation],
-            &invocation(),
+            &next_commands(),
         )
         .unwrap(),
     );
     events.extend(read_events(dir));
     let failure = update_memo(dir, 2, CONTENT).unwrap_err();
-    events.push(Event::Rejected(reject(
+    events.push(Event::Rejected(rejection_for(
         failure,
         "semantic-agent-schema update memo.json".to_owned(),
     )));
@@ -267,31 +271,31 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         ValidateInput {
             sequence: 1,
             path: path(),
-            invocation: invocation(),
+            next_commands: next_commands(),
         },
     )
     .unwrap();
     events.extend(
-        judge(
+        semantic_validate(
             &dir.documents(),
             &dir.schemas(),
             &dir.schemas(),
             &mut dir.records(),
             &SystemClock,
-            JudgeInput {
+            SemanticValidateInput {
                 sequence: 2,
                 path: path(),
                 response: JudgmentResponse {
                     hash: hash.clone(),
-                    judgments: vec![Answer {
-                        rule: "title-short".to_owned(),
+                    judgments: vec![ReceivedJudgment {
+                        rule_id: "title-short".to_owned(),
                         instance_location: Pointer::new("/title").unwrap(),
                         verdict: Verdict::Violated,
                         reason: "長すぎる".to_owned(),
                     }],
                 },
                 model: "test-model".to_owned(),
-                invocation: invocation(),
+                next_commands: next_commands(),
             },
         )
         .unwrap(),
@@ -303,15 +307,15 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
             &dir.schemas(),
             &range,
             "問い",
-            &invocation(),
+            &next_commands(),
         )
         .unwrap(),
     );
     events.push(
-        search_where(
+        search_by_conditions(
             &dir.documents(),
             &range,
-            &[Condition {
+            &[SearchCondition {
                 pointer: Pointer::new("/title").unwrap(),
                 value: serde_json::json!("週次会議"),
             }],
@@ -321,7 +325,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
     events.extend(
         log(
             &dir.records(),
-            LogQuery::All {
+            LogQuery::List {
                 paths: Vec::new(),
                 limit: None,
             },
@@ -332,7 +336,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
     events.extend(
         log(
             &dir.records(),
-            LogQuery::One(OperationId::new("semantic_validate:2").unwrap()),
+            LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
         )
         .unwrap()
         .events,

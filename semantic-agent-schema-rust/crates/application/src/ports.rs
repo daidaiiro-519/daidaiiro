@@ -1,8 +1,8 @@
 //! 出ていく側のポート。引数と戻り値は、domain の型か std の型だけにする。
 
 use semantic_agent_schema_domain::{
-    Change, Document, Failure, Intent, Judgment, OperationId, Path, PromptPair, SchemaDefinition,
-    StoredOperation, Subject, Timestamp, UnconfirmedIntent, Validation, Violation,
+    Change, Document, Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path,
+    PromptPair, SchemaDefinition, Timestamp, UnconfirmedIntent, Validation, Violation, WriteIntent,
 };
 
 /// スキーマの検査。スキーマは `$id` で指す。
@@ -35,7 +35,7 @@ pub trait Records {
     fn next_sequence(&mut self) -> Result<u64, Failure>;
 
     /// 書く操作の意図を書く。文書を書く前に呼ぶ。同じ操作の id が在れば失敗する。
-    fn write_intent(&mut self, intent: &Intent, at: Timestamp) -> Result<(), Failure>;
+    fn write_intent(&mut self, intent: &WriteIntent, at: Timestamp) -> Result<(), Failure>;
 
     /// 意図に対する確定を書く。意図が無い操作の id なら `operation_not_found`。
     fn write_confirmation(&mut self, id: &OperationId, at: Timestamp) -> Result<(), Failure>;
@@ -53,18 +53,18 @@ pub trait Records {
     ) -> Result<(), Failure>;
 
     /// 判定を対象で引く。同じ対象の判定が複数あれば、後に追記したものを返す。
-    fn find(&self, subject: &Subject) -> Result<Option<Judgment>, Failure>;
+    fn find_judgment(&self, target: &JudgmentTarget) -> Result<Option<Judgment>, Failure>;
 
     /// 操作を id で引く。無ければ `operation_not_found`。
-    fn operation(&self, id: &OperationId) -> Result<StoredOperation, Failure>;
+    fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure>;
 
     /// 操作を新しい順に返す。`paths` が空ならすべての path、空でなければその path の操作だけ。
     /// `limit` が `None` なら件数を絞らない。
-    fn operations(
+    fn list_operations(
         &self,
         paths: &[Path],
         limit: Option<usize>,
-    ) -> Result<Vec<StoredOperation>, Failure>;
+    ) -> Result<Vec<OperationRecord>, Failure>;
 
     /// 確定のない意図の一覧を、書いた順に返す。
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure>;

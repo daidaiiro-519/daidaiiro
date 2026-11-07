@@ -1,41 +1,41 @@
 //! ユースケース log（記録の参照）。操作の記録と、その操作が参照した判定を返す。記録は変わらない。
 
 use semantic_agent_schema_domain::{
-    Change, ChangeOp, ContentHash, ErrorCode, Failure, Judgment, OperationId, OperationKind, Path,
-    StoredOperation, Timestamp,
+    Change, ChangeOp, ContentHash, ErrorCode, Failure, Judgment, OperationId, OperationKind,
+    OperationRecord, Path, Timestamp,
 };
 use serde_json::{Value, json};
 
 use crate::event::Event;
 use crate::ports::Records;
-use crate::unconfirmed::unconfirmed_writes;
+use crate::unconfirmed::unconfirmed_intent_failures;
 
 /// 何を見るか。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogQuery {
     /// 操作を新しい順に一覧する。`paths` が空ならすべて、`limit` が無ければ件数を絞らない。
-    All {
+    List {
         paths: Vec<Path>,
         limit: Option<usize>,
     },
     /// 操作 1 件を、変更か判定と一緒に返す。
-    One(OperationId),
+    ById(OperationId),
 }
 
 /// 1 件を指したときの詳細。書く操作は変更、検証は参照した判定。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Detail {
+pub enum OperationDetail {
     Changes(Vec<Change>),
     Judgments(Vec<Judgment>),
 }
 
 /// 操作の記録の 1 件（listed）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listed {
+pub struct ListedOperation {
     /// 操作のコマンド（create ・ update ・ validate）。
     pub command: &'static str,
     /// 操作の通し番号。
-    pub id: u64,
+    pub sequence: u64,
     pub path: Path,
     /// 操作の時刻（UTC、RFC 3339）。
     pub at: String,
@@ -43,15 +43,15 @@ pub struct Listed {
     /// 検証の記録の種類（validated ・ judged）。書く操作には無い。
     pub validation: Option<&'static str>,
     /// 1 件を指したときだけ持つ。
-    pub detail: Option<Detail>,
+    pub detail: Option<OperationDetail>,
 }
 
-impl Listed {
+impl ListedOperation {
     pub(crate) fn to_json(&self) -> Value {
         let mut object = json!({
             "event": "listed",
             "command": self.command,
-            "id": self.id,
+            "id": self.sequence,
             "path": self.path.as_str(),
             "at": self.at,
             "contentHash": self.content_hash.as_str(),
@@ -61,11 +61,11 @@ impl Listed {
                 map.insert("validation".to_owned(), json!(validation));
             }
             match &self.detail {
-                Some(Detail::Changes(changes)) => {
+                Some(OperationDetail::Changes(changes)) => {
                     let rows: Vec<Value> = changes.iter().map(change_json).collect();
                     map.insert("changes".to_owned(), Value::Array(rows));
                 }
-                Some(Detail::Judgments(judgments)) => {
+                Some(OperationDetail::Judgments(judgments)) => {
                     let rows: Vec<Value> = judgments.iter().map(judgment_json).collect();
                     map.insert("judgments".to_owned(), Value::Array(rows));
                 }
@@ -96,8 +96,8 @@ fn change_json(change: &Change) -> Value {
 
 fn judgment_json(judgment: &Judgment) -> Value {
     json!({
-        "rule": judgment.subject().rule_id(),
-        "instanceLocation": judgment.subject().location().as_str(),
+        "rule": judgment.target().rule_id(),
+        "instanceLocation": judgment.target().instance_location().as_str(),
         "verdict": judgment.verdict().as_str(),
         "by": judgment.by().as_str(),
         "reason": judgment.reason(),
@@ -106,7 +106,7 @@ fn judgment_json(judgment: &Judgment) -> Value {
 
 /// log の結果。
 #[derive(Debug, Clone, PartialEq)]
-pub struct Log {
+pub struct LogResult {
     /// 操作ごとの listed。
     pub events: Vec<Event>,
     /// 確定のない意図。書き込みの途中で止まった操作で、自動では直さない。
@@ -119,25 +119,25 @@ pub struct Log {
 /// 成功：操作の記録と、その操作が参照した判定が返る。判定は、操作が参照した時点のものを引いて返す。
 /// 後から同じ対象の判定が追記されても、過去の操作の判定は変わらない。確定のない意図があれば一緒に返す。
 /// 失敗：記録は変わらない。指した操作が無ければ `operation_not_found`。
-pub fn log<R: Records>(records: &R, query: LogQuery) -> Result<Log, Failure> {
+pub fn log<R: Records>(records: &R, query: LogQuery) -> Result<LogResult, Failure> {
     let events = match query {
-        LogQuery::All { paths, limit } => records
-            .operations(&paths, limit)?
+        LogQuery::List { paths, limit } => records
+            .list_operations(&paths, limit)?
             .iter()
             .map(|operation| listed(operation, false).map(Event::Listed))
             .collect::<Result<Vec<Event>, Failure>>()?,
-        LogQuery::One(id) => {
-            let operation = records.operation(&id)?;
+        LogQuery::ById(id) => {
+            let operation = records.find_operation(&id)?;
             vec![Event::Listed(listed(&operation, true)?)]
         }
     };
-    Ok(Log {
+    Ok(LogResult {
         events,
-        unconfirmed: unconfirmed_writes(records)?,
+        unconfirmed: unconfirmed_intent_failures(records)?,
     })
 }
 
-fn listed(operation: &StoredOperation, with_detail: bool) -> Result<Listed, Failure> {
+fn listed(operation: &OperationRecord, with_detail: bool) -> Result<ListedOperation, Failure> {
     let (command, validation) = match operation.kind {
         OperationKind::Create => ("create", None),
         OperationKind::Update => ("update", None),
@@ -145,12 +145,12 @@ fn listed(operation: &StoredOperation, with_detail: bool) -> Result<Listed, Fail
         OperationKind::SemanticValidate => ("validate", Some("judged")),
     };
     let detail = with_detail.then(|| match validation {
-        Some(_) => Detail::Judgments(operation.judgments.clone()),
-        None => Detail::Changes(operation.changes.clone()),
+        Some(_) => OperationDetail::Judgments(operation.judgments.clone()),
+        None => OperationDetail::Changes(operation.changes.clone()),
     });
-    Ok(Listed {
+    Ok(ListedOperation {
         command,
-        id: sequence_of(&operation.id)?,
+        sequence: sequence_of(&operation.id)?,
         path: operation.path.clone(),
         at: rfc3339(operation.at),
         content_hash: operation.document_hash.clone(),

@@ -3,25 +3,26 @@
 use std::collections::HashMap;
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, Failure, Judgment, RulePair, Subject, Verdict, coverage, subjects,
+    Concrete, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict, judgment_targets,
+    require_coverage,
 };
 
-use crate::commands::Invocation;
-use crate::event::{Counts, Event};
+use crate::event::{Event, VerdictCounts};
+use crate::next_commands::NextCommands;
 use crate::ports::{Records, Schemas, Validator};
 use crate::prompt::{Loaded, judgment_prompt};
-use crate::subschema::Subschema;
+use crate::subschema::PromptSubschema;
 
 /// 網羅の状況。
 pub(crate) struct Assessment {
-    pub counts: Counts,
+    pub counts: VerdictCounts,
     /// 判定が無い組。判定を求める組である。
     pub unjudged: Vec<RulePair>,
-    pub subschemas: Vec<Subschema>,
+    pub subschemas: Vec<PromptSubschema>,
     /// 適用される組と、その対象。具体スキーマでなければ空。
-    pub entries: Vec<(RulePair, Subject)>,
+    pub entries: Vec<(RulePair, JudgmentTarget)>,
     /// 組の対象に合う、記録の判定。
-    pub found: HashMap<Subject, Judgment>,
+    pub found: HashMap<JudgmentTarget, Judgment>,
     /// 判定を受け取る照合に使う具体スキーマ。具体スキーマでなければ `None`。
     pub concrete: Option<Concrete>,
 }
@@ -39,11 +40,11 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     let subschemas = loaded.subschemas();
     if !Concrete::is_concrete(loaded.root()) {
         return Ok(Assessment {
-            counts: Counts {
+            counts: VerdictCounts {
                 verified: 0,
                 violated: 0,
                 unverified: 0,
-                not_judged: 0,
+                unjudged: 0,
             },
             unjudged: Vec::new(),
             subschemas,
@@ -54,14 +55,14 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     }
     let concrete = Concrete::new(loaded.root(), &loaded.definitions)?;
     let prompt_pairs = validator.evaluate(schema_id, document)?;
-    let entries = subjects(&concrete, document, concrete.pairs(&prompt_pairs))?;
-    let mut found: HashMap<Subject, Judgment> = HashMap::new();
-    for (_, subject) in &entries {
-        if let Some(judgment) = records.find(subject)? {
-            found.insert(subject.clone(), judgment);
+    let entries = judgment_targets(&concrete, document, concrete.pairs(&prompt_pairs))?;
+    let mut found: HashMap<JudgmentTarget, Judgment> = HashMap::new();
+    for (_, target) in &entries {
+        if let Some(judgment) = records.find_judgment(target)? {
+            found.insert(target.clone(), judgment);
         }
     }
-    let state = coverage(&entries, |subject| found.get(subject));
+    let state = require_coverage(&entries, |target| found.get(target));
     let counted = |verdict: Verdict| {
         found
             .values()
@@ -69,11 +70,11 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
             .count() as u64
     };
     Ok(Assessment {
-        counts: Counts {
+        counts: VerdictCounts {
             verified: counted(Verdict::Verified),
             violated: counted(Verdict::Violated),
             unverified: counted(Verdict::Unverified),
-            not_judged: state.unjudged() as u64,
+            unjudged: state.unjudged_count() as u64,
         },
         unjudged: state.unjudged_pairs().to_vec(),
         subschemas,
@@ -88,7 +89,7 @@ pub(crate) fn judgment_event<S: Schemas>(
     schemas: &S,
     document: &Document,
     assessment: &Assessment,
-    invocation: &Invocation,
+    next_commands: &NextCommands,
 ) -> Result<Option<Event>, Failure> {
     judgment_request(
         schemas,
@@ -96,7 +97,7 @@ pub(crate) fn judgment_event<S: Schemas>(
         &assessment.subschemas,
         &assessment.unjudged,
         assessment.counts,
-        invocation,
+        next_commands,
     )
 }
 
@@ -104,10 +105,10 @@ pub(crate) fn judgment_event<S: Schemas>(
 pub(crate) fn judgment_request<S: Schemas>(
     schemas: &S,
     document: &Document,
-    subschemas: &[Subschema],
+    subschemas: &[PromptSubschema],
     unjudged: &[RulePair],
-    counts: Counts,
-    invocation: &Invocation,
+    counts: VerdictCounts,
+    next_commands: &NextCommands,
 ) -> Result<Option<Event>, Failure> {
     if unjudged.is_empty() {
         return Ok(None);
@@ -118,7 +119,7 @@ pub(crate) fn judgment_request<S: Schemas>(
         document.hash(),
         subschemas,
         unjudged,
-        invocation,
+        next_commands,
     )?;
     Ok(Some(Event::JudgmentRequested { prompt, counts }))
 }

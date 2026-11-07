@@ -11,7 +11,7 @@ pub fn schema_names() -> impl Iterator<Item = &'static str> {
 }
 
 /// 名前から、`$id` を引く。
-pub fn id_of(name: &str) -> Option<&'static str> {
+pub fn id_by_name(name: &str) -> Option<&'static str> {
     generated::SCHEMAS
         .iter()
         .find(|(candidate, _, _)| *candidate == name)

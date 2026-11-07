@@ -1,14 +1,14 @@
 //! ユースケース update（更新）。
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, Failure, Intent, OperationKind, Path, Write, convention,
+    ContentHash, Document, Failure, OperationKind, Path, Write, WriteIntent, convention,
 };
 
 use crate::assess::{assess, judgment_event};
-use crate::commands::Invocation;
 use crate::commit::{commit, violations_failure};
 use crate::create::operation_id;
-use crate::event::{Event, Written};
+use crate::event::{Event, WriteResult};
+use crate::next_commands::NextCommands;
 use crate::ports::{Clock, Documents, Patcher, Records, Schemas, Validator};
 use crate::prompt::{not_found, schema_id_of};
 
@@ -22,7 +22,7 @@ pub struct UpdateInput {
     pub expected: ContentHash,
     /// JSON Patch（RFC 6902）の文書の文字列。
     pub patch: String,
-    pub invocation: Invocation,
+    pub next_commands: NextCommands,
 }
 
 /// 文書を更新する。
@@ -54,10 +54,10 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(schemas, &document, &assessment, &input.invocation)?;
+    let request = judgment_event(schemas, &document, &assessment, &input.next_commands)?;
     let conformance = convention::check(document, &[])?;
     let write = Write::new(conformance, input.expected.clone());
-    let intent = Intent {
+    let intent = WriteIntent {
         id,
         kind: OperationKind::Update,
         path: input.path.clone(),
@@ -65,12 +65,12 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
         changes: patched.changes,
     };
     commit(documents, records, clock, &intent, &write)?;
-    let mut events = vec![Event::Updated(Written {
-        id: input.sequence,
+    let mut events = vec![Event::Updated(WriteResult {
+        sequence: input.sequence,
         path: input.path.clone(),
         schema_id,
         content_hash: write.document().hash().clone(),
-        next: input.invocation.semantic_validate(input.path.as_str()),
+        next: input.next_commands.semantic_validate(input.path.as_str()),
     })];
     events.extend(request);
     Ok(events)

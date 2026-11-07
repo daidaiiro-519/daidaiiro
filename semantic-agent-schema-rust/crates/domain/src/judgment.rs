@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::failure::{ErrorCode, Failure};
 use crate::hash::ContentHash;
-use crate::subject::Subject;
+use crate::judgment_target::JudgmentTarget;
 
 /// 判定の結論。値は judgment-response.schema.json の `verdict` の enum と同じ（試験が一致を確かめる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -44,20 +44,20 @@ impl Verdict {
 
 /// 判定した者。値は event.schema.json の judgment の `by` の enum と同じ（試験が一致を確かめる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum By {
+pub enum JudgedBy {
     /// 機械的な検証。
     Machine,
     /// AI の判定。
     Ai,
 }
 
-impl By {
-    pub const ALL: [By; 2] = [By::Machine, By::Ai];
+impl JudgedBy {
+    pub const ALL: [JudgedBy; 2] = [JudgedBy::Machine, JudgedBy::Ai];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            By::Machine => "machine",
-            By::Ai => "ai",
+            JudgedBy::Machine => "machine",
+            JudgedBy::Ai => "ai",
         }
     }
 }
@@ -89,19 +89,24 @@ impl fmt::Display for JudgmentId {
     }
 }
 
-/// 値オブジェクト Judgment。判定の対象（`Subject`）についての、変わらない事実。
+/// 値オブジェクト Judgment。判定の対象（`JudgmentTarget`）についての、変わらない事実。
 /// 守る不変条件は、reason が空でないこと（response の schema も minLength 1 を求める）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Judgment {
-    subject: Subject,
+    target: JudgmentTarget,
     verdict: Verdict,
-    by: By,
+    by: JudgedBy,
     reason: String,
 }
 
 impl Judgment {
     /// reason が空なら `response_mismatch` の Failure を返す。
-    pub fn new(subject: Subject, verdict: Verdict, by: By, reason: &str) -> Result<Self, Failure> {
+    pub fn new(
+        target: JudgmentTarget,
+        verdict: Verdict,
+        by: JudgedBy,
+        reason: &str,
+    ) -> Result<Self, Failure> {
         if reason.is_empty() {
             return Err(Failure::new(
                 ErrorCode::ResponseMismatch,
@@ -111,22 +116,22 @@ impl Judgment {
             ));
         }
         Ok(Self {
-            subject,
+            target,
             verdict,
             by,
             reason: reason.to_owned(),
         })
     }
 
-    pub fn subject(&self) -> &Subject {
-        &self.subject
+    pub fn target(&self) -> &JudgmentTarget {
+        &self.target
     }
 
     pub fn verdict(&self) -> Verdict {
         self.verdict
     }
 
-    pub fn by(&self) -> By {
+    pub fn by(&self) -> JudgedBy {
         self.by
     }
 
@@ -137,7 +142,7 @@ impl Judgment {
     /// 対象と内容から決まる id。
     pub fn id(&self) -> JudgmentId {
         let mut bytes = Vec::new();
-        push_field(&mut bytes, self.subject.id().as_str().as_bytes());
+        push_field(&mut bytes, self.target.id().as_str().as_bytes());
         push_field(&mut bytes, self.verdict.as_str().as_bytes());
         push_field(&mut bytes, self.by.as_str().as_bytes());
         push_field(&mut bytes, self.reason.as_bytes());
@@ -157,8 +162,8 @@ mod tests {
     use crate::path::Path;
     use crate::pointer::Pointer;
 
-    fn subject(value: &[u8]) -> Subject {
-        Subject::new(
+    fn target(value: &[u8]) -> JudgmentTarget {
+        JudgmentTarget::new(
             ContentHash::of(b"query"),
             "rule",
             Path::new("a.json").unwrap(),
@@ -186,20 +191,20 @@ mod tests {
 
     #[test]
     fn reason_が空の判定は作れない() {
-        let failure = Judgment::new(subject(b"1"), Verdict::Verified, By::Ai, "").unwrap_err();
+        let failure = Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Ai, "").unwrap_err();
         assert_eq!(failure.code(), ErrorCode::ResponseMismatch);
         assert!(!failure.next_action().is_empty());
     }
 
     #[test]
     fn 判定の_id_は_対象と内容で決まる() {
-        let base = Judgment::new(subject(b"1"), Verdict::Verified, By::Ai, "ok").unwrap();
-        let same = Judgment::new(subject(b"1"), Verdict::Verified, By::Ai, "ok").unwrap();
+        let base = Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Ai, "ok").unwrap();
+        let same = Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Ai, "ok").unwrap();
         let others = [
-            Judgment::new(subject(b"2"), Verdict::Verified, By::Ai, "ok").unwrap(),
-            Judgment::new(subject(b"1"), Verdict::Violated, By::Ai, "ok").unwrap(),
-            Judgment::new(subject(b"1"), Verdict::Verified, By::Machine, "ok").unwrap(),
-            Judgment::new(subject(b"1"), Verdict::Verified, By::Ai, "ng").unwrap(),
+            Judgment::new(target(b"2"), Verdict::Verified, JudgedBy::Ai, "ok").unwrap(),
+            Judgment::new(target(b"1"), Verdict::Violated, JudgedBy::Ai, "ok").unwrap(),
+            Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Machine, "ok").unwrap(),
+            Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Ai, "ng").unwrap(),
         ];
         let same_ids: Vec<usize> = others
             .iter()
@@ -213,7 +218,7 @@ mod tests {
 
     #[test]
     fn 判定の_id_は_parse_で戻り_形が違えば_hash_malformed() {
-        let id = Judgment::new(subject(b"1"), Verdict::Verified, By::Ai, "ok")
+        let id = Judgment::new(target(b"1"), Verdict::Verified, JudgedBy::Ai, "ok")
             .unwrap()
             .id();
         assert_eq!(JudgmentId::parse(id.as_str()), Ok(id));

@@ -9,8 +9,8 @@ use rusqlite::{Connection, types::ValueRef};
 use semantic_agent_schema_adapters::recordstore::RecordStore;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
-    By, Change, ContentHash, Document, ErrorCode, Intent, Judgment, OperationId, OperationKind,
-    Path, Pointer, RulePair, Subject, Timestamp, Validation, Verdict, Violation,
+    Change, ContentHash, Document, ErrorCode, JudgedBy, Judgment, JudgmentTarget, OperationId,
+    OperationKind, Path, Pointer, RulePair, Timestamp, Validation, Verdict, Violation, WriteIntent,
 };
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -60,8 +60,8 @@ fn operation(value: &str) -> OperationId {
     OperationId::new(value).unwrap()
 }
 
-fn subject(query: &str, file: &str, location: &str, value: &str) -> Subject {
-    Subject::new(
+fn target(query: &str, file: &str, location: &str, value: &str) -> JudgmentTarget {
+    JudgmentTarget::new(
         ContentHash::of(query.as_bytes()),
         &format!("rule-{query}"),
         path(file),
@@ -71,18 +71,18 @@ fn subject(query: &str, file: &str, location: &str, value: &str) -> Subject {
 }
 
 /// 既定の対象。query は q、path は a.json、位置は /p、値は 1。
-fn base() -> Subject {
-    subject("q", "a.json", "/p", "1")
+fn base() -> JudgmentTarget {
+    target("q", "a.json", "/p", "1")
 }
 
-fn judgment(subject: Subject, verdict: Verdict, reason: &str) -> Judgment {
-    Judgment::new(subject, verdict, By::Ai, reason).unwrap()
+fn judgment(target: JudgmentTarget, verdict: Verdict, reason: &str) -> Judgment {
+    Judgment::new(target, verdict, JudgedBy::Ai, reason).unwrap()
 }
 
-fn pair_of(subject: &Subject) -> (RulePair, Subject) {
+fn pair_of(target: &JudgmentTarget) -> (RulePair, JudgmentTarget) {
     (
-        RulePair::new("r".to_owned(), subject.location().clone()),
-        subject.clone(),
+        RulePair::new("r".to_owned(), target.instance_location().clone()),
+        target.clone(),
     )
 }
 
@@ -93,9 +93,9 @@ fn validation_of(
     violations: Vec<Violation>,
     judgments: &[Judgment],
 ) -> Validation {
-    let current: Vec<(RulePair, Subject)> = judgments
+    let current: Vec<(RulePair, JudgmentTarget)> = judgments
         .iter()
-        .map(|judgment| pair_of(judgment.subject()))
+        .map(|judgment| pair_of(judgment.target()))
         .collect();
     Validation::new(
         operation(id),
@@ -125,8 +125,8 @@ fn append(store: &mut RecordStore, id: &str, judgments: &[Judgment]) {
         .unwrap();
 }
 
-fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> Intent {
-    Intent {
+fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> WriteIntent {
+    WriteIntent {
         id: operation(id),
         kind: OperationKind::Update,
         path: path("a.json"),
@@ -295,7 +295,7 @@ fn 対象が同じなら当たる() {
     let mut store = dir.store();
     let stored = judgment(base(), Verdict::Violated, "理由");
     append(&mut store, "op-1", std::slice::from_ref(&stored));
-    assert_eq!(store.find(&base()).unwrap(), Some(stored));
+    assert_eq!(store.find_judgment(&base()).unwrap(), Some(stored));
 }
 
 #[test]
@@ -308,7 +308,9 @@ fn path_が違えば当たらない() {
         &[judgment(base(), Verdict::Verified, "r")],
     );
     assert_eq!(
-        store.find(&subject("q", "b.json", "/p", "1")).unwrap(),
+        store
+            .find_judgment(&target("q", "b.json", "/p", "1"))
+            .unwrap(),
         None
     );
 }
@@ -323,7 +325,9 @@ fn 位置が違えば当たらない() {
         &[judgment(base(), Verdict::Verified, "r")],
     );
     assert_eq!(
-        store.find(&subject("q", "a.json", "/q", "1")).unwrap(),
+        store
+            .find_judgment(&target("q", "a.json", "/q", "1"))
+            .unwrap(),
         None
     );
 }
@@ -338,7 +342,9 @@ fn 値が違えば当たらない() {
         &[judgment(base(), Verdict::Verified, "r")],
     );
     assert_eq!(
-        store.find(&subject("q", "a.json", "/p", "2")).unwrap(),
+        store
+            .find_judgment(&target("q", "a.json", "/p", "2"))
+            .unwrap(),
         None
     );
 }
@@ -353,7 +359,9 @@ fn 尋ねた内容が違えば当たらない() {
         &[judgment(base(), Verdict::Verified, "r")],
     );
     assert_eq!(
-        store.find(&subject("q2", "a.json", "/p", "1")).unwrap(),
+        store
+            .find_judgment(&target("q2", "a.json", "/p", "1"))
+            .unwrap(),
         None
     );
 }
@@ -369,7 +377,7 @@ fn 同じ対象の判定が複数あれば_後に追記したものを返す() {
     );
     let later = judgment(base(), Verdict::Violated, "後");
     append(&mut store, "op-2", std::slice::from_ref(&later));
-    assert_eq!(store.find(&base()).unwrap(), Some(later));
+    assert_eq!(store.find_judgment(&base()).unwrap(), Some(later));
 }
 
 #[test]
@@ -377,12 +385,12 @@ fn 操作から_参照した判定が参照した順に引ける() {
     let dir = TestDir::new();
     let mut store = dir.store();
     let judgments = [
-        judgment(subject("q", "a.json", "/b", "1"), Verdict::Verified, "b"),
-        judgment(subject("q", "a.json", "/a", "1"), Verdict::Violated, "a"),
+        judgment(target("q", "a.json", "/b", "1"), Verdict::Verified, "b"),
+        judgment(target("q", "a.json", "/a", "1"), Verdict::Violated, "a"),
     ];
     append(&mut store, "op-1", &judgments);
     assert_eq!(
-        store.operation(&operation("op-1")).unwrap().judgments,
+        store.find_operation(&operation("op-1")).unwrap().judgments,
         judgments
     );
 }
@@ -396,7 +404,7 @@ fn 同じ対象に_a_b_a_の順で書くと_最後の_a_を返す() {
     append(&mut store, "op-1", std::slice::from_ref(&a));
     append(&mut store, "op-2", std::slice::from_ref(&b));
     append(&mut store, "op-3", std::slice::from_ref(&a));
-    assert_eq!(store.find(&base()).unwrap(), Some(a));
+    assert_eq!(store.find_judgment(&base()).unwrap(), Some(a));
 }
 
 #[test]
@@ -408,9 +416,9 @@ fn 同じ判定を2回書いても_find_は同じ判定を返し_参照が引け
     append(&mut store, "op-2", &shared);
     assert_eq!(
         (
-            store.find(&base()).unwrap(),
-            store.operation(&operation("op-1")).unwrap().judgments,
-            store.operation(&operation("op-2")).unwrap().judgments,
+            store.find_judgment(&base()).unwrap(),
+            store.find_operation(&operation("op-1")).unwrap().judgments,
+            store.find_operation(&operation("op-2")).unwrap().judgments,
         ),
         (Some(shared[0].clone()), shared.to_vec(), shared.to_vec())
     );
@@ -449,7 +457,7 @@ fn 検証した操作は_違反と文書のハッシュと種類を読める() {
         &[],
     );
     store.append_validation(&validation, &[], "m", AT).unwrap();
-    let stored = store.operation(&operation("op-1")).unwrap();
+    let stored = store.find_operation(&operation("op-1")).unwrap();
     assert_eq!(
         (
             stored.kind,
@@ -480,7 +488,7 @@ fn 意図と確定と変更の1件を読める() {
     store
         .write_confirmation(&operation("op-1"), Timestamp(5))
         .unwrap();
-    let stored = store.operation(&operation("op-1")).unwrap();
+    let stored = store.find_operation(&operation("op-1")).unwrap();
     assert_eq!(
         (stored.intent_hash, stored.confirmed_at, stored.changes),
         (Some(written.content_hash), Some(Timestamp(5)), changes)
@@ -490,7 +498,7 @@ fn 意図と確定と変更の1件を読める() {
 #[test]
 fn 無い操作を引くと_operation_not_found() {
     let dir = TestDir::new();
-    let failure = dir.store().operation(&operation("none")).unwrap_err();
+    let failure = dir.store().find_operation(&operation("none")).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::OperationNotFound);
 }
 
@@ -578,7 +586,7 @@ fn 別の接続が書いた判定を_対象で引ける() {
     let reader = dir.store();
     let stored = judgment(base(), Verdict::Verified, "別の worktree");
     append(&mut writer, "op-1", std::slice::from_ref(&stored));
-    assert_eq!(reader.find(&base()).unwrap(), Some(stored));
+    assert_eq!(reader.find_judgment(&base()).unwrap(), Some(stored));
 }
 
 #[test]
@@ -586,14 +594,14 @@ fn 二つの接続が交互に書いても_互いの判定を読める() {
     let dir = TestDir::new();
     let mut first = dir.store();
     let mut second = dir.store();
-    let a = judgment(subject("q", "a.json", "/a", "1"), Verdict::Verified, "a");
-    let b = judgment(subject("q", "a.json", "/b", "1"), Verdict::Violated, "b");
+    let a = judgment(target("q", "a.json", "/a", "1"), Verdict::Verified, "a");
+    let b = judgment(target("q", "a.json", "/b", "1"), Verdict::Violated, "b");
     append(&mut first, "op-1", std::slice::from_ref(&a));
     append(&mut second, "op-2", std::slice::from_ref(&b));
     assert_eq!(
         (
-            first.find(a.subject()).unwrap(),
-            first.find(b.subject()).unwrap()
+            first.find_judgment(a.target()).unwrap(),
+            first.find_judgment(b.target()).unwrap()
         ),
         (Some(a), Some(b))
     );
@@ -604,13 +612,13 @@ fn 開き直しても_書いた判定が残る() {
     let dir = TestDir::new();
     let stored = judgment(base(), Verdict::Verified, "r");
     append(&mut dir.store(), "op-1", std::slice::from_ref(&stored));
-    assert_eq!(dir.store().find(&base()).unwrap(), Some(stored));
+    assert_eq!(dir.store().find_judgment(&base()).unwrap(), Some(stored));
 }
 
 #[test]
 fn find_は_対象の列の索引を使う() {
     let dir = TestDir::new();
-    let plan = dir.store().find_plan().unwrap().join("\n");
+    let plan = dir.store().find_judgment_plan().unwrap().join("\n");
     assert!(plan.contains("judgments_by_subject"), "{plan}");
 }
 
@@ -701,7 +709,7 @@ fn ロックが外れれば_同じ書き込みが通る() {
 }
 
 /// 操作の id の並び。
-fn ids_of(operations: &[semantic_agent_schema_domain::StoredOperation]) -> Vec<String> {
+fn ids_of(operations: &[semantic_agent_schema_domain::OperationRecord]) -> Vec<String> {
     operations.iter().map(|op| op.id.to_string()).collect()
 }
 
@@ -727,7 +735,7 @@ fn three_operations(dir: &TestDir) -> RecordStore {
 fn 操作の一覧は_追記した新しい順に返す() {
     let dir = TestDir::new();
     let store = three_operations(&dir);
-    let listed = store.operations(&[], None).unwrap();
+    let listed = store.list_operations(&[], None).unwrap();
     assert_eq!(ids_of(&listed), ["op-3", "op-2", "op-1"]);
 }
 
@@ -735,10 +743,10 @@ fn 操作の一覧は_追記した新しい順に返す() {
 fn 操作の一覧は_path_と件数で絞れる() {
     let dir = TestDir::new();
     let store = three_operations(&dir);
-    let on_a = store.operations(&[path("a.json")], None).unwrap();
-    let limited = store.operations(&[], Some(2)).unwrap();
-    let on_b_limited = store.operations(&[path("b.json")], Some(5)).unwrap();
-    let none = store.operations(&[path("c.json")], None).unwrap();
+    let on_a = store.list_operations(&[path("a.json")], None).unwrap();
+    let limited = store.list_operations(&[], Some(2)).unwrap();
+    let on_b_limited = store.list_operations(&[path("b.json")], Some(5)).unwrap();
+    let none = store.list_operations(&[path("c.json")], None).unwrap();
     assert_eq!(
         (
             ids_of(&on_a),
@@ -762,7 +770,7 @@ fn 操作の一覧は_参照した判定を読み_記録は変わらない() {
     let judgments = [judgment(base(), Verdict::Verified, "理由")];
     append(&mut store, "op-1", &judgments);
     let before = count(&dir.raw(), "operations");
-    let listed = store.operations(&[], None).unwrap();
+    let listed = store.list_operations(&[], None).unwrap();
     assert_eq!(
         (listed[0].judgments.clone(), count(&dir.raw(), "operations")),
         (judgments.to_vec(), before)
@@ -788,19 +796,19 @@ fn 保存した判定を引き直すと_rule_の_id_が同じ() {
     let stored = judgment(base(), Verdict::Verified, "理由");
     append(&mut store, "op-1", std::slice::from_ref(&stored));
     // 引く側の rule の id が違っても、記録に書かれた rule の id を返す。
-    let asked = Subject::new(
-        base().query(),
+    let asked = JudgmentTarget::new(
+        base().query_hash(),
         "別の-rule",
         path("a.json"),
         pointer("/p"),
-        base().value(),
+        base().value_hash(),
     );
-    let found = store.find(&asked).unwrap().unwrap();
-    let referenced = store.operation(&operation("op-1")).unwrap().judgments;
+    let found = store.find_judgment(&asked).unwrap().unwrap();
+    let referenced = store.find_operation(&operation("op-1")).unwrap().judgments;
     assert_eq!(
         (
-            found.subject().rule_id().to_owned(),
-            referenced[0].subject().rule_id().to_owned()
+            found.target().rule_id().to_owned(),
+            referenced[0].target().rule_id().to_owned()
         ),
         ("rule-q".to_owned(), "rule-q".to_owned())
     );
@@ -820,7 +828,7 @@ fn 既存の判定を参照しても_判定の行は増えず_参照の表には
             before,
             count(&dir.raw(), "judgments"),
             count(&dir.raw(), "operation_judgments"),
-            store.operation(&operation("op-3")).unwrap().judgments,
+            store.find_operation(&operation("op-3")).unwrap().judgments,
         ),
         (1, 1, 3, vec![stored])
     );
@@ -833,7 +841,7 @@ fn 新しく受け取った判定だけが_判定の行として増える() {
     let old = judgment(base(), Verdict::Verified, "古い");
     append(&mut store, "op-1", std::slice::from_ref(&old));
     let new = judgment(
-        subject("q2", "a.json", "/p", "1"),
+        target("q2", "a.json", "/p", "1"),
         Verdict::Violated,
         "新しい",
     );
@@ -851,7 +859,7 @@ fn 新しく受け取った判定だけが_判定の行として増える() {
     assert_eq!(
         (
             count(&dir.raw(), "judgments"),
-            store.operation(&operation("op-2")).unwrap().judgments,
+            store.find_operation(&operation("op-2")).unwrap().judgments,
         ),
         (2, both.to_vec())
     );

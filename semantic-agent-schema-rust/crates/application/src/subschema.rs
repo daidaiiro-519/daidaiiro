@@ -7,14 +7,14 @@ use serde_json::{Map, Value, json};
 
 /// x-prompt を持つサブスキーマ 1 件。
 #[derive(Debug, Clone, PartialEq)]
-pub struct Subschema {
+pub struct PromptSubschema {
     keyword_location: String,
     title: Option<String>,
     description: Option<String>,
     x_prompt: Value,
 }
 
-impl Subschema {
+impl PromptSubschema {
     /// `#` から始まるサブスキーマの位置。
     pub fn keyword_location(&self) -> &str {
         &self.keyword_location
@@ -112,7 +112,7 @@ const CHILDREN: [(&str, Kind); 21] = [
 ];
 
 /// x-prompt を持つサブスキーマを、`resources` の順（先頭が具体スキーマ自身）に集める。
-pub(crate) fn collect(resources: &[Resource]) -> Vec<Subschema> {
+pub(crate) fn collect(resources: &[Resource]) -> Vec<PromptSubschema> {
     let mut found = Vec::new();
     for (index, resource) in resources.iter().enumerate() {
         let prefix = location_prefix(index, &resource.id);
@@ -128,12 +128,12 @@ fn location_prefix(index: usize, id: &str) -> String {
     }
 }
 
-fn walk(node: &Value, pointer: &str, prefix: &str, found: &mut Vec<Subschema>) {
+fn walk(node: &Value, pointer: &str, prefix: &str, found: &mut Vec<PromptSubschema>) {
     let Some(object) = node.as_object() else {
         return;
     };
     if let Some(x_prompt) = object.get("x-prompt").filter(|value| value.is_object()) {
-        found.push(Subschema {
+        found.push(PromptSubschema {
             keyword_location: format!("{prefix}{pointer}"),
             title: string_of(object, "title"),
             description: string_of(object, "description"),
@@ -151,7 +151,7 @@ fn walk_children(
     kind: Kind,
     pointer: &str,
     prefix: &str,
-    found: &mut Vec<Subschema>,
+    found: &mut Vec<PromptSubschema>,
 ) {
     let Some(children) = object.get(keyword) else {
         return;

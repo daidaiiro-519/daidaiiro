@@ -2,24 +2,24 @@
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
 use semantic_agent_schema_domain::{
-    By, Change, ContentHash, ErrorCode, Failure, Judgment, OperationId, Path, Pointer, Timestamp,
-    Verdict,
+    Change, ContentHash, ErrorCode, Failure, JudgedBy, Judgment, OperationId, Path, Pointer,
+    Timestamp, Verdict,
 };
 
 use crate::ports::{Patched, Records};
-use crate::testing::{MEMO, Stage, World, memo, title_subject, unmet};
+use crate::testing::{MEMO, Stage, World, memo, title_target, unmet};
 use crate::{
-    CreateInput, Event, Invocation, Step, UpdateInput, create, generation_requested,
-    unconfirmed_writes, update, update_requested,
+    CreateInput, Event, NextCommands, PromptStep, UpdateInput, create, generation_requested,
+    unconfirmed_intent_failures, update, update_requested,
 };
 
 fn path() -> Path {
     Path::new("memo.json").unwrap()
 }
 
-fn invocation() -> Invocation {
-    Invocation {
-        schemas: vec!["schemas".to_owned()],
+fn next_commands() -> NextCommands {
+    NextCommands {
+        schema_directories: vec!["schemas".to_owned()],
     }
 }
 
@@ -28,7 +28,7 @@ fn create_input(sequence: u64, content: Vec<u8>) -> CreateInput {
         sequence,
         path: path(),
         content,
-        invocation: invocation(),
+        next_commands: next_commands(),
     }
 }
 
@@ -49,7 +49,7 @@ fn update_input(sequence: u64, expected: &[u8]) -> UpdateInput {
         path: path(),
         expected: ContentHash::of(expected),
         patch: "[]".to_owned(),
-        invocation: invocation(),
+        next_commands: next_commands(),
     }
 }
 
@@ -159,7 +159,7 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
         (
             "判定を求める組が rule と位置つきで返る",
             prompt_steps
-                == Some(vec![Step::Rule {
+                == Some(vec![PromptStep::Judge {
                     instance_location: Pointer::new("/title").unwrap(),
                     keyword_location: "#/properties/title".to_owned(),
                     rule: "title-short".to_owned(),
@@ -167,7 +167,7 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
         ),
         (
             "判定の数は判定が無い 1 件",
-            matches!(requested, Some(Event::JudgmentRequested { counts, .. }) if counts.not_judged == 1 && counts.verified == 0),
+            matches!(requested, Some(Event::JudgmentRequested { counts, .. }) if counts.unjudged == 1 && counts.verified == 0),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -179,9 +179,9 @@ fn 同じ対象の判定が記録にあれば_作成で判定を求める組は�
     let content = memo("定例会議");
     world.records.judgments.push(
         Judgment::new(
-            title_subject(&content),
+            title_target(&content),
             Verdict::Verified,
-            By::Ai,
+            JudgedBy::Ai,
             "20 文字以内",
         )
         .unwrap(),
@@ -292,7 +292,7 @@ fn 拒否のイベントは_位置があるときだけ位置を持つ() {
 
 /// 書き込みに失敗したあとの、文書と記録の状態の問題。`document_written` は、文書が新しい内容で在るべきか。
 fn after_failed_write(world: &World, document_written: bool) -> Vec<String> {
-    let reported = unconfirmed_writes(&world.records).unwrap();
+    let reported = unconfirmed_intent_failures(&world.records).unwrap();
     unmet(&[
         (
             "文書は無いか完全な内容で在る（書きかけが無い）",
@@ -365,7 +365,7 @@ fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確
         ),
         (
             "意図が未確定として報告される",
-            unconfirmed_writes(&world.records).unwrap().len() == 1,
+            unconfirmed_intent_failures(&world.records).unwrap().len() == 1,
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -460,7 +460,7 @@ fn 差分が当てられなければ_patch_not_applicable_で_文書は変わら
 fn 作成の_prompt_は_具体スキーマの_x_prompt_を_位置つきの_steps_にして_response_に具体スキーマを持つ()
  {
     let world = World::new();
-    let event = generation_requested(&world.schemas, &path(), MEMO, &invocation()).unwrap();
+    let event = generation_requested(&world.schemas, &path(), MEMO, &next_commands()).unwrap();
     let json = event.to_json();
     let locations: Vec<&str> = json["prompt"]["steps"]
         .as_array()
@@ -514,8 +514,13 @@ fn 参照先の定義は_作成の_prompt_の_response_に_defs_として取り�
         inner: world.schemas,
         reference: MEMO,
     };
-    let event =
-        generation_requested(&reference, &path(), "urn:example:order:v1", &invocation()).unwrap();
+    let event = generation_requested(
+        &reference,
+        &path(),
+        "urn:example:order:v1",
+        &next_commands(),
+    )
+    .unwrap();
     let json = event.to_json();
     let problems = unmet(&[
         (
@@ -568,7 +573,7 @@ fn 更新の_prompt_は_x_prompt_が当たった位置を_steps_にして_サブ
         &world.schemas,
         &path(),
         &[],
-        &invocation(),
+        &next_commands(),
     )
     .unwrap();
     let json = event.to_json();
@@ -614,7 +619,7 @@ fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_
         &world.schemas,
         &path(),
         &[violation],
-        &invocation(),
+        &next_commands(),
     )
     .unwrap();
     let json = event.to_json();
@@ -642,7 +647,7 @@ fn 確定のある操作は_未確定として報告されない() {
     let mut world = World::new();
     run_create(&mut world, create_input(1, memo("定例会議"))).unwrap();
     assert_eq!(
-        unconfirmed_writes(&world.records).unwrap(),
+        unconfirmed_intent_failures(&world.records).unwrap(),
         Vec::<Failure>::new()
     );
 }
