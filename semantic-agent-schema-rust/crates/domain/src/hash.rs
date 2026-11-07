@@ -46,7 +46,8 @@ impl ContentHash {
     }
 
     /// 内容のハッシュの 32 バイト。作るときに形を確かめてあるので、必ず取り出せる。
-    pub(crate) fn to_digest(&self) -> [u8; 32] {
+    /// 32 バイトの値。保存の列に、文字列でなくこの値を使える。
+    pub fn to_digest(&self) -> [u8; 32] {
         let hex = self.0.strip_prefix(PREFIX).unwrap_or_default().as_bytes();
         let nibble = |byte: u8| match byte {
             b'0'..=b'9' => byte - b'0',

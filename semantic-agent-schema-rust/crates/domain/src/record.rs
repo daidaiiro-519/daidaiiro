@@ -1,0 +1,53 @@
+//! 記録に書く・読む値。不変条件を持たない受動的なデータなので、フィールドは公開する。
+
+use crate::change::Change;
+use crate::hash::ContentHash;
+use crate::judgment::Judgment;
+use crate::path::Path;
+use crate::validation::{OperationId, OperationKind};
+use crate::violation::Violation;
+
+/// 時刻。UNIX 時刻の秒。現在時刻は呼び出し側が渡す（domain は現在時刻を読まない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Timestamp(pub i64);
+
+/// 書く操作の意図。文書を書く前に、記録へ先に書く。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Intent {
+    pub id: OperationId,
+    pub kind: OperationKind,
+    pub path: Path,
+    /// 書こうとする内容のハッシュ。
+    pub content_hash: ContentHash,
+    /// 位置ごとの変更の1件。作成なら空でよい。
+    pub changes: Vec<Change>,
+}
+
+/// 確定のない意図。意図の行だけが在り、確定の行が無い。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnconfirmedIntent {
+    pub id: OperationId,
+    pub kind: OperationKind,
+    pub path: Path,
+    pub content_hash: ContentHash,
+    pub at: Timestamp,
+}
+
+/// 記録から読んだ操作。判定は複製でなく参照で持ち、読むときに引く。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredOperation {
+    pub id: OperationId,
+    pub kind: OperationKind,
+    pub path: Path,
+    pub document_hash: ContentHash,
+    pub at: Timestamp,
+    /// 意図の行があれば、その内容のハッシュ。
+    pub intent_hash: Option<ContentHash>,
+    /// 確定の行があれば、その時刻。
+    pub confirmed_at: Option<Timestamp>,
+    pub changes: Vec<Change>,
+    /// 機械的な検証の結果。検証を追記していなければ空。
+    pub violations: Vec<Violation>,
+    /// 参照した判定。参照した順。
+    pub judgments: Vec<Judgment>,
+}

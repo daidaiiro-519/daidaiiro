@@ -50,6 +50,18 @@ pub enum OperationKind {
 }
 
 impl OperationKind {
+    pub const ALL: [OperationKind; 4] = [
+        OperationKind::Create,
+        OperationKind::Update,
+        OperationKind::Validate,
+        OperationKind::SemanticValidate,
+    ];
+
+    /// `as_str` の逆。どれでもなければ None。
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == value)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             OperationKind::Create => "create",
@@ -219,6 +231,16 @@ mod tests {
             ErrorCode::ArgumentsInvalid
         );
         assert_eq!(operation().as_str(), "op-1");
+    }
+
+    #[test]
+    fn 操作の種類は_文字列から戻せ_知らない文字列は_none() {
+        let kinds: Vec<Option<OperationKind>> = OperationKind::ALL
+            .into_iter()
+            .map(|kind| OperationKind::parse(kind.as_str()))
+            .collect();
+        assert_eq!(kinds, OperationKind::ALL.map(Some));
+        assert_eq!(OperationKind::parse("x"), None);
     }
 
     #[test]

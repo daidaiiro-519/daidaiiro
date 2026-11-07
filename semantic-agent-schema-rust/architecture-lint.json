@@ -9,12 +9,14 @@
     {"name": "serde_json", "nodes": ["serde_json"]},
     {"name": "jsonschema", "nodes": ["jsonschema"]},
     {"name": "sha2", "nodes": ["sha2"]},
+    {"name": "rusqlite", "nodes": ["rusqlite"]},
     {"name": "serde", "nodes": ["serde"]}
   ],
   "allow": [
     {"from": "domain", "to": ["serde_json", "sha2"]},
     {"from": "application", "to": ["domain", "serde"]},
     {"from": "adapters", "to": ["application", "domain"]},
-    {"from": "adapters", "to": ["serde_json", "jsonschema"], "description": "スキーマの検査（schemacheck）と、シナリオ JSON を読む試験"}
+    {"from": "adapters", "to": ["serde_json", "jsonschema"], "description": "スキーマの検査（schemacheck）と、シナリオ JSON を読む試験"},
+    {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"}
   ]
 }

@@ -76,6 +76,11 @@ impl JudgmentId {
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+
+    /// 32 バイトの値。
+    pub fn to_digest(&self) -> [u8; 32] {
+        self.0.to_digest()
+    }
 }
 
 impl fmt::Display for JudgmentId {

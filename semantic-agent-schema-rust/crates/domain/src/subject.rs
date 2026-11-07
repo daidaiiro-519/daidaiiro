@@ -75,6 +75,16 @@ impl Subject {
         ContentHash::from_digest(&self.query)
     }
 
+    /// 尋ねた内容のハッシュの 32 バイトの値。
+    pub fn query_digest(&self) -> &[u8; 32] {
+        &self.query
+    }
+
+    /// 値のハッシュの 32 バイトの値。
+    pub fn value_digest(&self) -> &[u8; 32] {
+        &self.value
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
