@@ -19,16 +19,17 @@ impl ContentHash {
         Self(format!("{PREFIX}{hex}"))
     }
 
-    /// 操作の記録に残った文字列から作る。形が違えば `log_unavailable` の Failure を返す。
+    /// 操作の記録に残った文字列から作る。形が違えば `hash_malformed` の Failure を返す。
     pub fn parse(value: &str) -> Result<Self, Failure> {
         let valid = value.strip_prefix(PREFIX).is_some_and(|hex| {
             hex.len() == HEX_LEN && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         });
         if !valid {
             return Err(Failure::new(
-                ErrorCode::LogUnavailable,
+                ErrorCode::HashMalformed,
                 "",
                 format!("{value} はハッシュの形でない"),
+                "sha256: に続く小文字16進数64桁の文字列を指定し直す",
             ));
         }
         Ok(Self(value.to_owned()))
@@ -76,7 +77,7 @@ mod tests {
         ];
         for input in cases {
             let failure = ContentHash::parse(&input).unwrap_err();
-            assert_eq!(failure.code(), ErrorCode::LogUnavailable, "入力 {input:?}");
+            assert_eq!(failure.code(), ErrorCode::HashMalformed, "入力 {input:?}");
         }
     }
 }

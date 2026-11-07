@@ -38,6 +38,7 @@ impl Document {
                     "{} の内容が読んだときから変わった（期待 {expected}、現在 {}）",
                     self.path, self.hash
                 ),
+                "ドキュメントを読み直し、現在のハッシュを期待値にして再度置き換える",
             ));
         }
         Ok(Self::new(self.path.clone(), content))

@@ -8,13 +8,14 @@ use crate::failure::{ErrorCode, Failure};
 pub struct Pointer(String);
 
 impl Pointer {
-    /// 形が違えば `schema_violation` の Failure を返す。
+    /// 形が違えば `pointer_malformed` の Failure を返す。
     pub fn new(value: &str) -> Result<Self, Failure> {
         if !is_pointer(value) {
             return Err(Failure::new(
-                ErrorCode::SchemaViolation,
+                ErrorCode::PointerMalformed,
                 "",
                 format!("{value} は JSON Pointer の形でない"),
+                "空文字列か、/ で始まり ~ の後が 0 か 1 の JSON Pointer を指定し直す",
             ));
         }
         Ok(Self(value.to_owned()))

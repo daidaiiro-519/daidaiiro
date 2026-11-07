@@ -3,7 +3,8 @@ use std::fmt;
 use crate::failure::{ErrorCode, Failure};
 
 /// 値オブジェクト Path。working tree の top-level directory からの相対のパス。
-/// 絶対パス ・ 空 ・ 空の要素 ・ `.` ・ `..` の要素を持つ値は作れない（外を指さない）。
+/// 絶対パス ・ 空 ・ 空の要素 ・ `.` ・ `..` の要素、バックスラッシュ ・ コロン ・ NUL を含む値は作れない（外を指さない）。
+/// Windows ではバックスラッシュとコロンで prefix 付きの path になり、結合すると元の path を置き換えて外へ書くため拒否する。
 /// シンボリックリンクの先は、ファイルシステムを見る adapters が確かめる。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Path(String);
@@ -11,14 +12,16 @@ pub struct Path(String);
 impl Path {
     /// 外を指す形なら `path_outside` の Failure を返す。
     pub fn new(value: &str) -> Result<Self, Failure> {
-        let outside = value
-            .split('/')
-            .any(|segment| segment.is_empty() || segment == "." || segment == "..");
+        let outside = value.contains(['\\', ':', '\0'])
+            || value
+                .split('/')
+                .any(|segment| segment.is_empty() || segment == "." || segment == "..");
         if outside {
             return Err(Failure::new(
                 ErrorCode::PathOutside,
                 value,
-                format!("{value} は working tree の外を指す"),
+                format!("{value:?} は working tree の外を指す"),
+                "working tree の中の相対パス（/ 区切り）で指定し直す",
             ));
         }
         Ok(Self(value.to_owned()))
@@ -41,9 +44,10 @@ mod tests {
 
     #[test]
     fn 外を指す形は拒否し_中の形は受け入れる() {
-        let cases: [(&str, bool); 14] = [
+        let cases: [(&str, bool); 20] = [
             ("a.json", true),
-            ("dir/a.json", true),
+            ("docs/a.json", true),
+            ("a/b/c.json", true),
             ("dir/sub/a.json", true),
             (".hidden/a.json", true),
             ("a..b/c", true),
@@ -56,6 +60,11 @@ mod tests {
             ("..", false),
             ("dir/./a.json", false),
             ("dir/../a.json", false),
+            ("a\\..\\x", false),
+            ("C:/x", false),
+            ("a\0b", false),
+            ("a:b", false),
+            ("a\\b", false),
         ];
         for (input, accepted) in cases {
             let result = Path::new(input);

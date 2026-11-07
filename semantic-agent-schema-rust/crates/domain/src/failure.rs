@@ -1,93 +1,26 @@
 use std::error::Error;
 use std::fmt;
 
-/// error の種類の決まった名前。`as_str` の値は error-codes.json の code と同じ。
+/// R1 の型が使う失敗の種類の決まった名前。公開された言葉の一覧は R2 で定義する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCode {
-    ArgumentsInvalid,
-    SchemaNotFound,
-    SchemaDuplicate,
-    SchemaViolation,
-    InvalidJson,
-    ConventionViolation,
+    /// path が working tree の外を指す。
     PathOutside,
-    FileExists,
+    /// 期待するハッシュが現在のハッシュと違う。
     HashMismatch,
-    PatchNotApplicable,
-    RangeRequired,
-    RangeViolation,
-    ResponseMismatch,
-    OperationNotFound,
-    TemplateMissing,
-    TemplateInvalid,
-    TemplateReferenceMissing,
-    TokenAliasInvalid,
-    LightDarkMismatch,
-    ContrastInsufficient,
-    OutOverlap,
-    FileNotFound,
-    NotInGit,
-    LogUnavailable,
-    LogLocked,
+    /// ハッシュの文字列の形が違う。
+    HashMalformed,
+    /// JSON Pointer の文字列の形が違う。
+    PointerMalformed,
 }
 
 impl ErrorCode {
-    /// すべての code。
-    pub const ALL: [ErrorCode; 25] = [
-        ErrorCode::ArgumentsInvalid,
-        ErrorCode::SchemaNotFound,
-        ErrorCode::SchemaDuplicate,
-        ErrorCode::SchemaViolation,
-        ErrorCode::InvalidJson,
-        ErrorCode::ConventionViolation,
-        ErrorCode::PathOutside,
-        ErrorCode::FileExists,
-        ErrorCode::HashMismatch,
-        ErrorCode::PatchNotApplicable,
-        ErrorCode::RangeRequired,
-        ErrorCode::RangeViolation,
-        ErrorCode::ResponseMismatch,
-        ErrorCode::OperationNotFound,
-        ErrorCode::TemplateMissing,
-        ErrorCode::TemplateInvalid,
-        ErrorCode::TemplateReferenceMissing,
-        ErrorCode::TokenAliasInvalid,
-        ErrorCode::LightDarkMismatch,
-        ErrorCode::ContrastInsufficient,
-        ErrorCode::OutOverlap,
-        ErrorCode::FileNotFound,
-        ErrorCode::NotInGit,
-        ErrorCode::LogUnavailable,
-        ErrorCode::LogLocked,
-    ];
-
     pub fn as_str(self) -> &'static str {
         match self {
-            ErrorCode::ArgumentsInvalid => "arguments_invalid",
-            ErrorCode::SchemaNotFound => "schema_not_found",
-            ErrorCode::SchemaDuplicate => "schema_duplicate",
-            ErrorCode::SchemaViolation => "schema_violation",
-            ErrorCode::InvalidJson => "invalid_json",
-            ErrorCode::ConventionViolation => "convention_violation",
             ErrorCode::PathOutside => "path_outside",
-            ErrorCode::FileExists => "file_exists",
             ErrorCode::HashMismatch => "hash_mismatch",
-            ErrorCode::PatchNotApplicable => "patch_not_applicable",
-            ErrorCode::RangeRequired => "range_required",
-            ErrorCode::RangeViolation => "range_violation",
-            ErrorCode::ResponseMismatch => "response_mismatch",
-            ErrorCode::OperationNotFound => "operation_not_found",
-            ErrorCode::TemplateMissing => "template_missing",
-            ErrorCode::TemplateInvalid => "template_invalid",
-            ErrorCode::TemplateReferenceMissing => "template_reference_missing",
-            ErrorCode::TokenAliasInvalid => "token_alias_invalid",
-            ErrorCode::LightDarkMismatch => "light_dark_mismatch",
-            ErrorCode::ContrastInsufficient => "contrast_insufficient",
-            ErrorCode::OutOverlap => "out_overlap",
-            ErrorCode::FileNotFound => "file_not_found",
-            ErrorCode::NotInGit => "not_in_git",
-            ErrorCode::LogUnavailable => "log_unavailable",
-            ErrorCode::LogLocked => "log_locked",
+            ErrorCode::HashMalformed => "hash_malformed",
+            ErrorCode::PointerMalformed => "pointer_malformed",
         }
     }
 }
@@ -98,20 +31,22 @@ impl fmt::Display for ErrorCode {
     }
 }
 
-/// error のログイベントになる違反。code と、違反した path ・ 文面を持つ。
+/// 違反。code と、違反した位置 ・ 文面 ・ AI が次にすることを持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     code: ErrorCode,
     path: String,
     message: String,
+    next_action: String,
 }
 
 impl Failure {
-    pub fn new(code: ErrorCode, path: &str, message: String) -> Self {
+    pub fn new(code: ErrorCode, path: &str, message: String, next_action: &str) -> Self {
         Self {
             code,
             path: path.to_owned(),
             message,
+            next_action: next_action.to_owned(),
         }
     }
 
@@ -126,6 +61,11 @@ impl Failure {
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// AI が次にすること。
+    pub fn next_action(&self) -> &str {
+        &self.next_action
     }
 }
 
@@ -149,8 +89,25 @@ mod tests {
             ErrorCode::HashMismatch,
             "a.json",
             "内容が変わった".to_owned(),
+            "読み直して、新しいハッシュで再度置き換える",
         );
         assert_eq!(failure.to_string(), "hash_mismatch: 内容が変わった");
         assert_is_error(&failure);
+    }
+
+    #[test]
+    fn すべての_code_で_位置_文面_次にすることが空でない() {
+        for code in [
+            ErrorCode::PathOutside,
+            ErrorCode::HashMismatch,
+            ErrorCode::HashMalformed,
+            ErrorCode::PointerMalformed,
+        ] {
+            let failure = Failure::new(code, "a.json", "文面".to_owned(), "直す");
+            assert_eq!(failure.code(), code);
+            assert!(!failure.path().is_empty(), "{code}");
+            assert!(!failure.message().is_empty(), "{code}");
+            assert!(!failure.next_action().is_empty(), "{code}");
+        }
     }
 }
