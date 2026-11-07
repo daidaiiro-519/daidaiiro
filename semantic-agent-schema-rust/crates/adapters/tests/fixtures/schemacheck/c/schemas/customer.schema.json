@@ -1,0 +1,44 @@
+{
+  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$id": "urn:example:customer:v1",
+  "title": "顧客",
+  "description": "d",
+  "type": "object",
+  "required": [
+    "$schema",
+    "home"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "urn:example:customer:v1"
+    },
+    "home": {
+      "$ref": "urn:example:address:v1",
+      "x-prompt": {
+        "meaning": "顧客の自宅の住所（使う所）",
+        "when": "顧客を登録するとき",
+        "rules": [
+          {
+            "id": "home-rule",
+            "rule": "自宅は国内にする",
+            "why": "目的 home-rule",
+            "check": "自宅は国内にするか",
+            "related_fields": [],
+            "bad": [],
+            "good": [
+              {
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "x-prompt": {
+    "meaning": "顧客1件",
+    "when": "顧客を記録するとき",
+    "rules": []
+  }
+}

@@ -1,0 +1,263 @@
+//! スキーマの検査（outbound）。`Validator` と `Schemas` の実装。
+//! 埋め込んだ公開された言葉（published-language/）と、指定ディレクトリの具体スキーマ ・ 共有の定義を
+//! jsonschema の Registry に登録し、`$id` で引く。
+
+mod messages;
+mod walk;
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::Path as FsPath;
+
+use jsonschema::{Registry, Resource, uri};
+use semantic_agent_schema_application::ports::{Schemas, Validator};
+use semantic_agent_schema_domain::{
+    Document, ErrorCode, Failure, Pointer, PromptPair, SchemaDefinition, Violation,
+};
+use serde_json::Value;
+
+use crate::published_language;
+
+/// x-prompt を持つ Concrete が宣言する語彙。
+const VOCABULARY_NAME: &str = "vocabulary";
+
+/// Registry に登録したスキーマの一式。
+pub struct SchemaCheck {
+    registry: Registry<'static>,
+    vocabulary: String,
+}
+
+impl SchemaCheck {
+    /// 埋め込んだスキーマと、`sources`（名前と JSON の文字列の組）のスキーマを登録する。
+    /// 名前はエラーの path に使う。`$id` が重なる、または `$id` が無ければ失敗する。
+    pub fn new(sources: Vec<(String, String)>) -> Result<Self, Failure> {
+        let mut schemas: BTreeMap<String, Value> = BTreeMap::new();
+        for name in published_language::schema_names() {
+            let text = published_language::schema_by_name(name).unwrap_or("");
+            insert(&mut schemas, name, text)?;
+        }
+        for (name, text) in &sources {
+            insert(&mut schemas, name, text)?;
+        }
+        let registry = Registry::new()
+            .extend(
+                schemas
+                    .into_iter()
+                    .map(|(id, schema)| (id, Resource::from_contents(schema))),
+            )
+            .and_then(|builder| builder.prepare())
+            .map_err(|error| {
+                Failure::new(
+                    ErrorCode::SchemaViolation,
+                    "",
+                    format!("スキーマを登録できない（{error}）"),
+                    "スキーマの $id と $schema を直す",
+                )
+            })?;
+        let vocabulary = published_language::id_of(VOCABULARY_NAME)
+            .unwrap_or("")
+            .to_owned();
+        Ok(Self {
+            registry,
+            vocabulary,
+        })
+    }
+
+    /// `directory` 直下の `*.json` を、具体スキーマと共有の定義として登録する。
+    pub fn from_directory(directory: &FsPath) -> Result<Self, Failure> {
+        let unreadable = |error: std::io::Error| {
+            Failure::new(
+                ErrorCode::FileNotFound,
+                &directory.display().to_string(),
+                format!("{} を読めない（{error}）", directory.display()),
+                "--schemas に、スキーマを置いたディレクトリを指定する",
+            )
+        };
+        let mut sources = Vec::new();
+        for entry in fs::read_dir(directory).map_err(unreadable)? {
+            let path = entry.map_err(unreadable)?.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "json")
+            {
+                let text = fs::read_to_string(&path).map_err(unreadable)?;
+                sources.push((path.display().to_string(), text));
+            }
+        }
+        sources.sort();
+        Self::new(sources)
+    }
+
+    fn schema(&self, schema_id: &str) -> Result<&Value, Failure> {
+        let not_found = || {
+            Failure::new(
+                ErrorCode::SchemaNotFound,
+                schema_id,
+                format!("$id が {schema_id} のスキーマが無い"),
+                "--schemas のディレクトリに、その $id のスキーマを置く",
+            )
+        };
+        if !self.registry.contains_resource(schema_id) {
+            return Err(not_found());
+        }
+        let base = uri::from_str(schema_id).map_err(|_| not_found())?;
+        let resolved = self
+            .registry
+            .resolver(base)
+            .lookup(schema_id)
+            .map_err(|_| not_found())?;
+        Ok(resolved.contents())
+    }
+
+    fn validator(&self, schema_id: &str) -> Result<jsonschema::Validator, Failure> {
+        let schema = self.schema(schema_id)?;
+        walk::reject_reference_cycles(&self.registry, schema_id)?;
+        jsonschema::options()
+            .with_registry(&self.registry)
+            .with_vocabulary(&self.vocabulary)
+            .should_validate_formats(true)
+            .build(schema)
+            .map_err(|error| {
+                Failure::new(
+                    ErrorCode::SchemaViolation,
+                    schema_id,
+                    format!("{schema_id} をスキーマとして組めない（{error}）"),
+                    "スキーマを、Abstract の決まりと JSON Schema の文法に合うように直す",
+                )
+            })
+    }
+}
+
+fn insert(schemas: &mut BTreeMap<String, Value>, name: &str, text: &str) -> Result<(), Failure> {
+    let schema: Value = serde_json::from_str(text).map_err(|error| {
+        Failure::new(
+            ErrorCode::InvalidJson,
+            name,
+            format!("{name} が JSON として読めない（{error}）"),
+            "JSON の文法を直す",
+        )
+    })?;
+    let id = schema
+        .get("$id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            Failure::new(
+                ErrorCode::SchemaViolation,
+                name,
+                format!("{name} に文字列の $id が無い"),
+                "ルートに $id を書く",
+            )
+        })?
+        .to_owned();
+    if schemas.contains_key(&id) {
+        return Err(Failure::new(
+            ErrorCode::SchemaDuplicate,
+            name,
+            format!("$id {id} のスキーマが 2 つ以上ある（{name}）"),
+            "同じ $id のスキーマを 1 つにする",
+        ));
+    }
+    schemas.insert(id, schema);
+    Ok(())
+}
+
+fn parse_instance(document: &Document) -> Result<Value, Failure> {
+    serde_json::from_slice(document.content()).map_err(|error| {
+        Failure::new(
+            ErrorCode::InvalidJson,
+            document.path().as_str(),
+            format!("{} が JSON として読めない（{error}）", document.path()),
+            "JSON の文法を直す",
+        )
+    })
+}
+
+impl Validator for SchemaCheck {
+    fn check(&self, schema_id: &str, document: &Document) -> Result<Vec<Violation>, Failure> {
+        let validator = self.validator(schema_id)?;
+        let instance = parse_instance(document)?;
+        let evaluation = validator.evaluate(&instance);
+        let mut violations: Vec<Violation> = Vec::new();
+        for entry in evaluation.iter_errors() {
+            let rule = self.rule_value(entry.schema_location);
+            let message = messages::describe(
+                entry.error.keyword(),
+                entry.error.message(),
+                instance.pointer(entry.instance_location.as_str()),
+                rule,
+            );
+            let violation = Violation::new(
+                Pointer::new(entry.instance_location.as_str())?,
+                entry.schema_location.to_owned(),
+                message,
+            );
+            // required は欠けた名前ごとに 1 件出る。文面は欠けた名前を全部書くので、同じ文面は 1 件にする。
+            if !violations.contains(&violation) {
+                violations.push(violation);
+            }
+        }
+        Ok(violations)
+    }
+
+    fn evaluate(&self, schema_id: &str, document: &Document) -> Result<Vec<PromptPair>, Failure> {
+        let validator = self.validator(schema_id)?;
+        let instance = parse_instance(document)?;
+        let evaluation = validator.evaluate(&instance);
+        // 組を作る前に値を捨てる。評価の結果は値を借りないので、最大メモリが下がる。
+        drop(instance);
+        let mut seen: HashSet<(&str, &str)> = HashSet::new();
+        let mut pairs = Vec::new();
+        for entry in evaluation.iter_annotations() {
+            if entry.annotations.value().get("x-prompt").is_none() {
+                continue;
+            }
+            let instance_location = entry.instance_location.as_str();
+            if seen.insert((entry.schema_location, instance_location)) {
+                pairs.push(PromptPair::new(
+                    entry.schema_location.to_owned(),
+                    Pointer::new(instance_location)?,
+                ));
+            }
+        }
+        Ok(pairs)
+    }
+}
+
+impl SchemaCheck {
+    /// キーワードの位置（`$id#/…`）にあるスキーマの値。
+    fn rule_value(&self, keyword_location: &str) -> Option<&Value> {
+        let base = uri::from_str(keyword_location.split('#').next()?).ok()?;
+        self.registry
+            .resolver(base)
+            .lookup(keyword_location)
+            .ok()
+            .map(|resolved| resolved.contents())
+    }
+}
+
+impl Schemas for SchemaCheck {
+    fn referenced_definitions(&self, schema_id: &str) -> Result<Vec<SchemaDefinition>, Failure> {
+        let mut visited: HashSet<String> = HashSet::from([schema_id.to_owned()]);
+        let mut queue = vec![schema_id.to_owned()];
+        let mut definitions = Vec::new();
+        while let Some(current) = queue.pop() {
+            let schema = self.schema(&current)?;
+            for node in walk::schema_nodes(schema) {
+                let Some(reference) = walk::reference_of(node) else {
+                    continue;
+                };
+                let target = walk::resource_part(reference);
+                if target.is_empty() || !visited.insert(target.to_owned()) {
+                    continue;
+                }
+                let content = self.schema(target)?;
+                definitions.push(SchemaDefinition::new(
+                    target.to_owned(),
+                    content.to_string(),
+                ));
+                queue.push(target.to_owned());
+            }
+        }
+        Ok(definitions)
+    }
+}

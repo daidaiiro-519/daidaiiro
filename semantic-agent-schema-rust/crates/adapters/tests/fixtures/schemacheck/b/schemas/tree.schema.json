@@ -1,0 +1,99 @@
+{
+  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$id": "urn:example:tree:v1",
+  "title": "木",
+  "description": "d",
+  "type": "object",
+  "required": [
+    "$schema",
+    "root"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "urn:example:tree:v1"
+    },
+    "root": {
+      "$ref": "#/$defs/node",
+      "x-prompt": {
+        "meaning": "木の根の節（ルートの使う所）",
+        "when": "木を作るとき",
+        "rules": [
+          {
+            "id": "root-rule",
+            "rule": "根の名前は木の題にする",
+            "why": "目的 root-rule",
+            "check": "根の名前は木の題にするか",
+            "related_fields": [],
+            "bad": [],
+            "good": [
+              {
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "節の名前（定義側）",
+            "when": "節を書くとき（定義側）",
+            "rules": [
+              {
+                "id": "label-rule",
+                "rule": "同じ階層で名前を重ねない",
+                "why": "目的 label-rule",
+                "check": "同じ階層で名前を重ねないか",
+                "related_fields": [],
+                "bad": [],
+                "good": [
+                  {
+                    "value": "x"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node",
+            "x-prompt": {
+              "meaning": "子の節1つ（定義内の使う所）",
+              "when": "節の下に節を足すとき",
+              "rules": []
+            }
+          },
+          "x-prompt": {
+            "meaning": "子の節の一覧",
+            "when": "節を分けるとき",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "木の節1つ（定義側）",
+        "when": "木を書くとき（定義側）",
+        "rules": []
+      }
+    }
+  },
+  "x-prompt": {
+    "meaning": "木1件",
+    "when": "木を記録するとき",
+    "rules": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$id": "urn:example:address:v1",
+  "title": "住所",
+  "description": "d",
+  "type": "object",
+  "required": [
+    "$schema",
+    "city"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "urn:example:address:v1"
+    },
+    "city": {
+      "type": "string",
+      "minLength": 1,
+      "x-prompt": {
+        "meaning": "市の名前（address 側）",
+        "when": "住所を書くとき",
+        "rules": [
+          {
+            "id": "city-rule",
+            "rule": "都道府県を含めない",
+            "why": "目的 city-rule",
+            "check": "都道府県を含めないか",
+            "related_fields": [],
+            "bad": [],
+            "good": [
+              {
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "x-prompt": {
+    "meaning": "住所1件（address 側のルート）",
+    "when": "住所を記録するとき",
+    "rules": [
+      {
+        "id": "addr-root-rule",
+        "rule": "住所は1行にする",
+        "why": "目的 addr-root-rule",
+        "check": "住所は1行にするか",
+        "related_fields": [],
+        "bad": [],
+        "good": [
+          {
+            "value": "x"
+          }
+        ]
+      }
+    ]
+  }
+}
