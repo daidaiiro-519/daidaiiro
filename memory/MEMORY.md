@@ -3,6 +3,7 @@
 次のセッションが続きから始めるために必要な事実だけを置く。恒久の決まりは置かない ──
 それは、それが適用される Skill のガードレールか knowledge が保持する。
 
+- [基盤を巡るユースケース駆動の探索の経緯](ucdm-sas-foundation-process.md) ── 2026-11-07。ユースケースから不変条件 ・ 担保 ・ 文脈 ・ 集約を導いた道筋と、進め方で分かったこと。`$ref` の承認待ち。ユースケース駆動ドメインモデリングの事例
 - [Agent Skills Creator の作り直し](agents-skills-creator-rebuild.md) ── 8ステップの3まで。持ち物（Agent は agent.json だけ ・ assets は静的な資源）とデザインシステムの契約（b5d4f08b）が決まった。次は持ち物のページへ反映し、Skill と Agent の未決を出す。公開のスキーマ6つへの x-prompt は続ける（AI がインターフェースなら x-prompt を必要とする）
 - [ユースケース抽象設計モデリングと抽象コーディングのボード](usecase-modeling-coding-board.md) ── 9月のスキーマ駆動のボードと合わせて考える。20回目。Q8 の名前は use-case-driven-modeling ・ coding ・ development で承認。土台の決め直しは use-case-driven-development のボードへ
 - [AIワークショップの共同制作](ai-workshop-shared.md) ── 共通方針・制作ガイド・担当別進捗への入口。このセッションは共通導入、別セッションは企画書・オリエンテーション。
