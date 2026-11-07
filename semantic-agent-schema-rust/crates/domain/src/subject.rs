@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -28,6 +29,7 @@ pub const IDENTITY_VERSION: u32 = 1;
 pub struct Subject {
     version: u32,
     query: [u8; 32],
+    rule_id: Arc<str>,
     path: Path,
     location: Pointer,
     value: [u8; 32],
@@ -35,10 +37,18 @@ pub struct Subject {
 
 impl Subject {
     /// 現在の版の対象を作る。
-    pub fn new(query: ContentHash, path: Path, location: Pointer, value: ContentHash) -> Self {
+    /// `rule_id` は尋ねた内容のハッシュに混ざっている rule の id で、読む側が rule を示せるように持つ。
+    pub fn new(
+        query: ContentHash,
+        rule_id: &str,
+        path: Path,
+        location: Pointer,
+        value: ContentHash,
+    ) -> Self {
         Self::with_version(
             IDENTITY_VERSION,
             query.to_digest(),
+            Arc::from(rule_id),
             path,
             location,
             value.to_digest(),
@@ -46,13 +56,20 @@ impl Subject {
     }
 
     /// ハッシュの 32 バイトから作る。大量に作るときは、16 進の文字列を経由しない。
-    fn from_digests(query: [u8; 32], path: Path, location: Pointer, value: [u8; 32]) -> Self {
-        Self::with_version(IDENTITY_VERSION, query, path, location, value)
+    fn from_digests(
+        query: [u8; 32],
+        rule_id: Arc<str>,
+        path: Path,
+        location: Pointer,
+        value: [u8; 32],
+    ) -> Self {
+        Self::with_version(IDENTITY_VERSION, query, rule_id, path, location, value)
     }
 
     fn with_version(
         version: u32,
         query: [u8; 32],
+        rule_id: Arc<str>,
         path: Path,
         location: Pointer,
         value: [u8; 32],
@@ -60,6 +77,7 @@ impl Subject {
         Self {
             version,
             query,
+            rule_id,
             path,
             location,
             value,
@@ -73,6 +91,11 @@ impl Subject {
     /// 尋ねた内容のハッシュ。
     pub fn query(&self) -> ContentHash {
         ContentHash::from_digest(&self.query)
+    }
+
+    /// 尋ねた内容に混ざっている rule の id。
+    pub fn rule_id(&self) -> &str {
+        &self.rule_id
     }
 
     /// 尋ねた内容のハッシュの 32 バイトの値。
@@ -137,21 +160,23 @@ pub fn subjects(
         related.push(rule.related_fields());
     }
     let values = value_hashes(document, &pairs, &related)?;
-    let mut queries: HashMap<String, [u8; 32]> = HashMap::new();
+    let mut queries: HashMap<String, ([u8; 32], Arc<str>)> = HashMap::new();
     let made: Vec<(RulePair, Subject)> = pairs
         .into_iter()
         .zip(values)
         .map(|(pair, value)| {
-            let query = match queries.get(pair.rule_id()) {
-                Some(query) => *query,
+            let (query, rule_id) = match queries.get(pair.rule_id()) {
+                Some((query, rule_id)) => (*query, Arc::clone(rule_id)),
                 None => {
                     let query = query_hash(concrete, pair.rule_id());
-                    queries.insert(pair.rule_id().to_owned(), query);
-                    query
+                    let rule_id: Arc<str> = Arc::from(pair.rule_id());
+                    queries.insert(pair.rule_id().to_owned(), (query, Arc::clone(&rule_id)));
+                    (query, rule_id)
                 }
             };
             let subject = Subject::from_digests(
                 query,
+                rule_id,
                 document.path().clone(),
                 pair.instance_location().clone(),
                 value,
@@ -485,6 +510,7 @@ mod tests {
             Subject::with_version(
                 version,
                 [1; 32],
+                Arc::from("r"),
                 Path::new("a.json").unwrap(),
                 Pointer::new("/p").unwrap(),
                 [2; 32],
@@ -495,6 +521,7 @@ mod tests {
         assert_eq!(
             Subject::new(
                 ContentHash::of(b"q"),
+                "r",
                 Path::new("a.json").unwrap(),
                 Pointer::new("/p").unwrap(),
                 ContentHash::of(b"v")

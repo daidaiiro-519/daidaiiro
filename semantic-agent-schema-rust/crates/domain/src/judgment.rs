@@ -160,6 +160,7 @@ mod tests {
     fn subject(value: &[u8]) -> Subject {
         Subject::new(
             ContentHash::of(b"query"),
+            "rule",
             Path::new("a.json").unwrap(),
             Pointer::new("/x").unwrap(),
             ContentHash::of(value),

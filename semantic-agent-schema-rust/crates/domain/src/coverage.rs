@@ -73,6 +73,7 @@ mod tests {
         let location = Pointer::new("/p").unwrap();
         let subject = Subject::new(
             ContentHash::of(rule.as_bytes()),
+            rule,
             Path::new("a.json").unwrap(),
             location.clone(),
             ContentHash::of(value),

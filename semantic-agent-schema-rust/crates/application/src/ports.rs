@@ -35,9 +35,10 @@ pub trait Records {
     /// 意図に対する確定を書く。意図が無い操作の id なら `operation_not_found`。
     fn write_confirmation(&mut self, id: &OperationId, at: Timestamp) -> Result<(), Failure>;
 
-    /// 検証と、それが参照する判定を、1つのトランザクションで追記する。
-    /// `judgments` は、検証が参照する判定を含む。`model` は判定したモデルの名前。
-    /// 判定は追記のたびに行を足す。同じ判定を書き直せば、それが最新になる。
+    /// 検証と、今回新しく受け取った判定を、1つのトランザクションで追記する。
+    /// `judgments` は今回新しく受け取った判定だけで、それだけを判定の行として足す。`model` はそれを判定したモデルの名前。
+    /// 検証が参照する判定のうち `judgments` に無いものは、記録に既に在る判定でなければならない。
+    /// 無ければ `response_mismatch` で、何も書かない。参照の表には、新しい判定と既存の判定の両方を書く。
     fn append_validation(
         &mut self,
         validation: &Validation,
@@ -51,6 +52,14 @@ pub trait Records {
 
     /// 操作を id で引く。無ければ `operation_not_found`。
     fn operation(&self, id: &OperationId) -> Result<StoredOperation, Failure>;
+
+    /// 操作を新しい順に返す。`paths` が空ならすべての path、空でなければその path の操作だけ。
+    /// `limit` が `None` なら件数を絞らない。
+    fn operations(
+        &self,
+        paths: &[Path],
+        limit: Option<usize>,
+    ) -> Result<Vec<StoredOperation>, Failure>;
 
     /// 確定のない意図の一覧を、書いた順に返す。
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure>;

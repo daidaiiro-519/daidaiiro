@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, ErrorCode, Failure, Intent, Judgment, OperationId, Path, Pointer,
-    PromptPair, SchemaDefinition, StoredOperation, Subject, Timestamp, UnconfirmedIntent,
+    Concrete, Document, ErrorCode, Failure, Intent, Judgment, JudgmentId, OperationId, Path,
+    Pointer, PromptPair, SchemaDefinition, StoredOperation, Subject, Timestamp, UnconfirmedIntent,
     Validation, Violation, ids, subjects,
 };
 use serde_json::{Value, json};
@@ -84,12 +84,35 @@ pub struct Entry {
     pub confirmed_at: Option<Timestamp>,
 }
 
+/// 追記した検証の 1 行ぶん。参照は判定の id で持つ（判定の複製は持たない）。
+#[derive(Debug, Clone)]
+pub struct ValidationRow {
+    pub validation: Validation,
+    pub model: String,
+    pub at: Timestamp,
+}
+
 /// メモリ上の記録。`fail_confirmation` なら、確定の行を書くときに失敗する。
+/// `judgments` は判定の置き場で、検証の行は判定の id で引く。`order` は操作を追記した順。
 #[derive(Debug, Default)]
 pub struct MemRecords {
     pub entries: Vec<Entry>,
+    pub validations: Vec<ValidationRow>,
     pub judgments: Vec<Judgment>,
+    pub order: Vec<OperationId>,
     pub fail_confirmation: bool,
+}
+
+impl MemRecords {
+    fn remember(&mut self, id: &OperationId) {
+        if !self.order.contains(id) {
+            self.order.push(id.clone());
+        }
+    }
+
+    fn judgment_by_id(&self, id: &JudgmentId) -> Option<&Judgment> {
+        self.judgments.iter().find(|judgment| &judgment.id() == id)
+    }
 }
 
 impl Records for MemRecords {
@@ -101,6 +124,7 @@ impl Records for MemRecords {
         if exists {
             return Err(injected("同じ操作の id が在る"));
         }
+        self.remember(&intent.id);
         self.entries.push(Entry {
             intent: intent.clone(),
             at,
@@ -124,12 +148,34 @@ impl Records for MemRecords {
 
     fn append_validation(
         &mut self,
-        _validation: &Validation,
+        validation: &Validation,
         judgments: &[Judgment],
-        _model: &str,
-        _at: Timestamp,
+        model: &str,
+        at: Timestamp,
     ) -> Result<(), Failure> {
+        let missing: Vec<String> = validation
+            .judgments()
+            .iter()
+            .filter(|id| {
+                !judgments.iter().any(|new| &new.id() == *id) && self.judgment_by_id(id).is_none()
+            })
+            .map(ToString::to_string)
+            .collect();
+        if !missing.is_empty() {
+            return Err(Failure::new(
+                ErrorCode::ResponseMismatch,
+                validation.path().as_str(),
+                format!("検証が参照する判定が、渡された判定にも記録にも無い：{missing:?}"),
+                "新しく受け取った判定は judgments に含め、それ以外は記録に在る判定だけを参照する",
+            ));
+        }
+        self.remember(validation.id());
         self.judgments.extend_from_slice(judgments);
+        self.validations.push(ValidationRow {
+            validation: validation.clone(),
+            model: model.to_owned(),
+            at,
+        });
         Ok(())
     }
 
@@ -143,23 +189,66 @@ impl Records for MemRecords {
     }
 
     fn operation(&self, id: &OperationId) -> Result<StoredOperation, Failure> {
-        let entry = self
-            .entries
+        if let Some(entry) = self.entries.iter().find(|entry| &entry.intent.id == id) {
+            return Ok(StoredOperation {
+                id: entry.intent.id.clone(),
+                kind: entry.intent.kind,
+                path: entry.intent.path.clone(),
+                document_hash: entry.intent.content_hash.clone(),
+                at: entry.at,
+                intent_hash: Some(entry.intent.content_hash.clone()),
+                confirmed_at: entry.confirmed_at,
+                changes: entry.intent.changes.clone(),
+                violations: Vec::new(),
+                judgments: Vec::new(),
+            });
+        }
+        let row = self
+            .validations
             .iter()
-            .find(|entry| &entry.intent.id == id)
-            .ok_or_else(|| injected("操作が無い"))?;
+            .find(|row| row.validation.id() == id)
+            .ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::OperationNotFound,
+                    "",
+                    format!("操作 {id} が記録に無い"),
+                    "log で記録に在る操作を確かめる",
+                )
+            })?;
+        let validation = &row.validation;
         Ok(StoredOperation {
-            id: entry.intent.id.clone(),
-            kind: entry.intent.kind,
-            path: entry.intent.path.clone(),
-            document_hash: entry.intent.content_hash.clone(),
-            at: entry.at,
-            intent_hash: Some(entry.intent.content_hash.clone()),
-            confirmed_at: entry.confirmed_at,
-            changes: entry.intent.changes.clone(),
-            violations: Vec::new(),
-            judgments: Vec::new(),
+            id: id.clone(),
+            kind: validation.kind(),
+            path: validation.path().clone(),
+            document_hash: validation.document_hash().clone(),
+            at: row.at,
+            intent_hash: None,
+            confirmed_at: None,
+            changes: Vec::new(),
+            violations: validation.violations().to_vec(),
+            judgments: validation
+                .judgments()
+                .iter()
+                .filter_map(|judgment_id| self.judgment_by_id(judgment_id).cloned())
+                .collect(),
         })
+    }
+
+    fn operations(
+        &self,
+        paths: &[Path],
+        limit: Option<usize>,
+    ) -> Result<Vec<StoredOperation>, Failure> {
+        let newest_first = self.order.iter().rev();
+        let mut found = Vec::new();
+        for id in newest_first {
+            let operation = self.operation(id)?;
+            if paths.is_empty() || paths.contains(&operation.path) {
+                found.push(operation);
+            }
+        }
+        found.truncate(limit.unwrap_or(usize::MAX));
+        Ok(found)
     }
 
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {
@@ -313,6 +402,10 @@ impl World {
             ids::JUDGMENT_RESPONSE.to_owned(),
             json!({"$id": ids::JUDGMENT_RESPONSE}).to_string(),
         );
+        schemas.schemas.insert(
+            ids::SEARCH_RESPONSE.to_owned(),
+            json!({"$id": ids::SEARCH_RESPONSE}).to_string(),
+        );
         Self {
             documents: MemDocuments::default(),
             validator: StubValidator {
@@ -325,4 +418,13 @@ impl World {
             clock: FixedClock(Timestamp(1_700_000_000)),
         }
     }
+}
+
+/// 成り立たなかった条件の名前の一覧。空なら、すべて成り立った。
+pub fn unmet(conditions: &[(&str, bool)]) -> Vec<String> {
+    conditions
+        .iter()
+        .filter(|(_, held)| !held)
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
 }

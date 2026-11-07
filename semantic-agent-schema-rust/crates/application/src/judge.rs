@@ -1,0 +1,182 @@
+//! ユースケース judge（意味的な検証）。AI が返した判定の response を受け取って記録する。
+
+use semantic_agent_schema_domain::{
+    Answer, By, ContentHash, Document, ErrorCode, Failure, OperationKind, Path, Pointer,
+    Validation, Verdict, accept,
+};
+use serde_json::Value;
+
+use crate::assess::{Assessment, assess};
+use crate::commands::Invocation;
+use crate::create::operation_id;
+use crate::event::Event;
+use crate::outcome::{Identity, outcome};
+use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::prompt::{not_found, schema_id_of};
+
+/// 判定の response（judgment-response.schema.json の形）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgmentResponse {
+    /// prompt から写した、判定した内容のハッシュ。
+    pub hash: ContentHash,
+    pub judgments: Vec<Answer>,
+}
+
+impl JudgmentResponse {
+    /// response の JSON の文字列から読む。スキーマへの適合は、呼び出し側が先に検査する。
+    /// JSON として読めなければ `invalid_json`、形が違えば `response_mismatch`。
+    pub fn parse(text: &str) -> Result<Self, Failure> {
+        let value: Value = serde_json::from_str(text).map_err(|error| {
+            Failure::new(
+                ErrorCode::InvalidJson,
+                "",
+                format!("判定の response が JSON として読めない（{error}）"),
+                "JSON の文法を直して、同じコマンドをもう一度実行する",
+            )
+        })?;
+        let hash = value
+            .get("hash")
+            .and_then(Value::as_str)
+            .ok_or_else(|| shape("hash が無い"))?;
+        let items = value
+            .get("judgments")
+            .and_then(Value::as_array)
+            .ok_or_else(|| shape("judgments が無い"))?;
+        let judgments = items
+            .iter()
+            .map(answer_of)
+            .collect::<Result<Vec<Answer>, Failure>>()?;
+        Ok(Self {
+            hash: ContentHash::parse(hash)?,
+            judgments,
+        })
+    }
+}
+
+fn shape(what: &str) -> Failure {
+    Failure::new(
+        ErrorCode::ResponseMismatch,
+        "",
+        format!("判定の response の形が違う（{what}）"),
+        "judgment-response のスキーマに従う response を作って、同じコマンドをもう一度実行する",
+    )
+}
+
+fn answer_of(item: &Value) -> Result<Answer, Failure> {
+    let text = |key: &str| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(|| shape(&format!("judgments の要素に {key} が無い")))
+    };
+    Ok(Answer {
+        rule: text("rule")?.to_owned(),
+        instance_location: Pointer::new(text("instanceLocation")?)?,
+        verdict: Verdict::parse(text("verdict")?)?,
+        reason: text("reason")?.to_owned(),
+    })
+}
+
+/// 意味的な検証の入力。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgeInput {
+    /// 操作の通し番号（1 以上）。操作の id は `semantic_validate:<通し番号>`。
+    pub sequence: u64,
+    pub path: Path,
+    pub response: JudgmentResponse,
+    /// 判定した AI のモデルの名前。判定と一緒に記録する。
+    pub model: String,
+    pub invocation: Invocation,
+}
+
+/// 判定の response を受け取って記録する。
+///
+/// 事前：検証か更新が実行済みで、判定を求める組が返されている。
+/// 成功：受け取った判定が、判定の対象つきで保存され、検証（集約）に判定への参照が追記される。
+/// 網羅の状況は judged で返る。件数は、記録の判定と受け取った判定から、その場で導く。
+/// 失敗：求めた組（いまの評価から作った、判定が無い組）と過不足なく一致しない判定は保存されない
+/// （`response_mismatch`）。response のハッシュが文書のいまのハッシュと違えば `hash_mismatch`。
+pub fn judge<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
+    records: &mut R,
+    clock: &C,
+    input: JudgeInput,
+) -> Result<Vec<Event>, Failure> {
+    let id = operation_id(OperationKind::SemanticValidate, input.sequence)?;
+    let content = documents
+        .read(&input.path)?
+        .ok_or_else(|| not_found(&input.path))?;
+    let schema_id = schema_id_of(&input.path, &content)?;
+    let document = Document::new(input.path.clone(), content);
+    let violations = validator.check(&schema_id, &document)?;
+    let Assessment {
+        unjudged,
+        entries,
+        mut found,
+        concrete,
+        ..
+    } = assess(validator, schemas, &*records, &document, &schema_id)?;
+    let accepted = match concrete {
+        Some(concrete) => accept(
+            &concrete,
+            &document,
+            &input.response.hash,
+            unjudged,
+            &input.response.judgments,
+            By::Ai,
+        )?,
+        None => accept_without_pairs(&document, &input.response)?,
+    };
+    let received = accepted.clone();
+    for judgment in accepted {
+        found.insert(judgment.subject().clone(), judgment);
+    }
+    let referenced: Vec<_> = entries
+        .iter()
+        .filter_map(|(_, subject)| found.get(subject).cloned())
+        .collect();
+    let validation = Validation::new(
+        id,
+        OperationKind::SemanticValidate,
+        &document,
+        violations.clone(),
+        &referenced,
+        &entries,
+    )?;
+    // 判定の行になるのは、今回新しく受け取った判定だけ。
+    records.append_validation(&validation, &received, &input.model, clock.now())?;
+    let result = outcome(
+        Identity {
+            id: input.sequence,
+            path: input.path.clone(),
+            schema_id,
+            content_hash: document.hash().clone(),
+        },
+        violations,
+        &entries,
+        found,
+        &input.invocation,
+    );
+    Ok(vec![Event::Judged(result)])
+}
+
+/// 具体スキーマでない文書には、判定する組が無い。ハッシュを照らし、判定が渡されていれば拒否する。
+fn accept_without_pairs(
+    document: &Document,
+    response: &JudgmentResponse,
+) -> Result<Vec<semantic_agent_schema_domain::Judgment>, Failure> {
+    document.verify_hash(&response.hash)?;
+    if response.judgments.is_empty() {
+        return Ok(Vec::new());
+    }
+    Err(Failure::new(
+        ErrorCode::ResponseMismatch,
+        document.path().as_str(),
+        format!(
+            "{} には判定する組が無いのに、判定が渡された",
+            document.path()
+        ),
+        "判定の prompt を依頼し直して、求められた組だけに答える response を作る",
+    ))
+}

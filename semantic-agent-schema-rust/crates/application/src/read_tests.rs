@@ -1,0 +1,1170 @@
+//! 検証 ・ 意味的な検証 ・ 検索 ・ 記録の参照の試験。ポートの呼び出しの順でなく、返したイベントと、記録と文書の内容で確かめる。
+//! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
+
+use semantic_agent_schema_domain::{
+    Answer, By, Change, ContentHash, ErrorCode, Failure, Intent, Judgment, OperationId,
+    OperationKind, Path, Pointer, Timestamp, Verdict, Violation,
+};
+use serde_json::{Value, json};
+
+use crate::ports::Records;
+use crate::testing::{MEMO, World, memo, title_subject, unmet};
+use crate::{
+    Condition, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery, SearchResponse,
+    ValidateInput, judge, log, search_matches, search_requested, search_where, validate,
+};
+
+const TITLE: &str = "定例会議";
+
+fn path() -> Path {
+    Path::new("memo.json").unwrap()
+}
+
+fn invocation() -> Invocation {
+    Invocation {
+        schemas: vec!["schemas".to_owned()],
+    }
+}
+
+fn pointer(value: &str) -> Pointer {
+    Pointer::new(value).unwrap()
+}
+
+/// 定例会議のメモが在る世界。
+fn world_with_document() -> World {
+    let mut world = World::new();
+    world
+        .documents
+        .files
+        .insert("memo.json".to_owned(), memo(TITLE));
+    world
+}
+
+fn document_hash() -> ContentHash {
+    ContentHash::of(&memo(TITLE))
+}
+
+fn run_validate(world: &mut World, sequence: u64) -> Result<Vec<Event>, Failure> {
+    validate(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &mut world.records,
+        &world.clock,
+        ValidateInput {
+            sequence,
+            path: path(),
+            invocation: invocation(),
+        },
+    )
+}
+
+fn answer(rule: &str, location: &str, verdict: Verdict, reason: &str) -> Answer {
+    Answer {
+        rule: rule.to_owned(),
+        instance_location: pointer(location),
+        verdict,
+        reason: reason.to_owned(),
+    }
+}
+
+fn title_answer(verdict: Verdict, reason: &str) -> Answer {
+    answer("title-short", "/title", verdict, reason)
+}
+
+fn run_judge(
+    world: &mut World,
+    sequence: u64,
+    hash: ContentHash,
+    answers: Vec<Answer>,
+) -> Result<Vec<Event>, Failure> {
+    judge(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &mut world.records,
+        &world.clock,
+        JudgeInput {
+            sequence,
+            path: path(),
+            response: JudgmentResponse {
+                hash,
+                judgments: answers,
+            },
+            model: "test-model".to_owned(),
+            invocation: invocation(),
+        },
+    )
+}
+
+fn json_of(events: &[Event]) -> Vec<Value> {
+    events.iter().map(Event::to_json).collect()
+}
+
+fn names(events: &[Event]) -> Vec<String> {
+    json_of(events)
+        .iter()
+        .map(|value| value["event"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+fn title_violation() -> Violation {
+    Violation::new(
+        pointer("/title"),
+        format!("{MEMO}#/properties/title/minLength"),
+        "minLength: got 0, want 1".to_owned(),
+    )
+}
+
+fn judgment(verdict: Verdict, reason: &str) -> Judgment {
+    Judgment::new(title_subject(&memo(TITLE)), verdict, By::Ai, reason).unwrap()
+}
+
+// ---- 検証 ----
+
+/// validated の判定の並びを、`verdict/by` の文字列で。
+fn verdict_lines(events: &[Event]) -> Vec<String> {
+    match events.first() {
+        Some(Event::Validated(outcome)) => outcome
+            .judgments()
+            .map(|line| format!("{}/{}", line.verdict, line.by))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn 検証に成功すると_検証が1件追記され_件数と判定を求める組がイベントで返り_文書は変わらない() {
+    let mut world = world_with_document();
+    let events = run_validate(&mut world, 1).unwrap();
+    let shown = json_of(&events);
+    let row = world.records.validations.first();
+    let problems = unmet(&[
+        (
+            "イベントは validated と judgment_requested",
+            names(&events) == ["validated", "judgment_requested"],
+        ),
+        (
+            "validated が id ・ path ・ スキーマ ・ ハッシュを持つ",
+            shown[0]["id"] == 1
+                && shown[0]["path"] == "memo.json"
+                && shown[0]["schemaId"] == MEMO
+                && shown[0]["contentHash"] == document_hash().as_str(),
+        ),
+        (
+            "件数は未判定が 1 件",
+            shown[0]["counts"]
+                == json!({"verified": 0, "violated": 0, "unverified": 0, "not-judged": 1}),
+        ),
+        (
+            "判定の並びは未判定の組 1 行",
+            shown[0]["judgments"].as_array().is_some_and(|rows| {
+                rows.len() == 1
+                    && rows[0]["rule"] == "title-short"
+                    && rows[0]["instanceLocation"] == "/title"
+                    && rows[0]["verdict"] == "not-judged"
+            }),
+        ),
+        (
+            "次にすることは意味的な検証",
+            shown[0]["next"]
+                == "semantic-agent-schema semantic validate memo.json --schemas schemas",
+        ),
+        (
+            "判定の prompt の件数も同じ",
+            shown[1]["counts"] == shown[0]["counts"],
+        ),
+        (
+            "検証が 1 件追記される",
+            world.records.validations.len() == 1,
+        ),
+        (
+            "検証の種類 ・ path ・ ハッシュ",
+            row.is_some_and(|r| {
+                r.validation.id().as_str() == "validate:1"
+                    && r.validation.kind() == OperationKind::Validate
+                    && r.validation.path() == &path()
+                    && r.validation.document_hash() == &document_hash()
+            }),
+        ),
+        (
+            "参照する判定は無い",
+            row.is_some_and(|r| r.validation.judgments().is_empty()),
+        ),
+        (
+            "文書は変わらない",
+            world.documents.files.get("memo.json") == Some(&memo(TITLE)),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 同じ対象の判定が記録にあれば_検証はそれを参照し_判定を求める組は返らない() {
+    let mut world = world_with_document();
+    let stored = judgment(Verdict::Verified, "20 文字以内");
+    world.records.judgments.push(stored.clone());
+    let events = run_validate(&mut world, 1).unwrap();
+    let shown = json_of(&events);
+    let row = world.records.validations.first();
+    let problems = unmet(&[
+        ("イベントは validated だけ", names(&events) == ["validated"]),
+        (
+            "件数は verified が 1 件",
+            shown[0]["counts"]
+                == json!({"verified": 1, "violated": 0, "unverified": 0, "not-judged": 0}),
+        ),
+        (
+            "判定の並びは記録の判定",
+            shown[0]["judgments"][0]["verdict"] == "verified"
+                && shown[0]["judgments"][0]["reason"] == "20 文字以内"
+                && shown[0]["judgments"][0]["by"] == "ai",
+        ),
+        (
+            "違反も未判定も無いので次にすることは無い",
+            shown[0].get("next").is_none() && shown[0].get("instruction").is_none(),
+        ),
+        (
+            "検証は判定の id を参照する",
+            row.is_some_and(|r| r.validation.judgments() == [stored.id()]),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 文書の値が変わると_前の判定は数えず_判定を求める組になる() {
+    let mut world = world_with_document();
+    world.records.judgments.push(
+        Judgment::new(
+            title_subject(&memo("以前の題名")),
+            Verdict::Verified,
+            By::Ai,
+            "以前の値への判定",
+        )
+        .unwrap(),
+    );
+    let events = run_validate(&mut world, 1).unwrap();
+    let shown = json_of(&events);
+    let problems = unmet(&[
+        (
+            "イベントは validated と judgment_requested",
+            names(&events) == ["validated", "judgment_requested"],
+        ),
+        (
+            "別の値への判定は数えない",
+            shown[0]["counts"]
+                == json!({"verified": 0, "violated": 0, "unverified": 0, "not-judged": 1}),
+        ),
+        (
+            "検証は判定を参照しない",
+            world
+                .records
+                .validations
+                .first()
+                .is_some_and(|r| r.validation.judgments().is_empty()),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_update_の_next_を返す() {
+    let mut world = world_with_document();
+    world.validator.violations = vec![title_violation()];
+    let events = run_validate(&mut world, 1).unwrap();
+    let shown = json_of(&events);
+    let problems = unmet(&[
+        (
+            "判定の 1 行目は機械の違反",
+            shown[0]["judgments"][0]
+                == json!({
+                    "rule": format!("{MEMO}#/properties/title/minLength"),
+                    "instanceLocation": "/title",
+                    "verdict": "violated",
+                    "by": "machine",
+                    "reason": "minLength: got 0, want 1",
+                }),
+        ),
+        (
+            "件数は violated 1 と not-judged 1",
+            shown[0]["counts"]
+                == json!({"verified": 0, "violated": 1, "unverified": 0, "not-judged": 1}),
+        ),
+        (
+            "次にすることは JSON Patch で直す update",
+            shown[0]["next"].as_str().is_some_and(|next| {
+                next.starts_with("semantic-agent-schema update memo.json")
+                    && next.contains("--patch")
+            }),
+        ),
+        (
+            "検証が違反を持つ",
+            world
+                .records
+                .validations
+                .first()
+                .is_some_and(|r| r.validation.violations() == [title_violation()]),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 文書が無ければ_file_not_found_で_記録に何も書かない() {
+    let mut world = World::new();
+    let failure = run_validate(&mut world, 1).unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が file_not_found",
+            failure.code() == ErrorCode::FileNotFound,
+        ),
+        ("次にすることが空でない", !failure.next_action().is_empty()),
+        ("検証は追記されない", world.records.validations.is_empty()),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 検証の判定の並びは_機械の違反_判定が在る組_判定が無い組の順に借りた行を出す() {
+    let mut world = world_with_document();
+    world.validator.violations = vec![title_violation()];
+    world.validator.pairs = vec![crate::testing::title_pair(), crate::testing::title_pair()];
+    let events = run_validate(&mut world, 1).unwrap();
+    assert_eq!(
+        verdict_lines(&events),
+        ["violated/machine", "not-judged/ai", "not-judged/ai"]
+    );
+}
+
+// ---- 意味的な検証 ----
+
+#[test]
+fn 判定を受け取ると_対象つきで保存され_検証に参照が追記され_網羅の状況が返る() {
+    let mut world = world_with_document();
+    let events = run_judge(
+        &mut world,
+        1,
+        document_hash(),
+        vec![title_answer(Verdict::Verified, "20 文字以内")],
+    )
+    .unwrap();
+    let shown = json_of(&events);
+    let stored = world.records.find(&title_subject(&memo(TITLE))).unwrap();
+    let row = world.records.validations.first();
+    let problems = unmet(&[
+        ("イベントは judged だけ", names(&events) == ["judged"]),
+        (
+            "件数は verified が 1 件で未判定は無い",
+            shown[0]["counts"]
+                == json!({"verified": 1, "violated": 0, "unverified": 0, "not-judged": 0}),
+        ),
+        (
+            "判定の並びは AI の判定",
+            shown[0]["judgments"][0]["by"] == "ai"
+                && shown[0]["judgments"][0]["rule"] == "title-short"
+                && shown[0]["judgments"][0]["reason"] == "20 文字以内",
+        ),
+        (
+            "違反が無いので次にすることは無い",
+            shown[0].get("next").is_none() && shown[0].get("instruction").is_none(),
+        ),
+        (
+            "判定が対象つきで保存される",
+            stored
+                .as_ref()
+                .is_some_and(|j| j.reason() == "20 文字以内" && j.verdict() == Verdict::Verified),
+        ),
+        (
+            "検証が判定を参照し 判定したモデルを残す",
+            row.is_some_and(|r| {
+                r.validation.id().as_str() == "semantic_validate:1"
+                    && Some(r.validation.judgments().to_vec())
+                        == stored.as_ref().map(|j| vec![j.id()])
+                    && r.model == "test-model"
+            }),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 判定を受け取ったあとの検証は_その判定を参照し_判定を求める組を返さない() {
+    let mut world = world_with_document();
+    run_judge(
+        &mut world,
+        1,
+        document_hash(),
+        vec![title_answer(Verdict::Verified, "20 文字以内")],
+    )
+    .unwrap();
+    let events = run_validate(&mut world, 2).unwrap();
+    let shown = json_of(&events);
+    let problems = unmet(&[
+        ("イベントは validated だけ", names(&events) == ["validated"]),
+        (
+            "件数は verified が 1 件",
+            shown[0]["counts"]["verified"] == 1 && shown[0]["counts"]["not-judged"] == 0,
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付ける() {
+    let mut world = world_with_document();
+    let events = run_judge(
+        &mut world,
+        1,
+        document_hash(),
+        vec![title_answer(Verdict::Violated, "長すぎる")],
+    )
+    .unwrap();
+    let shown = json_of(&events);
+    let problems = unmet(&[
+        ("violated が 1 件", shown[0]["counts"]["violated"] == 1),
+        (
+            "next は semantic update",
+            shown[0]["next"] == "semantic-agent-schema semantic update memo.json --schemas schemas",
+        ),
+        (
+            "instruction が rule と位置を並べる",
+            shown[0]["instruction"]
+                .as_str()
+                .is_some_and(|text| text.contains("title-short") && text.contains("/title")),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 機械的な違反も_judged_の件数と判定の並びに数え_next_は_update() {
+    let mut world = world_with_document();
+    world.validator.violations = vec![title_violation()];
+    let events = run_judge(
+        &mut world,
+        1,
+        document_hash(),
+        vec![title_answer(Verdict::Verified, "20 文字以内")],
+    )
+    .unwrap();
+    let shown = json_of(&events);
+    let problems = unmet(&[
+        (
+            "件数は verified 1 と violated 1",
+            shown[0]["counts"]["verified"] == 1 && shown[0]["counts"]["violated"] == 1,
+        ),
+        (
+            "判定の並びは 2 行",
+            shown[0]["judgments"].as_array().map(Vec::len) == Some(2),
+        ),
+        (
+            "next は JSON Patch で直す update",
+            shown[0]["next"]
+                .as_str()
+                .is_some_and(|next| next.contains("update memo.json") && next.contains("--patch")),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+/// 表の 1 行。説明 ・ response のハッシュ ・ 答え ・ 期待する code。
+type Case = (&'static str, ContentHash, Vec<Answer>, ErrorCode);
+
+/// 拒否されるべき response が、期待する code で拒否され、判定も検証も保存されていない、を外れた行の説明。
+fn wrongly_handled(cases: &[Case]) -> Vec<&'static str> {
+    cases
+        .iter()
+        .filter(|(_, hash, answers, code)| {
+            let mut world = world_with_document();
+            let result = run_judge(&mut world, 1, hash.clone(), answers.clone());
+            let rejected_as_expected = result.err().map(|failure| failure.code()) == Some(*code);
+            let nothing_saved =
+                world.records.judgments.is_empty() && world.records.validations.is_empty();
+            !(rejected_as_expected && nothing_saved)
+        })
+        .map(|(name, _, _, _)| *name)
+        .collect()
+}
+
+#[test]
+fn 求めた組と照合できない判定は_保存されず_拒否される() {
+    let ok = || title_answer(Verdict::Verified, "20 文字以内");
+    let cases: Vec<Case> = vec![
+        (
+            "答えが無い",
+            document_hash(),
+            vec![],
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "prompt に無い rule",
+            document_hash(),
+            vec![ok(), answer("zz", "/title", Verdict::Verified, "r")],
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "prompt に無い位置",
+            document_hash(),
+            vec![
+                ok(),
+                answer("title-short", "/other", Verdict::Verified, "r"),
+            ],
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "同じ組に 2 回答える",
+            document_hash(),
+            vec![ok(), ok()],
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "理由が空",
+            document_hash(),
+            vec![title_answer(Verdict::Verified, "")],
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "ハッシュが違う",
+            ContentHash::of(b"{}"),
+            vec![ok()],
+            ErrorCode::HashMismatch,
+        ),
+    ];
+    assert_eq!(wrongly_handled(&cases), Vec::<&str>::new());
+}
+
+#[test]
+fn 判定の_response_を_json_の文字列から読む() {
+    let text = format!(
+        r#"{{"hash": "{}", "judgments": [{{"rule": "title-short", "instanceLocation": "/title", "verdict": "verified", "reason": "r"}}]}}"#,
+        document_hash()
+    );
+    let parsed = JudgmentResponse::parse(&text).unwrap();
+    assert_eq!(
+        parsed,
+        JudgmentResponse {
+            hash: document_hash(),
+            judgments: vec![title_answer(Verdict::Verified, "r")],
+        }
+    );
+}
+
+/// 読めない response の説明と、その code が違うものの一覧。
+fn unreadable_responses_with_wrong_code() -> Vec<&'static str> {
+    let cases = [
+        ("JSON でない", "{", ErrorCode::InvalidJson),
+        (
+            "hash が無い",
+            r#"{"judgments": []}"#,
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "verdict が表に無い",
+            r#"{"hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "judgments": [{"rule": "r", "instanceLocation": "", "verdict": "ok", "reason": "r"}]}"#,
+            ErrorCode::ResponseMismatch,
+        ),
+    ];
+    cases
+        .iter()
+        .filter(|(_, text, code)| {
+            JudgmentResponse::parse(text)
+                .err()
+                .map(|failure| failure.code())
+                != Some(*code)
+        })
+        .map(|(name, _, _)| *name)
+        .collect()
+}
+
+#[test]
+fn 読めない判定の_response_は_invalid_json_か_response_mismatch() {
+    assert_eq!(unreadable_responses_with_wrong_code(), Vec::<&str>::new());
+}
+
+// ---- 検索 ----
+
+fn plan(title: &str, tags: &[&str]) -> Vec<u8> {
+    json!({"$schema": "urn:example:plan:v1", "title": title, "tags": tags})
+        .to_string()
+        .into_bytes()
+}
+
+fn world_with_plans() -> World {
+    let mut world = World::new();
+    let files = &mut world.documents.files;
+    files.insert("a.json".to_owned(), plan("春の計画", &["花見"]));
+    files.insert("b.json".to_owned(), plan("夏の計画", &[]));
+    files.insert(
+        "c.json".to_owned(),
+        json!({"title": "春の計画"}).to_string().into_bytes(),
+    );
+    world
+}
+
+fn range(names: &[&str]) -> Vec<Path> {
+    names.iter().map(|name| Path::new(name).unwrap()).collect()
+}
+
+fn hash_of(world: &World, name: &str) -> String {
+    ContentHash::of(&world.documents.files[name])
+        .as_str()
+        .to_owned()
+}
+
+fn condition(location: &str, value: Value) -> Condition {
+    Condition {
+        pointer: pointer(location),
+        value,
+    }
+}
+
+#[test]
+fn 問いで探す_prompt_は_範囲の_path_とハッシュだけを渡す() {
+    let world = world_with_plans();
+    let event = search_requested(
+        &world.documents,
+        &world.schemas,
+        &range(&["a.json", "b.json"]),
+        "花見の計画はどれか",
+        &invocation(),
+    )
+    .unwrap();
+    let shown = event.to_json();
+    let problems = unmet(&[
+        (
+            "event が search_requested",
+            shown["event"] == "search_requested",
+        ),
+        (
+            "問いを持つ",
+            shown["prompt"]["question"] == "花見の計画はどれか",
+        ),
+        (
+            "範囲の path とハッシュだけを持つ",
+            shown["prompt"]["documents"]
+                == json!([
+                    {"path": "a.json", "hash": hash_of(&world, "a.json")},
+                    {"path": "b.json", "hash": hash_of(&world, "b.json")},
+                ]),
+        ),
+        (
+            "next は matches を渡す search",
+            shown["prompt"]["next"]
+                == "semantic-agent-schema search a.json b.json --matches '<response の形に従う JSON>'",
+        ),
+        (
+            "response は search-response のスキーマ",
+            shown["prompt"]["response"]["$id"] == "urn:semantic-agent-schema:search-response:v1",
+        ),
+        (
+            "文書の内容は貼らない",
+            !shown.to_string().contains("春の計画"),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 検索の依頼は_文書が無ければ_file_not_found_問いが空なら_arguments_invalid() {
+    let world = world_with_plans();
+    let missing = search_requested(
+        &world.documents,
+        &world.schemas,
+        &range(&["x.json"]),
+        "問い",
+        &invocation(),
+    )
+    .unwrap_err();
+    let empty = search_requested(
+        &world.documents,
+        &world.schemas,
+        &range(&["a.json"]),
+        "",
+        &invocation(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        (missing.code(), empty.code()),
+        (ErrorCode::FileNotFound, ErrorCode::ArgumentsInvalid)
+    );
+}
+
+#[test]
+fn 条件で探すと_すべての条件を満たす文書の条件ごとの位置を返し_範囲の外は探さない() {
+    let world = world_with_plans();
+    let both = search_where(
+        &world.documents,
+        &range(&["a.json", "b.json"]),
+        &[
+            condition("/title", json!("春の計画")),
+            condition("/tags/0", json!("花見")),
+        ],
+    )
+    .unwrap()
+    .to_json();
+    let one = search_where(
+        &world.documents,
+        &range(&["a.json", "b.json"]),
+        &[condition("/title", json!("春の計画"))],
+    )
+    .unwrap()
+    .to_json();
+    let outside = search_where(
+        &world.documents,
+        &range(&["b.json"]),
+        &[condition("/title", json!("春の計画"))],
+    )
+    .unwrap()
+    .to_json();
+    let partial = search_where(
+        &world.documents,
+        &range(&["a.json"]),
+        &[
+            condition("/title", json!("春の計画")),
+            condition("/tags/0", json!("紅葉")),
+        ],
+    )
+    .unwrap()
+    .to_json();
+    let hash = hash_of(&world, "a.json");
+    let problems = unmet(&[
+        ("範囲を返す", both["range"] == json!(["a.json", "b.json"])),
+        (
+            "2 条件を満たせば 2 つの位置",
+            both["matches"]
+                == json!([
+                    {"path": "a.json", "hash": hash, "instanceLocation": "/title"},
+                    {"path": "a.json", "hash": hash, "instanceLocation": "/tags/0"},
+                ]),
+        ),
+        (
+            "1 条件でも探せる",
+            one["matches"]
+                == json!([{"path": "a.json", "hash": hash, "instanceLocation": "/title"}]),
+        ),
+        ("範囲の外の文書は探さない", outside["matches"] == json!([])),
+        (
+            "1 つでも満たさなければ返さない",
+            partial["matches"] == json!([]),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+fn matched(world: &World, location: &str, reason: &str) -> SearchResponse {
+    SearchResponse::parse(
+        &json!({"matches": [{
+            "path": "a.json",
+            "hash": hash_of(world, "a.json"),
+            "instanceLocation": location,
+            "reason": reason,
+        }]})
+        .to_string(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn matches_を受け取ると_出どころを確かめて_理由つきで_found_を返す() {
+    let world = world_with_plans();
+    let event = search_matches(
+        &world.documents,
+        &range(&["a.json", "b.json"]),
+        &matched(&world, "/tags/0", "春の行事だから"),
+    )
+    .unwrap();
+    let shown = event.to_json();
+    let problems = unmet(&[
+        ("範囲を返す", shown["range"] == json!(["a.json", "b.json"])),
+        (
+            "理由つきの位置を返す",
+            shown["matches"]
+                == json!([{
+                    "path": "a.json",
+                    "hash": hash_of(&world, "a.json"),
+                    "instanceLocation": "/tags/0",
+                    "reason": "春の行事だから",
+                }]),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn matches_が空なら_found_の_matches_も空() {
+    let world = world_with_plans();
+    let event = search_matches(
+        &world.documents,
+        &range(&["a.json"]),
+        &SearchResponse::parse(r#"{"matches": []}"#).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(event.to_json()["matches"], json!([]));
+}
+
+/// 表の 1 行。説明 ・ 範囲 ・ response ・ 期待する code。
+type MatchCase = (&'static str, Vec<Path>, SearchResponse, ErrorCode);
+
+fn wrongly_accepted(cases: &[MatchCase], world: &World) -> Vec<&'static str> {
+    cases
+        .iter()
+        .filter(|(_, paths, response, code)| {
+            search_matches(&world.documents, paths, response)
+                .err()
+                .map(|failure| failure.code())
+                != Some(*code)
+        })
+        .map(|(name, _, _, _)| *name)
+        .collect()
+}
+
+#[test]
+fn 出どころが合わない_matches_は_拒否する() {
+    let world = world_with_plans();
+    let outside = SearchResponse::parse(
+        &json!({"matches": [{
+            "path": "c.json",
+            "hash": hash_of(&world, "c.json"),
+            "instanceLocation": "/title",
+            "reason": "春の行事だから",
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+    let stale = SearchResponse::parse(
+        &json!({"matches": [{
+            "path": "a.json",
+            "hash": ContentHash::of(b"{}").as_str(),
+            "instanceLocation": "/title",
+            "reason": "春の行事だから",
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+    let cases: Vec<MatchCase> = vec![
+        (
+            "範囲の外の path",
+            range(&["a.json"]),
+            outside,
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "ハッシュがいまと違う",
+            range(&["a.json"]),
+            stale,
+            ErrorCode::HashMismatch,
+        ),
+        (
+            "文書に無い instance location",
+            range(&["a.json"]),
+            matched(&world, "/nothing", "春の行事だから"),
+            ErrorCode::ResponseMismatch,
+        ),
+        (
+            "理由が空",
+            range(&["a.json"]),
+            matched(&world, "/title", ""),
+            ErrorCode::ResponseMismatch,
+        ),
+    ];
+    assert_eq!(wrongly_accepted(&cases, &world), Vec::<&str>::new());
+}
+
+#[test]
+fn 検索は_文書も記録も変えない() {
+    let world = world_with_plans();
+    let before = world.documents.files.clone();
+    search_where(
+        &world.documents,
+        &range(&["a.json"]),
+        &[condition("/title", json!("春の計画"))],
+    )
+    .unwrap();
+    search_matches(
+        &world.documents,
+        &range(&["a.json"]),
+        &matched(&world, "/title", "理由"),
+    )
+    .unwrap();
+    let problems = unmet(&[
+        ("文書は変わらない", world.documents.files == before),
+        ("一時ファイルも無い", world.documents.temporaries.is_empty()),
+        (
+            "記録は空",
+            world.records.order.is_empty() && world.records.judgments.is_empty(),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- 記録の参照 ----
+
+fn update_intent(sequence: u64) -> Intent {
+    Intent {
+        id: OperationId::new(&format!("update:{sequence}")).unwrap(),
+        kind: OperationKind::Update,
+        path: path(),
+        content_hash: ContentHash::of(b"after"),
+        changes: vec![Change::replace(
+            pointer("/title"),
+            "\"定例会議\"".to_owned(),
+            "\"週次会議\"".to_owned(),
+        )],
+    }
+}
+
+/// 更新 1 件と、検証 1 件と、意味的な検証 1 件がこの順に記録された世界。
+fn world_with_history() -> World {
+    let mut world = world_with_document();
+    let intent = update_intent(1);
+    world
+        .records
+        .write_intent(&intent, Timestamp(1_700_000_000))
+        .unwrap();
+    world
+        .records
+        .write_confirmation(&intent.id, Timestamp(1_700_000_001))
+        .unwrap();
+    run_validate(&mut world, 1).unwrap();
+    run_judge(
+        &mut world,
+        2,
+        document_hash(),
+        vec![title_answer(Verdict::Verified, "一回目の判定")],
+    )
+    .unwrap();
+    world
+}
+
+fn run_log(world: &World, query: LogQuery) -> Result<crate::Log, Failure> {
+    log(&world.records, query)
+}
+
+fn listed(world: &World, query: LogQuery) -> Vec<Value> {
+    json_of(&run_log(world, query).unwrap().events)
+}
+
+#[test]
+fn 一覧は_操作を新しい順に_コマンドと通し番号と_path_と時刻つきで返す() {
+    let world = world_with_history();
+    let rows = listed(
+        &world,
+        LogQuery::All {
+            paths: Vec::new(),
+            limit: None,
+        },
+    );
+    let summary: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}:{}",
+                row["command"].as_str().unwrap_or_default(),
+                row["id"]
+            )
+        })
+        .collect();
+    let problems = unmet(&[
+        (
+            "新しい順",
+            summary == ["validate:2", "validate:1", "update:1"],
+        ),
+        (
+            "listed の欄",
+            rows[0]["event"] == "listed"
+                && rows[0]["path"] == "memo.json"
+                && rows[0]["at"] == "2023-11-14T22:13:20Z"
+                && rows[0]["contentHash"] == document_hash().as_str(),
+        ),
+        (
+            "検証の種類",
+            rows[0]["validation"] == "judged" && rows[1]["validation"] == "validated",
+        ),
+        (
+            "書く操作に検証の種類は無い",
+            rows[2].get("validation").is_none(),
+        ),
+        (
+            "一覧は変更も判定も持たない",
+            rows.iter()
+                .all(|row| row.get("changes").is_none() && row.get("judgments").is_none()),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 一覧は_件数と_path_で絞れる() {
+    let mut world = world_with_history();
+    world
+        .documents
+        .files
+        .insert("other.json".to_owned(), memo("別"));
+    let two = listed(
+        &world,
+        LogQuery::All {
+            paths: Vec::new(),
+            limit: Some(2),
+        },
+    );
+    let filtered = listed(
+        &world,
+        LogQuery::All {
+            paths: range(&["other.json"]),
+            limit: None,
+        },
+    );
+    let by_path = listed(
+        &world,
+        LogQuery::All {
+            paths: range(&["memo.json"]),
+            limit: Some(1),
+        },
+    );
+    let problems = unmet(&[
+        ("件数で絞る", two.len() == 2 && two[0]["id"] == 2),
+        ("記録に無い path は空", filtered.is_empty()),
+        (
+            "path と件数を合わせて絞る",
+            by_path.len() == 1 && by_path[0]["id"] == 2,
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 書く操作を指すと_変更を位置ごとに返す() {
+    let world = world_with_history();
+    let rows = listed(&world, LogQuery::One(OperationId::new("update:1").unwrap()));
+    assert_eq!(
+        rows[0]["changes"],
+        json!([{"instanceLocation": "/title", "op": "replace", "before": "\"定例会議\"", "after": "\"週次会議\""}])
+    );
+}
+
+#[test]
+fn 検証を指すと_その操作が参照した判定を返す() {
+    let world = world_with_history();
+    let rows = listed(
+        &world,
+        LogQuery::One(OperationId::new("semantic_validate:2").unwrap()),
+    );
+    let problems = unmet(&[
+        ("検証の種類は judged", rows[0]["validation"] == "judged"),
+        (
+            "判定は 1 件で 理由と位置を持つ",
+            rows[0]["judgments"].as_array().is_some_and(|judgments| {
+                judgments.len() == 1
+                    && judgments[0]["reason"] == "一回目の判定"
+                    && judgments[0]["instanceLocation"] == "/title"
+                    && judgments[0]["by"] == "ai"
+                    && judgments[0]["verdict"] == "verified"
+                    && judgments[0]["rule"] == "title-short"
+            }),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 判定は参照で返し_後から同じ対象の判定が追記されても_過去の操作の判定は変わらない() {
+    let mut world = world_with_history();
+    world
+        .records
+        .judgments
+        .push(judgment(Verdict::Violated, "二回目の判定"));
+    let latest = world
+        .records
+        .find(&title_subject(&memo(TITLE)))
+        .unwrap()
+        .map(|j| j.reason().to_owned());
+    let rows = listed(
+        &world,
+        LogQuery::One(OperationId::new("semantic_validate:2").unwrap()),
+    );
+    let problems = unmet(&[
+        (
+            "対象で引くと最新の判定",
+            latest.as_deref() == Some("二回目の判定"),
+        ),
+        (
+            "操作が参照した判定は一回目のまま",
+            rows[0]["judgments"][0]["reason"] == "一回目の判定",
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 記録に無い操作を指すと_operation_not_found() {
+    let world = world_with_history();
+    let failure =
+        run_log(&world, LogQuery::One(OperationId::new("create:9").unwrap())).unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::OperationNotFound);
+}
+
+#[test]
+fn 記録が空なら_一覧も確定のない意図も空() {
+    let world = World::new();
+    let output = run_log(
+        &world,
+        LogQuery::All {
+            paths: Vec::new(),
+            limit: None,
+        },
+    )
+    .unwrap();
+    assert_eq!((output.events.len(), output.unconfirmed.len()), (0, 0));
+}
+
+#[test]
+fn 確定のない意図は_write_unconfirmed_として一緒に報告し_記録は変えない() {
+    let mut world = world_with_history();
+    world
+        .records
+        .write_intent(&update_intent(2), Timestamp(1_700_000_100))
+        .unwrap();
+    let before = world.records.order.len();
+    let output = run_log(
+        &world,
+        LogQuery::All {
+            paths: Vec::new(),
+            limit: None,
+        },
+    )
+    .unwrap();
+    let codes: Vec<ErrorCode> = output.unconfirmed.iter().map(Failure::code).collect();
+    let problems = unmet(&[
+        (
+            "write_unconfirmed が 1 件",
+            codes == [ErrorCode::WriteUnconfirmed],
+        ),
+        ("一覧には未確定の操作も在る", output.events.len() == before),
+        ("記録は変わらない", world.records.order.len() == before),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 検証を続けても_判定の行は増えず_判定を受け取ったときだけ増える() {
+    let mut world = world_with_document();
+    let at_start = world.records.judgments.len();
+    run_validate(&mut world, 1).unwrap();
+    let after_validate = world.records.judgments.len();
+    run_judge(
+        &mut world,
+        2,
+        document_hash(),
+        vec![title_answer(Verdict::Verified, "20 文字以内")],
+    )
+    .unwrap();
+    let after_judge = world.records.judgments.len();
+    run_validate(&mut world, 3).unwrap();
+    run_validate(&mut world, 4).unwrap();
+    let after_validates = world.records.judgments.len();
+    assert_eq!(
+        (at_start, after_validate, after_judge, after_validates),
+        (0, 0, 1, 1)
+    );
+}

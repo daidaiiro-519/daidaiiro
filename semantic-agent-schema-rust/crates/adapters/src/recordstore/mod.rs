@@ -80,6 +80,18 @@ fn prepare_connection(connection: &mut Connection) -> Result<(), Failure> {
     }
 }
 
+/// 判定が記録に在るか。
+fn judgment_exists(
+    transaction: &rusqlite::Transaction<'_>,
+    digest: &[u8; 32],
+) -> Result<bool, Failure> {
+    transaction
+        .query_row(schema::JUDGMENT_EXISTS, params![digest], |_| Ok(()))
+        .optional()
+        .map(|found| found.is_some())
+        .map_err(|error| failure(&error, "判定を確かめる"))
+}
+
 fn user_version(connection: &Connection) -> Result<i64, Failure> {
     connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -325,6 +337,7 @@ impl Records for RecordStore {
                         digest,
                         subject.version(),
                         subject.query_digest(),
+                        subject.rule_id(),
                         subject.path().as_str(),
                         subject.location().as_str(),
                         subject.value_digest(),
@@ -343,21 +356,33 @@ impl Records for RecordStore {
                 params![id, violations_to_json(validation.violations())],
             )
             .map_err(|error| failure(&error, doing))?;
+        if validation
+            .judgments()
+            .iter()
+            .any(|judgment_id| !written.contains(&judgment_id.to_digest()))
+        {
+            transaction
+                .execute(schema::CREATE_JUDGMENT_ID_INDEX, [])
+                .map_err(|error| failure(&error, doing))?;
+        }
         {
             let mut insert = transaction
                 .prepare(schema::INSERT_REFERENCE)
                 .map_err(|error| failure(&error, doing))?;
             for (position, judgment_id) in validation.judgments().iter().enumerate() {
-                if !written.contains(&judgment_id.to_digest()) {
+                let digest = judgment_id.to_digest();
+                if !written.contains(&digest) && !judgment_exists(&transaction, &digest)? {
                     return Err(Failure::new(
                         ErrorCode::ResponseMismatch,
                         validation.path().as_str(),
-                        format!("検証が参照する判定 {judgment_id} が、渡された判定に無い"),
-                        "検証が参照する判定を、すべて judgments に含めて渡す",
+                        format!(
+                            "検証が参照する判定 {judgment_id} が、渡された判定にも記録にも無い"
+                        ),
+                        "新しく受け取った判定は judgments に含めて渡し、それ以外は記録に在る判定だけを参照する",
                     ));
                 }
                 insert
-                    .execute(params![id, position as i64, judgment_id.to_digest()])
+                    .execute(params![id, position as i64, digest])
                     .map_err(|error| failure(&error, doing))?;
             }
         }
@@ -366,7 +391,7 @@ impl Records for RecordStore {
 
     fn find(&self, subject: &Subject) -> Result<Option<Judgment>, Failure> {
         let doing = "判定を引く";
-        let row: Option<(String, String, String)> = self
+        let row: Option<(String, String, String, String)> = self
             .connection
             .prepare(schema::FIND_JUDGMENT)
             .and_then(|mut statement| {
@@ -379,13 +404,21 @@ impl Records for RecordStore {
                             subject.value_digest(),
                             subject.version()
                         ],
-                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                     )
                     .optional()
             })
             .map_err(|error| failure(&error, doing))?;
-        row.map(|(verdict, judged_by, reason)| {
-            judgment_from(subject.clone(), &verdict, &judged_by, &reason)
+        row.map(|(rule, verdict, judged_by, reason)| {
+            // rule の id は、記録に書かれた値を読む。
+            let stored = Subject::new(
+                subject.query(),
+                &rule,
+                subject.path().clone(),
+                subject.location().clone(),
+                subject.value(),
+            );
+            judgment_from(stored, &verdict, &judged_by, &reason)
         })
         .transpose()
     }
@@ -445,6 +478,39 @@ impl Records for RecordStore {
                 .unwrap_or_default(),
             judgments: self.judgments_of(id)?,
         })
+    }
+
+    fn operations(
+        &self,
+        paths: &[Path],
+        limit: Option<usize>,
+    ) -> Result<Vec<StoredOperation>, Failure> {
+        let doing = "操作の一覧を読む";
+        let mut sql = String::from("SELECT id FROM operations");
+        if !paths.is_empty() {
+            let marks = vec!["?"; paths.len()].join(", ");
+            sql.push_str(&format!(" WHERE path IN ({marks})"));
+        }
+        // 追記した順に rowid が増えるので、新しい順は rowid の降順である。
+        sql.push_str(" ORDER BY rowid DESC");
+        if let Some(limit) = limit {
+            sql.push_str(&format!(" LIMIT {limit}"));
+        }
+        let mut statement = self
+            .connection
+            .prepare(&sql)
+            .map_err(|error| failure(&error, doing))?;
+        let rows = statement
+            .query_map(
+                rusqlite::params_from_iter(paths.iter().map(Path::as_str)),
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(|error| failure(&error, doing))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(id_from(&row.map_err(|error| failure(&error, doing))?)?);
+        }
+        ids.iter().map(|id| self.operation(id)).collect()
     }
 
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {
@@ -536,7 +602,7 @@ impl RecordStore {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT j.version, j.query, j.path, j.location, j.value, j.verdict, j.judged_by, j.reason \
+                "SELECT j.version, j.query, j.rule, j.path, j.location, j.value, j.verdict, j.judged_by, j.reason \
                  FROM operation_judgments r JOIN judgments j ON j.id = r.judgment_id \
                  WHERE r.operation_id = ?1 GROUP BY r.position ORDER BY r.position",
             )
@@ -548,22 +614,24 @@ impl RecordStore {
                     row.get::<_, Vec<u8>>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
-                    row.get::<_, Vec<u8>>(4)?,
-                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, Vec<u8>>(5)?,
                     row.get::<_, String>(6)?,
                     row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?,
                 ))
             })
             .map_err(|error| failure(&error, doing))?;
         let mut found = Vec::new();
         for row in rows {
-            let (version, query, path, location, value, verdict, judged_by, reason) =
+            let (version, query, rule, path, location, value, verdict, judged_by, reason) =
                 row.map_err(|error| failure(&error, doing))?;
             if version != IDENTITY_VERSION {
                 return Err(corrupt("judgments.version", &version.to_string()));
             }
             let subject = Subject::new(
                 hash_from_blob("judgments.query", &query)?,
+                &rule,
                 path_from(&path)?,
                 Pointer::new(&location).map_err(|_| corrupt("judgments.location", &location))?,
                 hash_from_blob("judgments.value", &value)?,

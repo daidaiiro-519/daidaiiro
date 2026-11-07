@@ -1,10 +1,12 @@
 //! イベント。コマンドが返す JSON の 1 行で、ユースケースで起きたことの過去形。
-//! 形は published-language/event.schema.json が決める。ここには、書く操作（作成 ・ 更新）が使うものを置く。
+//! 形は published-language/event.schema.json が決める。ここには、全ユースケースのイベントを置く。
 
 use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde_json::{Value, json};
 
+use crate::outcome::Outcome;
 use crate::prompt::Prompt;
+use crate::supporting::{Found, Listed, SearchPrompt};
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `not_judged` に数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +18,7 @@ pub struct Counts {
 }
 
 impl Counts {
-    fn to_json(self) -> Value {
+    pub(crate) fn to_json(self) -> Value {
         json!({
             "verified": self.verified,
             "violated": self.violated,
@@ -73,6 +75,16 @@ pub enum Event {
     Updated(Written),
     /// 判定を求める組があるので、判定の prompt を返した。
     JudgmentRequested { prompt: Prompt, counts: Counts },
+    /// 検証した。機械的な検証の結果と、網羅の状況。
+    Validated(Outcome),
+    /// 判定の response を受け取って記録した。
+    Judged(Outcome),
+    /// 問いで探す prompt を返した。
+    SearchRequested(SearchPrompt),
+    /// 範囲の中を探して、見つけた位置を返した。
+    Found(Found),
+    /// 操作の記録の 1 件を返した。
+    Listed(Listed),
     /// 拒否した。
     Rejected(Rejection),
 }
@@ -94,6 +106,13 @@ impl Event {
                 "prompt": prompt.to_json(),
                 "counts": counts.to_json(),
             }),
+            Event::Validated(outcome) => outcome.to_json("validated"),
+            Event::Judged(outcome) => outcome.to_json("judged"),
+            Event::SearchRequested(prompt) => {
+                json!({"event": "search_requested", "prompt": prompt.to_json()})
+            }
+            Event::Found(found) => found.to_json(),
+            Event::Listed(listed) => listed.to_json(),
             Event::Rejected(rejection) => json!({
                 "event": "rejected",
                 "code": rejection.failure.code().as_str(),

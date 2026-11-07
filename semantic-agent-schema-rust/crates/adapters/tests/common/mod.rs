@@ -32,6 +32,15 @@ impl TestDir {
         RecordStore::open(&self.0.join("records.sqlite")).unwrap()
     }
 
+    /// 判定の行の数。
+    #[allow(dead_code, reason = "試験の実行ファイルごとに使う道具が違う")]
+    pub fn judgment_rows(&self) -> i64 {
+        rusqlite::Connection::open(self.0.join("records.sqlite"))
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM judgments", [], |row| row.get(0))
+            .unwrap()
+    }
+
     pub fn schemas(&self) -> SchemaCheck {
         SchemaCheck::from_directory(&self.0.join("schemas")).unwrap()
     }
@@ -46,6 +55,7 @@ impl TestDir {
         fs::read_to_string(self.0.join(name)).ok()
     }
 
+    #[allow(dead_code, reason = "試験の実行ファイルごとに使う道具が違う")]
     pub fn leftovers(&self) -> Vec<String> {
         fs::read_dir(&self.0)
             .unwrap()
@@ -125,8 +135,10 @@ impl Documents for FsDocuments {
 }
 
 /// replace だけを当てる Patcher。試験の中だけで使う簡単な実装。字下げ 2 文字と末尾の改行にそろえて返す。
+#[allow(dead_code, reason = "試験の実行ファイルごとに使う道具が違う")]
 pub struct ReplaceOnlyPatcher;
 
+#[allow(dead_code, reason = "試験の実行ファイルごとに使う道具が違う")]
 fn not_applicable(message: String) -> Failure {
     Failure::new(
         ErrorCode::PatchNotApplicable,

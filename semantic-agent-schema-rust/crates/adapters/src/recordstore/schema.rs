@@ -46,6 +46,7 @@ CREATE TABLE judgments (
     id         BLOB NOT NULL,
     version    INTEGER NOT NULL,
     query      BLOB NOT NULL,
+    rule       TEXT NOT NULL,
     path       TEXT NOT NULL,
     location   TEXT NOT NULL,
     value      BLOB NOT NULL,
@@ -93,14 +94,22 @@ pub(super) const INSERT_CONFIRMATION: &str =
 pub(super) const INSERT_CHANGE: &str = "INSERT INTO changes \
     (operation_id, position, location, op, before, after) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
 pub(super) const INSERT_JUDGMENT: &str = "INSERT INTO judgments \
-    (id, version, query, path, location, value, verdict, judged_by, reason, model, at) \
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+    (id, version, query, rule, path, location, value, verdict, judged_by, reason, model, at) \
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
 pub(super) const INSERT_REFERENCE: &str =
     "INSERT INTO operation_judgments (operation_id, position, judgment_id) VALUES (?1, ?2, ?3)";
 pub(super) const INSERT_VALIDATION: &str =
     "INSERT INTO validations (operation_id, violations) VALUES (?1, ?2)";
 
 /// 判定を対象で引く。対象の列の索引（judgments_by_subject）で引き、後に追記したものを使う。
-pub(super) const FIND_JUDGMENT: &str = "SELECT verdict, judged_by, reason FROM judgments \
+pub(super) const FIND_JUDGMENT: &str = "SELECT rule, verdict, judged_by, reason FROM judgments \
     WHERE query = ?1 AND path = ?2 AND location = ?3 AND value = ?4 AND version = ?5 \
     ORDER BY seq DESC LIMIT 1";
+
+/// 既存の判定を id で引くための索引。既存の判定を参照する検証を初めて書くときに作る
+/// （新しい判定だけを大量に書く間は、索引の更新の費用を払わない）。
+pub(super) const CREATE_JUDGMENT_ID_INDEX: &str =
+    "CREATE INDEX IF NOT EXISTS judgments_by_id ON judgments (id)";
+
+/// 判定の id で、判定が記録に在るかを確かめる。
+pub(super) const JUDGMENT_EXISTS: &str = "SELECT 1 FROM judgments WHERE id = ?1 LIMIT 1";

@@ -8,11 +8,12 @@ use common::{FixedClock, ReplaceOnlyPatcher, TestDir};
 use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Records, Validator};
 use semantic_agent_schema_application::{
-    CreateInput, Event, Invocation, Rejection, UpdateInput, create, generation_requested,
-    unconfirmed_writes, update, update_requested,
+    Condition, CreateInput, Event, Invocation, JudgeInput, JudgmentResponse, LogQuery, Rejection,
+    UpdateInput, ValidateInput, create, generation_requested, judge, log, search_requested,
+    search_where, unconfirmed_writes, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Violation, ids,
+    Answer, ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Verdict, Violation, ids,
 };
 
 const CONTENT: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
@@ -182,12 +183,17 @@ fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文
 // ---- イベントを event.schema.json に通す ----
 
 /// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
-const ALL_EVENTS: [&str; 6] = [
+const ALL_EVENTS: [&str; 11] = [
     "generation_requested",
     "update_requested",
     "created",
     "updated",
+    "validated",
     "judgment_requested",
+    "judged",
+    "search_requested",
+    "found",
+    "listed",
     "rejected",
 ];
 
@@ -197,7 +203,12 @@ fn name_of(event: &Event) -> &'static str {
         Event::UpdateRequested(_) => "update_requested",
         Event::Created(_) => "created",
         Event::Updated(_) => "updated",
+        Event::Validated(_) => "validated",
         Event::JudgmentRequested { .. } => "judgment_requested",
+        Event::Judged(_) => "judged",
+        Event::SearchRequested(_) => "search_requested",
+        Event::Found(_) => "found",
+        Event::Listed(_) => "listed",
         Event::Rejected(_) => "rejected",
     }
 }
@@ -231,11 +242,98 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
         )
         .unwrap(),
     );
+    events.extend(read_events(dir));
     let failure = update_memo(dir, 2, CONTENT).unwrap_err();
     events.push(Event::Rejected(Rejection {
         failure,
         next: "semantic-agent-schema update memo.json".to_owned(),
     }));
+    events
+}
+
+/// 読む操作のイベント。更新のあとの文書で、検証 ・ 意味的な検証 ・ 検索 ・ 記録の参照を実物で通す。
+/// 機械的な違反のある検証と、違反のある意味的な検証の枝も通す。
+fn read_events(dir: &TestDir) -> Vec<Event> {
+    let hash = ContentHash::of(UPDATED.as_bytes());
+    let mut events = validate(
+        &dir.documents(),
+        &dir.schemas(),
+        &dir.schemas(),
+        &mut dir.records(),
+        &FixedClock,
+        ValidateInput {
+            sequence: 1,
+            path: path(),
+            invocation: invocation(),
+        },
+    )
+    .unwrap();
+    events.extend(
+        judge(
+            &dir.documents(),
+            &dir.schemas(),
+            &dir.schemas(),
+            &mut dir.records(),
+            &FixedClock,
+            JudgeInput {
+                sequence: 2,
+                path: path(),
+                response: JudgmentResponse {
+                    hash: hash.clone(),
+                    judgments: vec![Answer {
+                        rule: "title-short".to_owned(),
+                        instance_location: Pointer::new("/title").unwrap(),
+                        verdict: Verdict::Violated,
+                        reason: "長すぎる".to_owned(),
+                    }],
+                },
+                model: "test-model".to_owned(),
+                invocation: invocation(),
+            },
+        )
+        .unwrap(),
+    );
+    let range = vec![path()];
+    events.push(
+        search_requested(
+            &dir.documents(),
+            &dir.schemas(),
+            &range,
+            "問い",
+            &invocation(),
+        )
+        .unwrap(),
+    );
+    events.push(
+        search_where(
+            &dir.documents(),
+            &range,
+            &[Condition {
+                pointer: Pointer::new("/title").unwrap(),
+                value: serde_json::json!("週次会議"),
+            }],
+        )
+        .unwrap(),
+    );
+    events.extend(
+        log(
+            &dir.records(),
+            LogQuery::All {
+                paths: Vec::new(),
+                limit: None,
+            },
+        )
+        .unwrap()
+        .events,
+    );
+    events.extend(
+        log(
+            &dir.records(),
+            LogQuery::One(OperationId::new("semantic_validate:2").unwrap()),
+        )
+        .unwrap()
+        .events,
+    );
     events
 }
 

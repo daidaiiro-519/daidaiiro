@@ -63,6 +63,7 @@ fn operation(value: &str) -> OperationId {
 fn subject(query: &str, file: &str, location: &str, value: &str) -> Subject {
     Subject::new(
         ContentHash::of(query.as_bytes()),
+        &format!("rule-{query}"),
         path(file),
         pointer(location),
         ContentHash::of(value.as_bytes()),
@@ -694,5 +695,188 @@ fn ロックが外れれば_同じ書き込みが通る() {
         store
             .write_intent(&intent("op-1", b"{}", vec![]), AT)
             .is_ok()
+    );
+}
+
+/// 操作の id の並び。
+fn ids_of(operations: &[semantic_agent_schema_domain::StoredOperation]) -> Vec<String> {
+    operations.iter().map(|op| op.id.to_string()).collect()
+}
+
+/// a.json の意図 op-1、b.json の検証 op-2、a.json の検証 op-3 をこの順に追記した記録。
+fn three_operations(dir: &TestDir) -> RecordStore {
+    let mut store = dir.store();
+    store
+        .write_intent(&intent("op-1", b"{}", vec![]), AT)
+        .unwrap();
+    let on_b = validation_of(
+        "op-2",
+        OperationKind::Validate,
+        &document("b.json", b"{}"),
+        vec![],
+        &[],
+    );
+    store.append_validation(&on_b, &[], "m", AT).unwrap();
+    append(&mut store, "op-3", &[]);
+    store
+}
+
+#[test]
+fn 操作の一覧は_追記した新しい順に返す() {
+    let dir = TestDir::new();
+    let store = three_operations(&dir);
+    let listed = store.operations(&[], None).unwrap();
+    assert_eq!(ids_of(&listed), ["op-3", "op-2", "op-1"]);
+}
+
+#[test]
+fn 操作の一覧は_path_と件数で絞れる() {
+    let dir = TestDir::new();
+    let store = three_operations(&dir);
+    let on_a = store.operations(&[path("a.json")], None).unwrap();
+    let limited = store.operations(&[], Some(2)).unwrap();
+    let on_b_limited = store.operations(&[path("b.json")], Some(5)).unwrap();
+    let none = store.operations(&[path("c.json")], None).unwrap();
+    assert_eq!(
+        (
+            ids_of(&on_a),
+            ids_of(&limited),
+            ids_of(&on_b_limited),
+            none.len()
+        ),
+        (
+            vec!["op-3".to_owned(), "op-1".to_owned()],
+            vec!["op-3".to_owned(), "op-2".to_owned()],
+            vec!["op-2".to_owned()],
+            0
+        )
+    );
+}
+
+#[test]
+fn 操作の一覧は_参照した判定を読み_記録は変わらない() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let judgments = [judgment(base(), Verdict::Verified, "理由")];
+    append(&mut store, "op-1", &judgments);
+    let before = count(&dir.raw(), "operations");
+    let listed = store.operations(&[], None).unwrap();
+    assert_eq!(
+        (listed[0].judgments.clone(), count(&dir.raw(), "operations")),
+        (judgments.to_vec(), before)
+    );
+}
+
+/// 検証だけを追記する（新しい判定は無い。`referenced` は記録に既に在る判定）。
+fn append_referencing(store: &mut RecordStore, id: &str, referenced: &[Judgment]) {
+    let validation = validation_of(
+        id,
+        OperationKind::Validate,
+        &document("a.json", b"{}"),
+        vec![],
+        referenced,
+    );
+    store.append_validation(&validation, &[], "", AT).unwrap();
+}
+
+#[test]
+fn 保存した判定を引き直すと_rule_の_id_が同じ() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let stored = judgment(base(), Verdict::Verified, "理由");
+    append(&mut store, "op-1", std::slice::from_ref(&stored));
+    // 引く側の rule の id が違っても、記録に書かれた rule の id を返す。
+    let asked = Subject::new(
+        base().query(),
+        "別の-rule",
+        path("a.json"),
+        pointer("/p"),
+        base().value(),
+    );
+    let found = store.find(&asked).unwrap().unwrap();
+    let referenced = store.operation(&operation("op-1")).unwrap().judgments;
+    assert_eq!(
+        (
+            found.subject().rule_id().to_owned(),
+            referenced[0].subject().rule_id().to_owned()
+        ),
+        ("rule-q".to_owned(), "rule-q".to_owned())
+    );
+}
+
+#[test]
+fn 既存の判定を参照しても_判定の行は増えず_参照の表には書かれる() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let stored = judgment(base(), Verdict::Verified, "理由");
+    append(&mut store, "op-1", std::slice::from_ref(&stored));
+    let before = count(&dir.raw(), "judgments");
+    append_referencing(&mut store, "op-2", std::slice::from_ref(&stored));
+    append_referencing(&mut store, "op-3", std::slice::from_ref(&stored));
+    assert_eq!(
+        (
+            before,
+            count(&dir.raw(), "judgments"),
+            count(&dir.raw(), "operation_judgments"),
+            store.operation(&operation("op-3")).unwrap().judgments,
+        ),
+        (1, 1, 3, vec![stored])
+    );
+}
+
+#[test]
+fn 新しく受け取った判定だけが_判定の行として増える() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let old = judgment(base(), Verdict::Verified, "古い");
+    append(&mut store, "op-1", std::slice::from_ref(&old));
+    let new = judgment(
+        subject("q2", "a.json", "/p", "1"),
+        Verdict::Violated,
+        "新しい",
+    );
+    let both = [old.clone(), new.clone()];
+    let validation = validation_of(
+        "op-2",
+        OperationKind::SemanticValidate,
+        &document("a.json", b"{}"),
+        vec![],
+        &both,
+    );
+    store
+        .append_validation(&validation, std::slice::from_ref(&new), "m", AT)
+        .unwrap();
+    assert_eq!(
+        (
+            count(&dir.raw(), "judgments"),
+            store.operation(&operation("op-2")).unwrap().judgments,
+        ),
+        (2, both.to_vec())
+    );
+}
+
+#[test]
+fn 参照する判定が記録にも渡された判定にも無ければ_拒否され_何も書かれない() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let unknown = judgment(base(), Verdict::Verified, "r");
+    let validation = validation_of(
+        "op-1",
+        OperationKind::Validate,
+        &document("a.json", b"{}"),
+        vec![],
+        std::slice::from_ref(&unknown),
+    );
+    let failure = store
+        .append_validation(&validation, &[], "", AT)
+        .unwrap_err();
+    assert_eq!(
+        (
+            failure.code(),
+            count(&dir.raw(), "operations"),
+            count(&dir.raw(), "judgments"),
+            count(&dir.raw(), "operation_judgments")
+        ),
+        (ErrorCode::ResponseMismatch, 0, 0, 0)
     );
 }

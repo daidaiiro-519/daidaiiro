@@ -18,6 +18,12 @@ pub(crate) struct Assessment {
     /// 判定が無い組。判定を求める組である。
     pub unjudged: Vec<RulePair>,
     pub subschemas: Vec<Subschema>,
+    /// 適用される組と、その対象。具体スキーマでなければ空。
+    pub entries: Vec<(RulePair, Subject)>,
+    /// 組の対象に合う、記録の判定。
+    pub found: HashMap<Subject, Judgment>,
+    /// 判定を受け取る照合に使う具体スキーマ。具体スキーマでなければ `None`。
+    pub concrete: Option<Concrete>,
 }
 
 /// `document` が従う具体スキーマ `schema_id` について、網羅の状況を求める。
@@ -41,6 +47,9 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
             },
             unjudged: Vec::new(),
             subschemas,
+            entries: Vec::new(),
+            found: HashMap::new(),
+            concrete: None,
         });
     }
     let concrete = Concrete::new(loaded.root(), &loaded.definitions)?;
@@ -68,6 +77,9 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
         },
         unjudged: state.unjudged_pairs().to_vec(),
         subschemas,
+        entries,
+        found,
+        concrete: Some(concrete),
     })
 }
 
@@ -78,19 +90,35 @@ pub(crate) fn judgment_event<S: Schemas>(
     assessment: &Assessment,
     invocation: &Invocation,
 ) -> Result<Option<Event>, Failure> {
-    if assessment.unjudged.is_empty() {
+    judgment_request(
+        schemas,
+        document,
+        &assessment.subschemas,
+        &assessment.unjudged,
+        assessment.counts,
+        invocation,
+    )
+}
+
+/// `unjudged` の組があれば、判定の prompt を持つイベントを返す。`counts` はイベントに載せる件数。
+pub(crate) fn judgment_request<S: Schemas>(
+    schemas: &S,
+    document: &Document,
+    subschemas: &[Subschema],
+    unjudged: &[RulePair],
+    counts: Counts,
+    invocation: &Invocation,
+) -> Result<Option<Event>, Failure> {
+    if unjudged.is_empty() {
         return Ok(None);
     }
     let prompt = judgment_prompt(
         schemas,
         document.path(),
         document.hash(),
-        &assessment.subschemas,
-        &assessment.unjudged,
+        subschemas,
+        unjudged,
         invocation,
     )?;
-    Ok(Some(Event::JudgmentRequested {
-        prompt,
-        counts: assessment.counts,
-    }))
+    Ok(Some(Event::JudgmentRequested { prompt, counts }))
 }

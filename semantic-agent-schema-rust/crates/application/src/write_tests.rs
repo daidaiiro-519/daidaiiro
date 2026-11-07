@@ -7,7 +7,7 @@ use semantic_agent_schema_domain::{
 };
 
 use crate::ports::{Patched, Records};
-use crate::testing::{MEMO, Stage, World, memo, title_subject};
+use crate::testing::{MEMO, Stage, World, memo, title_subject, unmet};
 use crate::{
     CreateInput, Event, Invocation, Step, UpdateInput, create, generation_requested,
     unconfirmed_writes, update, update_requested,
@@ -87,15 +87,6 @@ fn world_with_document() -> World {
     world
 }
 
-/// 成り立たなかった条件の名前の一覧。空なら、すべて成り立った。
-fn unmet(conditions: &[(&str, bool)]) -> Vec<String> {
-    conditions
-        .iter()
-        .filter(|(_, held)| !held)
-        .map(|(name, _)| (*name).to_owned())
-        .collect()
-}
-
 fn operation(world: &World, id: &str) -> Option<crate::testing::Entry> {
     world
         .records
@@ -126,6 +117,11 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
         | Event::UpdateRequested(_)
         | Event::Created(_)
         | Event::Updated(_)
+        | Event::Validated(_)
+        | Event::Judged(_)
+        | Event::SearchRequested(_)
+        | Event::Found(_)
+        | Event::Listed(_)
         | Event::Rejected(_) => Vec::new(),
     });
     let problems = unmet(&[

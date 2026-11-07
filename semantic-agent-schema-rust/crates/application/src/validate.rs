@@ -1,0 +1,89 @@
+//! ユースケース validate（検証）。
+
+use semantic_agent_schema_domain::{Document, Failure, OperationKind, Path, Validation};
+
+use crate::assess::{Assessment, assess, judgment_request};
+use crate::commands::Invocation;
+use crate::create::operation_id;
+use crate::event::Event;
+use crate::outcome::{Identity, outcome};
+use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::prompt::{not_found, schema_id_of};
+
+/// 検証の入力。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidateInput {
+    /// 操作の通し番号（1 以上）。操作の id は `validate:<通し番号>`。
+    pub sequence: u64,
+    pub path: Path,
+    pub invocation: Invocation,
+}
+
+/// 文書を検証する。
+///
+/// 事前：対象の文書が作成済みである。
+/// 成功：検証（集約）が 1 件追記される。機械的な検証の結果と、網羅の状況（判定済み ・ 違反 ・ 未判定の件数）が
+/// validated で返る。件数は、いまの評価から作った組と記録の判定から、その場で導く。判定を求める組があれば、
+/// 判定の prompt を持つ judgment_requested も返す。文書は変わらない。
+/// 失敗：文書は変わらない。文書が無ければ `file_not_found`。
+/// 機械的な違反は失敗でなく結果で、validated の違反と件数に載る。
+pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
+    records: &mut R,
+    clock: &C,
+    input: ValidateInput,
+) -> Result<Vec<Event>, Failure> {
+    let id = operation_id(OperationKind::Validate, input.sequence)?;
+    let content = documents
+        .read(&input.path)?
+        .ok_or_else(|| not_found(&input.path))?;
+    let schema_id = schema_id_of(&input.path, &content)?;
+    let document = Document::new(input.path.clone(), content);
+    let violations = validator.check(&schema_id, &document)?;
+    let Assessment {
+        subschemas,
+        entries,
+        found,
+        ..
+    } = assess(validator, schemas, &*records, &document, &schema_id)?;
+    // 参照する判定は、いまの組に当たる記録の判定。組の並びで参照する。
+    let referenced: Vec<_> = entries
+        .iter()
+        .filter_map(|(_, subject)| found.get(subject).cloned())
+        .collect();
+    let validation = Validation::new(
+        id,
+        OperationKind::Validate,
+        &document,
+        violations.clone(),
+        &referenced,
+        &entries,
+    )?;
+    // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
+    records.append_validation(&validation, &[], "", clock.now())?;
+    let result = outcome(
+        Identity {
+            id: input.sequence,
+            path: input.path.clone(),
+            schema_id,
+            content_hash: document.hash().clone(),
+        },
+        violations,
+        &entries,
+        found,
+        &input.invocation,
+    );
+    let request = judgment_request(
+        schemas,
+        &document,
+        &subschemas,
+        &result.unjudged,
+        result.counts,
+        &input.invocation,
+    )?;
+    let mut events = vec![Event::Validated(result)];
+    events.extend(request);
+    Ok(events)
+}
