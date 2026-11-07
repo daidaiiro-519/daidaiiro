@@ -1,0 +1,294 @@
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+
+use crate::concrete::RulePair;
+use crate::coverage::{Coverage, coverage};
+use crate::document::Document;
+use crate::failure::{ErrorCode, Failure};
+use crate::hash::ContentHash;
+use crate::judgment::{Judgment, JudgmentId};
+use crate::path::Path;
+use crate::subject::Subject;
+use crate::violation::Violation;
+
+/// 操作の id。検証（集約）を識別する。空でない文字列。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OperationId(String);
+
+impl OperationId {
+    /// 空なら `arguments_invalid` の Failure を返す。
+    pub fn new(value: &str) -> Result<Self, Failure> {
+        if value.is_empty() {
+            return Err(Failure::new(
+                ErrorCode::ArgumentsInvalid,
+                "",
+                "操作の id が空である".to_owned(),
+                "空でない操作の id を指定し直す",
+            ));
+        }
+        Ok(Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for OperationId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// 検証を記録する操作の種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OperationKind {
+    Create,
+    Update,
+    Validate,
+    SemanticValidate,
+}
+
+impl OperationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OperationKind::Create => "create",
+            OperationKind::Update => "update",
+            OperationKind::Validate => "validate",
+            OperationKind::SemanticValidate => "semantic_validate",
+        }
+    }
+}
+
+/// 集約 Validation（検証）。1 回の操作の、機械的な検証の結果と、頼りにした判定への参照。追記だけの記録の 1 件になる。
+///
+/// 守る不変条件は 2 つ。
+/// - 参照する判定は、その操作の時点で、いまの評価から作った組と同じ対象のものである（作る関数が照合する）。
+/// - 網羅の件数（判定済み ・ 違反 ・ 未判定）は持たず、参照から導く（`coverage`）。
+///
+/// 持つのは参照（判定の id）だけで、判定の複製も、文書の全文も持たない。作ったあとに変える関数は無い。
+/// 「書き換えも削除もしない」は、保存の仕組みが守る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Validation {
+    id: OperationId,
+    kind: OperationKind,
+    path: Path,
+    document_hash: ContentHash,
+    violations: Vec<Violation>,
+    judgments: Vec<JudgmentId>,
+}
+
+impl Validation {
+    /// 検証を作る。`referenced` の判定の対象が、`current`（いまの評価から作った組と対象）のどれかと同じでなければ、
+    /// `response_mismatch` の Failure を返す。同じ判定を複数回参照しても、参照は 1 つにする。
+    pub fn new(
+        id: OperationId,
+        kind: OperationKind,
+        document: &Document,
+        violations: Vec<Violation>,
+        referenced: &[Judgment],
+        current: &[(RulePair, Subject)],
+    ) -> Result<Self, Failure> {
+        let subjects: HashSet<&Subject> = current.iter().map(|(_, subject)| subject).collect();
+        let foreign: Vec<String> = referenced
+            .iter()
+            .filter(|judgment| !subjects.contains(judgment.subject()))
+            .map(|judgment| {
+                format!(
+                    "{}（位置 {}）",
+                    judgment.id(),
+                    judgment.subject().location()
+                )
+            })
+            .collect();
+        if !foreign.is_empty() {
+            return Err(Failure::new(
+                ErrorCode::ResponseMismatch,
+                document.path().as_str(),
+                format!("参照する判定の対象が、いまの評価から作った組の対象と違う：{foreign:?}"),
+                "文書を読み直し、いまの評価から組を作り直して、その組の判定だけを参照する",
+            ));
+        }
+        let mut seen: HashSet<JudgmentId> = HashSet::new();
+        let judgments: Vec<JudgmentId> = referenced
+            .iter()
+            .map(Judgment::id)
+            .filter(|id| seen.insert(id.clone()))
+            .collect();
+        Ok(Self {
+            id,
+            kind,
+            path: document.path().clone(),
+            document_hash: document.hash().clone(),
+            violations,
+            judgments,
+        })
+    }
+
+    pub fn id(&self) -> &OperationId {
+        &self.id
+    }
+
+    pub fn kind(&self) -> OperationKind {
+        self.kind
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// 操作の時点の文書のハッシュ。
+    pub fn document_hash(&self) -> &ContentHash {
+        &self.document_hash
+    }
+
+    /// 機械的な検証の結果。
+    pub fn violations(&self) -> &[Violation] {
+        &self.violations
+    }
+
+    /// 参照する判定の id。
+    pub fn judgments(&self) -> &[JudgmentId] {
+        &self.judgments
+    }
+
+    /// 網羅の状況を、参照とその時点の組（`current`）から導く。`resolve` は判定の id から判定を引く。
+    /// 引けない参照は、その判定が無いものとして数える。
+    pub fn coverage<'a>(
+        &self,
+        current: &[(RulePair, Subject)],
+        resolve: impl Fn(&JudgmentId) -> Option<&'a Judgment>,
+    ) -> Coverage {
+        let by_subject: HashMap<&Subject, &Judgment> = self
+            .judgments
+            .iter()
+            .filter_map(&resolve)
+            .map(|judgment| (judgment.subject(), judgment))
+            .collect();
+        coverage(current, |subject| by_subject.get(subject).copied())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::judgment::{By, Verdict};
+    use crate::pointer::Pointer;
+
+    fn entry(rule: &str, value: &[u8]) -> (RulePair, Subject) {
+        let location = Pointer::new("/p").unwrap();
+        let subject = Subject::new(
+            ContentHash::of(rule.as_bytes()),
+            Path::new("a.json").unwrap(),
+            location.clone(),
+            ContentHash::of(value),
+        );
+        (RulePair::new(rule.to_owned(), location), subject)
+    }
+
+    fn judgment(entry: &(RulePair, Subject), verdict: Verdict) -> Judgment {
+        Judgment::new(entry.1.clone(), verdict, By::Ai, "r").unwrap()
+    }
+
+    fn document() -> Document {
+        Document::new(Path::new("a.json").unwrap(), b"{}".to_vec())
+    }
+
+    fn operation() -> OperationId {
+        OperationId::new("op-1").unwrap()
+    }
+
+    fn validation(
+        referenced: &[Judgment],
+        current: &[(RulePair, Subject)],
+    ) -> Result<Validation, Failure> {
+        Validation::new(
+            operation(),
+            OperationKind::SemanticValidate,
+            &document(),
+            vec![],
+            referenced,
+            current,
+        )
+    }
+
+    #[test]
+    fn 操作の_id_は空を拒否する() {
+        assert_eq!(
+            OperationId::new("").unwrap_err().code(),
+            ErrorCode::ArgumentsInvalid
+        );
+        assert_eq!(operation().as_str(), "op-1");
+    }
+
+    #[test]
+    fn 作ると_持つものを取り出せる() {
+        let current = [entry("a", b"1")];
+        let judgments = [judgment(&current[0], Verdict::Verified)];
+        let made = validation(&judgments, &current).unwrap();
+        assert_eq!(made.id(), &operation());
+        assert_eq!(made.kind(), OperationKind::SemanticValidate);
+        assert_eq!(made.path().as_str(), "a.json");
+        assert_eq!(made.document_hash(), document().hash());
+        assert_eq!(made.violations(), []);
+        assert_eq!(made.judgments(), [judgments[0].id()]);
+    }
+
+    #[test]
+    fn 対象が組と違う判定の参照は拒否する() {
+        let current = [entry("a", b"1")];
+        let stale = judgment(&entry("a", b"2"), Verdict::Verified);
+        let failure = validation(&[stale], &current).unwrap_err();
+        assert_eq!(failure.code(), ErrorCode::ResponseMismatch);
+        assert_eq!(failure.path(), "a.json");
+        assert!(!failure.next_action().is_empty());
+    }
+
+    #[test]
+    fn 組の一部と同じ対象の判定は_一部でも違うものがあれば拒否する() {
+        let current = [entry("a", b"1"), entry("b", b"1")];
+        let good = judgment(&current[0], Verdict::Verified);
+        let foreign = judgment(&entry("c", b"1"), Verdict::Verified);
+        assert!(validation(&[good, foreign], &current).is_err());
+    }
+
+    #[test]
+    fn 同じ判定を重ねて参照しても_参照は_1_つ() {
+        let current = [entry("a", b"1")];
+        let one = judgment(&current[0], Verdict::Verified);
+        let made = validation(&[one.clone(), one.clone()], &current).unwrap();
+        assert_eq!(made.judgments(), [one.id()]);
+    }
+
+    #[test]
+    fn 件数は持たず_参照とその時点の組から導く() {
+        let current = [entry("a", b"1"), entry("b", b"1"), entry("c", b"1")];
+        let judgments = [
+            judgment(&current[0], Verdict::Verified),
+            judgment(&current[1], Verdict::Violated),
+        ];
+        let made = validation(&judgments, &current).unwrap();
+        let store: HashMap<JudgmentId, Judgment> =
+            judgments.iter().map(|j| (j.id(), j.clone())).collect();
+        let now = made.coverage(&current, |id| store.get(id));
+        assert_eq!((now.judged(), now.violated(), now.unjudged()), (2, 1, 1));
+        // 文書が変わって c の対象が変わっても、参照は同じまま、その時点の組から導き直す。
+        let later = [
+            entry("a", b"1"),
+            entry("b", b"1"),
+            entry("c", b"2"),
+            entry("d", b"1"),
+        ];
+        let then = made.coverage(&later, |id| store.get(id));
+        assert_eq!((then.judged(), then.violated(), then.unjudged()), (2, 1, 2));
+    }
+
+    #[test]
+    fn 引けない参照は_判定が無いものとして数える() {
+        let current = [entry("a", b"1")];
+        let judgments = [judgment(&current[0], Verdict::Verified)];
+        let made = validation(&judgments, &current).unwrap();
+        let now = made.coverage(&current, |_| None);
+        assert_eq!((now.judged(), now.unjudged()), (0, 1));
+    }
+}

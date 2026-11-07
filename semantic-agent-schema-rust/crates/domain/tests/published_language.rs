@@ -3,11 +3,14 @@
 
 use std::collections::BTreeSet;
 
-use semantic_agent_schema_domain::{ErrorCode, ids};
+use semantic_agent_schema_domain::{By, ErrorCode, Verdict, ids};
 use serde_json::Value;
 
 const ERROR_CODES_JSON: &str = include_str!("../../../published-language/error-codes.json");
 const IDS_JSON: &str = include_str!("../../../published-language/ids.json");
+const JUDGMENT_RESPONSE_JSON: &str =
+    include_str!("../../../published-language/judgment-response.schema.json");
+const EVENT_JSON: &str = include_str!("../../../published-language/event.schema.json");
 
 fn listed_codes() -> BTreeSet<String> {
     let value: Value = serde_json::from_str(ERROR_CODES_JSON).unwrap();
@@ -88,4 +91,34 @@ fn ids_の定数を1つ変えると不一致が見つかる() {
     let mut changed = ids::ALL;
     changed[0].1 = "urn:semantic-agent-schema:abstract:v2";
     assert_eq!(id_differences(&changed, &listed_ids()).len(), 2);
+}
+
+/// スキーマの `enum` の値の集まり。
+fn listed_enum(schema: &str, pointer: &str) -> BTreeSet<String> {
+    let value: Value = serde_json::from_str(schema).unwrap();
+    value
+        .pointer(pointer)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn verdict_の全値は_judgment_response_の_verdict_と一致する() {
+    let domain: BTreeSet<String> = Verdict::ALL.iter().map(|v| v.as_str().to_owned()).collect();
+    let listed = listed_enum(
+        JUDGMENT_RESPONSE_JSON,
+        "/properties/judgments/items/properties/verdict/enum",
+    );
+    assert_eq!(differences(&domain, &listed), Vec::<String>::new());
+}
+
+#[test]
+fn by_の全値は_event_の_judgment_の_by_と一致する() {
+    let domain: BTreeSet<String> = By::ALL.iter().map(|v| v.as_str().to_owned()).collect();
+    let listed = listed_enum(EVENT_JSON, "/$defs/judgment/properties/by/enum");
+    assert_eq!(differences(&domain, &listed), Vec::<String>::new());
 }

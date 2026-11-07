@@ -1,0 +1,131 @@
+use crate::concrete::RulePair;
+use crate::judgment::{Judgment, Verdict};
+use crate::subject::Subject;
+
+/// 網羅の状況。適用される組のうち、判定が在る組の数 ・ 違反の数 ・ 判定が無い組。
+/// 件数は、組と判定から、その場で導いた値である。どこにも保存しない。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coverage {
+    judged: usize,
+    violated: usize,
+    unjudged: Vec<RulePair>,
+}
+
+impl Coverage {
+    /// 判定が在る組の数（違反を含む）。
+    pub fn judged(&self) -> usize {
+        self.judged
+    }
+
+    /// 判定が在る組のうち、verdict が violated の数。
+    pub fn violated(&self) -> usize {
+        self.violated
+    }
+
+    /// 判定が無い組の数。
+    pub fn unjudged(&self) -> usize {
+        self.unjudged.len()
+    }
+
+    /// 判定が無い組。判定を求める組である。
+    pub fn unjudged_pairs(&self) -> &[RulePair] {
+        &self.unjudged
+    }
+}
+
+/// 網羅を求める。適用される組（`entries`。組と、その対象）ごとに、同じ対象の判定を `find` で探す。
+/// 判定が無い組が、判定を求める組になる。Concrete や文書が変わると対象が変わり、前の判定は見つからない。
+/// 同じ対象の判定が複数在るときに、どれを使うかは `find` が決める。
+pub fn coverage<'a>(
+    entries: &[(RulePair, Subject)],
+    find: impl Fn(&Subject) -> Option<&'a Judgment>,
+) -> Coverage {
+    let mut judged = 0;
+    let mut violated = 0;
+    let mut unjudged = Vec::new();
+    for (pair, subject) in entries {
+        match find(subject) {
+            Some(judgment) => {
+                judged += 1;
+                violated += usize::from(judgment.verdict() == Verdict::Violated);
+            }
+            None => unjudged.push(pair.clone()),
+        }
+    }
+    Coverage {
+        judged,
+        violated,
+        unjudged,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+    use crate::hash::ContentHash;
+    use crate::judgment::By;
+    use crate::path::Path;
+    use crate::pointer::Pointer;
+
+    fn entry(rule: &str, value: &[u8]) -> (RulePair, Subject) {
+        let location = Pointer::new("/p").unwrap();
+        let subject = Subject::new(
+            ContentHash::of(rule.as_bytes()),
+            Path::new("a.json").unwrap(),
+            location.clone(),
+            ContentHash::of(value),
+        );
+        (RulePair::new(rule.to_owned(), location), subject)
+    }
+
+    fn judgment(entry: &(RulePair, Subject), verdict: Verdict) -> Judgment {
+        Judgment::new(entry.1.clone(), verdict, By::Ai, "r").unwrap()
+    }
+
+    fn lookup(judgments: &[Judgment]) -> HashMap<&Subject, &Judgment> {
+        judgments.iter().map(|j| (j.subject(), j)).collect()
+    }
+
+    #[test]
+    fn 判定が無い組と_件数をその場で導く() {
+        let entries = [
+            entry("a", b"1"),
+            entry("b", b"1"),
+            entry("c", b"1"),
+            entry("d", b"1"),
+        ];
+        let judgments = [
+            judgment(&entries[0], Verdict::Verified),
+            judgment(&entries[1], Verdict::Violated),
+            judgment(&entries[2], Verdict::Unverified),
+        ];
+        let by_subject = lookup(&judgments);
+        let result = coverage(&entries, |s| by_subject.get(s).copied());
+        assert_eq!(result.judged(), 3);
+        assert_eq!(result.violated(), 1);
+        assert_eq!(result.unjudged(), 1);
+        assert_eq!(result.unjudged_pairs(), [entries[3].0.clone()]);
+    }
+
+    #[test]
+    fn 値が変わると_前の判定は見つからず_判定が無い組になる() {
+        let before = entry("a", b"1");
+        let after = entry("a", b"2");
+        let judgments = [judgment(&before, Verdict::Verified)];
+        let by_subject = lookup(&judgments);
+        let result = coverage(std::slice::from_ref(&after), |s| by_subject.get(s).copied());
+        assert_eq!(result.judged(), 0);
+        assert_eq!(result.unjudged_pairs(), [after.0]);
+    }
+
+    #[test]
+    fn 組が無ければ_件数はすべて_0() {
+        let result = coverage(&[], |_| None);
+        assert_eq!(
+            (result.judged(), result.violated(), result.unjudged()),
+            (0, 0, 0)
+        );
+    }
+}

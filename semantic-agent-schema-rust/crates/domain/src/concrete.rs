@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::canonical;
 use crate::failure::{ErrorCode, Failure};
+use crate::hash::ContentHash;
 use crate::ids;
 use crate::pointer::Pointer;
 use crate::prompt_pair::PromptPair;
@@ -50,10 +52,14 @@ impl RulePair {
 ///
 /// 範囲の決め。読む rule の形は vocabulary の `x-prompt.rules` の要素（id ・ related_fields ・ bad ・ good の
 /// related）までで、文面（rule ・ why ・ check）は読まない。文面の形は、スキーマの検査（vocabulary）が見る。
+///
+/// 内容のハッシュ（`digest`）は、判定の対象が「尋ねた内容」を識別するために使う。具体スキーマ全体と、参照先の定義の全部
+/// （推移的）を、`$id` の昇順に、正規化して連結したもののハッシュである。サブスキーマ単位には狭めない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Concrete {
     id: String,
     sites: HashMap<String, Vec<Rule>>,
+    digest: ContentHash,
 }
 
 impl Concrete {
@@ -80,6 +86,7 @@ impl Concrete {
         let mut sites: HashMap<String, Vec<Rule>> = HashMap::new();
         let mut owners: HashMap<String, String> = HashMap::new();
         read_resource(id, root, &mut sites, &mut owners)?;
+        let mut parsed: Vec<(&str, Value)> = Vec::with_capacity(definitions.len());
         for definition in definitions {
             let value: Value = serde_json::from_str(definition.content()).map_err(|error| {
                 Failure::new(
@@ -90,11 +97,28 @@ impl Concrete {
                 )
             })?;
             read_resource(definition.id(), &value, &mut sites, &mut owners)?;
+            parsed.push((definition.id(), value));
         }
         Ok(Self {
             id: id.to_owned(),
             sites,
+            digest: digest_of(root, parsed),
         })
+    }
+
+    /// 具体スキーマ全体（参照先の定義を含む）の、正規化した内容のハッシュ。
+    /// どこか 1 字でも変われば別の値になる。参照しない定義は含まれない。
+    pub fn digest(&self) -> &ContentHash {
+        &self.digest
+    }
+
+    /// rule の id から rule を引く表。組ごとに `rule` を引くと、組の数 × rule の数になるため、まとめて引くときに使う。
+    pub(crate) fn rules_by_id(&self) -> HashMap<&str, &Rule> {
+        self.sites
+            .values()
+            .flatten()
+            .map(|rule| (rule.id(), rule))
+            .collect()
     }
 
     /// 具体スキーマの `$id`。
@@ -129,6 +153,22 @@ impl Concrete {
             })
             .collect()
     }
+}
+
+/// 具体スキーマと参照先の定義を、`$id` の昇順に正規化して連結し、ハッシュにする。
+/// 定義の前に、`$id` の長さと `$id` を置く（`$id` と内容の境目が曖昧にならない）。
+fn digest_of(root: &Value, mut definitions: Vec<(&str, Value)>) -> ContentHash {
+    definitions.sort_by(|a, b| a.0.cmp(b.0));
+    let mut bytes: Vec<u8> = Vec::new();
+    canonical::write(root, &mut bytes);
+    for (id, value) in &definitions {
+        bytes.push(b'\n');
+        bytes.extend_from_slice(&(id.len() as u64).to_be_bytes());
+        bytes.extend_from_slice(id.as_bytes());
+        bytes.push(b'\n');
+        canonical::write(value, &mut bytes);
+    }
+    ContentHash::of(&bytes)
 }
 
 /// 評価が返す位置（`$id#/…`）の `#` より後ろは、URI の断片としてパーセントエンコードされている

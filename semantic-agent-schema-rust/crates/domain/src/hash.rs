@@ -14,9 +14,19 @@ pub struct ContentHash(String);
 impl ContentHash {
     /// 内容のバイト列のハッシュを返す。
     pub fn of(content: &[u8]) -> Self {
-        let digest = Sha256::digest(content);
-        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        Self(format!("{PREFIX}{hex}"))
+        Self::from_digest(&Sha256::digest(content))
+    }
+
+    /// SHA-256 の出力（32 バイト）から作る。
+    pub(crate) fn from_digest(digest: &[u8]) -> Self {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut text = String::with_capacity(PREFIX.len() + digest.len() * 2);
+        text.push_str(PREFIX);
+        for byte in digest {
+            text.push(char::from(HEX[usize::from(byte >> 4)]));
+            text.push(char::from(HEX[usize::from(byte & 0x0f)]));
+        }
+        Self(text)
     }
 
     /// 操作の記録に残った文字列から作る。形が違えば `hash_malformed` の Failure を返す。
@@ -33,6 +43,21 @@ impl ContentHash {
             ));
         }
         Ok(Self(value.to_owned()))
+    }
+
+    /// 内容のハッシュの 32 バイト。作るときに形を確かめてあるので、必ず取り出せる。
+    pub(crate) fn to_digest(&self) -> [u8; 32] {
+        let hex = self.0.strip_prefix(PREFIX).unwrap_or_default().as_bytes();
+        let nibble = |byte: u8| match byte {
+            b'0'..=b'9' => byte - b'0',
+            _ => byte.wrapping_sub(b'a').wrapping_add(10),
+        };
+        let mut digest = [0u8; 32];
+        let (pairs, _) = hex.as_chunks::<2>();
+        for (slot, [high, low]) in digest.iter_mut().zip(pairs) {
+            *slot = nibble(*high) << 4 | nibble(*low);
+        }
+        digest
     }
 
     pub fn as_str(&self) -> &str {
@@ -56,6 +81,12 @@ mod tests {
             ContentHash::of(b"").as_str(),
             "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+    }
+
+    #[test]
+    fn 作ったハッシュの_32_バイトは_16進に戻せる() {
+        let hash = ContentHash::of(b"abc");
+        assert_eq!(ContentHash::from_digest(&hash.to_digest()), hash);
     }
 
     #[test]

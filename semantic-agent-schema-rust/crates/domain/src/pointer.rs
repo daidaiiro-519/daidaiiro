@@ -1,11 +1,13 @@
 use std::fmt;
+use std::sync::Arc;
 
 use crate::failure::{ErrorCode, Failure};
 
 /// 値オブジェクト JSON Pointer（RFC 6901）。instance location を表す。
 /// 空文字列（ルート）か、`/` で始まる参照トークンの並び。`~` の後は `0` か `1` だけ。
+/// 内部は共有の文字列で、複製は参照を増やすだけである（組と対象が同じ位置を大量に持つため）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Pointer(String);
+pub struct Pointer(Arc<str>);
 
 impl Pointer {
     /// 形が違えば `pointer_malformed` の Failure を返す。
@@ -18,7 +20,7 @@ impl Pointer {
                 "空文字列か、/ で始まり ~ の後が 0 か 1 の JSON Pointer を指定し直す",
             ));
         }
-        Ok(Self(value.to_owned()))
+        Ok(Self(Arc::from(value)))
     }
 
     /// 参照トークンの並びから作る。`~` は `~0`、`/` は `~1` にエスケープする。
@@ -28,7 +30,7 @@ impl Pointer {
             value.push('/');
             value.push_str(&token.replace('~', "~0").replace('/', "~1"));
         }
-        Self(value)
+        Self(Arc::from(value))
     }
 
     pub fn as_str(&self) -> &str {

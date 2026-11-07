@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::Arc;
 
 use crate::failure::{ErrorCode, Failure};
 
@@ -7,7 +8,7 @@ use crate::failure::{ErrorCode, Failure};
 /// Windows ではバックスラッシュとコロンで prefix 付きの path になり、結合すると元の path を置き換えて外へ書くため拒否する。
 /// シンボリックリンクの先は、ファイルシステムを見る adapters が確かめる。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Path(String);
+pub struct Path(Arc<str>);
 
 impl Path {
     /// 外を指す形なら `path_outside` の Failure を返す。
@@ -24,7 +25,7 @@ impl Path {
                 "working tree の中の相対パス（/ 区切り）で指定し直す",
             ));
         }
-        Ok(Self(value.to_owned()))
+        Ok(Self(Arc::from(value)))
     }
 
     pub fn as_str(&self) -> &str {
