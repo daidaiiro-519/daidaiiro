@@ -453,10 +453,12 @@ fn execute<R: Read, W: Write>(
             let check = schemas_of(&workspace, schemas)?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
             let violations = current_violations(&documents, &check, path)?;
+            let records = open_records(&workspace)?;
             let event = update_requested(
                 &documents,
                 &check,
                 &check,
+                &records,
                 path,
                 &violations,
                 &next_commands(schemas),

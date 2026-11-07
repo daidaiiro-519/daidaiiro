@@ -1,5 +1,5 @@
 {
-  "title": "範囲の JSON ドキュメントが Concrete を満たすと、violated が0件の counts を返し、まだ判定していない rule と instance location の組を not-judged として数えて semantic validate の next を返す。検証するたびに操作の ID が付く",
+  "title": "範囲の JSON ドキュメントが Concrete を満たすと、violated が0件の counts を返し、まだ判定していない rule と instance location の組を not-judged として数える（続く judgment_requested が判定の依頼を持つので、validated は next を持たない）。検証するたびに操作の ID が付く",
   "files": {
     "schemas/order.json": {
       "$fixture": "order.schema.json"
@@ -43,8 +43,7 @@
           "/counts/verified": 0,
           "/counts/violated": 0,
           "/counts/unverified": 0,
-          "/counts/not-judged": 1,
-          "/next": "semantic-agent-schema semantic validate order.json --schemas schemas"
+          "/counts/not-judged": 1
         },
         {
           "/event": "judgment_requested",

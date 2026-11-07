@@ -169,9 +169,11 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
             }),
         ),
         (
-            "次にすることは意味的な検証",
-            shown[0]["next"]
-                == "semantic-agent-schema semantic validate memo.json --schemas schemas",
+            "判定の prompt が続くので validated は next を持たず_instruction が続くイベントを指す",
+            shown[0].get("next").is_none()
+                && shown[0]["instruction"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("続く judgment_requested")),
         ),
         (
             "判定の prompt の件数も同じ",

@@ -38,20 +38,24 @@ pub struct WriteResult {
     pub schema_id: String,
     /// 書いたあとの内容のハッシュ。
     pub content_hash: ContentHash,
-    /// 次にすることのコマンド行。
-    pub next: String,
+    /// 次にすることのコマンド行。判定を求める組があって judgment_requested が続くときは無い
+    /// （続く judgment_requested の prompt が次にすることを持つ）。
+    pub next: Option<String>,
 }
 
 impl WriteResult {
     fn to_json(&self, event: &str) -> Value {
-        json!({
+        let mut object = json!({
             "event": event,
             "id": self.sequence,
             "path": self.path.as_str(),
             "schemaId": self.schema_id,
             "contentHash": self.content_hash.as_str(),
-            "next": self.next,
-        })
+        });
+        if let Some(next) = &self.next {
+            object["next"] = json!(next);
+        }
+        object
     }
 }
 

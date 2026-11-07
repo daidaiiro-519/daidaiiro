@@ -127,8 +127,7 @@
         "id",
         "path",
         "schemaId",
-        "contentHash",
-        "next"
+        "contentHash"
       ],
       "additionalProperties": false,
       "properties": {
@@ -172,7 +171,7 @@
           }
         },
         "next": {
-          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく",
+          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -196,8 +195,7 @@
         "id",
         "path",
         "schemaId",
-        "contentHash",
-        "next"
+        "contentHash"
       ],
       "additionalProperties": false,
       "properties": {
@@ -241,7 +239,7 @@
           }
         },
         "next": {
-          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく",
+          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -385,7 +383,7 @@
           }
         },
         "next": {
-          "description": "violated の judgment があるときの、次に実行するコマンド行。violated が無く not-judged があるときは semantic validate。AI が埋める部分だけを <…> で空けておく",
+          "description": "violated の judgment があるときの、次に実行するコマンド行。violated が無く not-judged があるときは、判定の prompt を続く judgment_requested が持つので無い。AI が埋める部分だけを <…> で空けておく",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -423,9 +421,24 @@
       },
       "then": {
         "required": [
-          "instruction",
-          "next"
-        ]
+          "instruction"
+        ],
+        "if": {
+          "properties": {
+            "counts": {
+              "properties": {
+                "violated": {
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "next"
+          ]
+        }
       },
       "else": {
         "not": {

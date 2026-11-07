@@ -18,7 +18,8 @@ const NOT_JUDGED_REASON: &str = "意味的な検証で、まだ判定してい�
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextAction {
     pub instruction: String,
-    pub next: String,
+    /// 判定の prompt が続くときの未判定の案内は、続く prompt が次にすることを持つので無い。
+    pub next: Option<String>,
 }
 
 /// 判定の 1 行。持っている組と判定から借りる。
@@ -107,9 +108,28 @@ impl ValidationReport {
         });
         if let (Some(next_action), Some(map)) = (&self.next_action, object.as_object_mut()) {
             map.insert("instruction".to_owned(), json!(next_action.instruction));
-            map.insert("next".to_owned(), json!(next_action.next));
+            if let Some(next) = &next_action.next {
+                map.insert("next".to_owned(), json!(next));
+            }
         }
         object
+    }
+}
+
+impl ValidationReport {
+    /// 判定の prompt が続くとき、未判定だけの案内から next を外す。続く prompt が同じ操作を指すので、二重にしない。
+    /// 違反があるときの案内は、判定の prompt と別の操作を指すので変えない。
+    pub(crate) fn followed_by_judgment_request(&mut self) {
+        if self.counts.violated == 0 && !self.unjudged_pairs.is_empty() {
+            self.next_action = Some(NextAction {
+                instruction: format!(
+                    "{} に、まだ判定していない rule と instance location の組が {} 件ある。判定の prompt を、続く judgment_requested で返した",
+                    self.path,
+                    self.unjudged_pairs.len()
+                ),
+                next: None,
+            });
+        }
     }
 }
 
@@ -180,7 +200,7 @@ fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Optio
                 "{path} に violated の judgment がある（{}）。judgments の reason を見て、その instance location を直す JSON Patch を作り、next の update を実行する",
                 violated.join("、")
             ),
-            next: next_commands.update_violated(path),
+            next: Some(next_commands.update_violated(path)),
         });
     }
     if !violated.is_empty() {
@@ -189,7 +209,7 @@ fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Optio
                 "{path} に、AI の判定で violated の judgment がある（{}）。judgments の reason を見て、同じ x-prompt の prompt に従って直すため、更新の prompt を依頼する",
                 violated.join("、")
             ),
-            next: next_commands.semantic_update(path),
+            next: Some(next_commands.semantic_update(path)),
         });
     }
     if !report.unjudged_pairs.is_empty() {
@@ -198,7 +218,7 @@ fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Optio
                 "{path} に、まだ判定していない rule と instance location の組が {} 件ある。意味的な検証で、判定の prompt を依頼する",
                 report.unjudged_pairs.len()
             ),
-            next: next_commands.semantic_validate(path),
+            next: Some(next_commands.semantic_validate(path)),
         });
     }
     None

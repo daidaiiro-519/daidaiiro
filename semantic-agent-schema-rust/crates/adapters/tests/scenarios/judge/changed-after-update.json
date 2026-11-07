@@ -1,5 +1,5 @@
 {
-  "title": "更新のあと、値が変わった組（rule の related_fields の値が変わったものを含む）だけを not-judged として数え、判定し直す。値が変わらない組の judgment は引き継ぐ。間に機械的な検証をしても、判定し直す組は not-judged のまま数え、semantic validate の next を返す",
+  "title": "更新のあと、値が変わった組（rule の related_fields の値が変わったものを含む）だけを not-judged として数え、判定し直す。値が変わらない組の judgment は引き継ぐ。間に機械的な検証をしても、判定し直す組は not-judged のまま数え、続く judgment_requested が判定の依頼を持つので、updated と validated は next を持たない",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
@@ -128,8 +128,7 @@
       "exit": 0,
       "events": [
         {
-          "/event": "updated",
-          "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas"
+          "/event": "updated"
         },
         {
           "/event": "judgment_requested",
@@ -155,8 +154,7 @@
           "/event": "validated",
           "/counts/verified": 1,
           "/counts/not-judged": 1,
-          "/instruction": "plan.json に、まだ判定していない rule と instance location の組が 1 件ある。意味的な検証で、判定の prompt を依頼する",
-          "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas",
+          "/instruction": "plan.json に、まだ判定していない rule と instance location の組が 1 件ある。判定の prompt を、続く judgment_requested で返した",
           "/judgments/0": {
             "by": "ai",
             "instanceLocation": "/title",

@@ -23,19 +23,6 @@ fn flags(schemas: &[Path]) -> String {
 }
 
 impl Command {
-    /// このコマンドが操作の記録を使うか。
-    pub fn uses_records(&self) -> bool {
-        matches!(
-            self,
-            Self::Create { .. }
-                | Self::Update { .. }
-                | Self::Validate { .. }
-                | Self::Judge { .. }
-                | Self::SemanticValidate { .. }
-                | Self::Log { .. }
-        )
-    }
-
     /// 拒否した失敗に対する、次に実行するコマンド行。
     pub fn next(&self, failure: &Failure) -> String {
         let code = failure.code();

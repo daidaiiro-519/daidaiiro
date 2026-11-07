@@ -3,6 +3,19 @@
   "$id": "urn:semantic-agent-schema:judgment-response:v1",
   "title": "判定の response",
   "description": "AI が判定の prompt に従って作り、validate --judgments で渡す JSON。prompt の hash を写し、prompt の step（rule と instance location の組）ごとに judgment を1つ持つ。",
+  "examples": [
+    {
+      "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "judgments": [
+        {
+          "rule": "end-after-start",
+          "instanceLocation": "/end",
+          "verdict": "verified",
+          "reason": "/end の 2026-03-01 は /start の 2026-02-01 より後なので、check を満たす"
+        }
+      ]
+    }
+  ],
   "type": "object",
   "required": [
     "hash",

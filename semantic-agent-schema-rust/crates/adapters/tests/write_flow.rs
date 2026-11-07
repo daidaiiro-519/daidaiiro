@@ -237,6 +237,7 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
             &dir.documents(),
             &dir.schemas(),
             &dir.schemas(),
+            &dir.records(),
             &path(),
             &[violation],
             &next_commands(),

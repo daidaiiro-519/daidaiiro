@@ -85,7 +85,11 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         path: input.path.clone(),
         schema_id,
         content_hash: write.document().hash().clone(),
-        next: input.next_commands.semantic_validate(input.path.as_str()),
+        // 判定の prompt が続くときは、続く prompt が次にすることを持つので、ここには置かない。
+        next: match request {
+            Some(_) => None,
+            None => Some(input.next_commands.semantic_validate(input.path.as_str())),
+        },
     })];
     events.extend(request);
     Ok(events)

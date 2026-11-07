@@ -64,7 +64,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     )?;
     // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
     records.append_validation(&validation, &[], "", clock.now())?;
-    let result = build_report(
+    let mut result = build_report(
         Identity {
             sequence,
             path: input.path.clone(),
@@ -84,6 +84,9 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         result.counts,
         &input.next_commands,
     )?;
+    if request.is_some() {
+        result.followed_by_judgment_request();
+    }
     let mut events = vec![Event::Validated(result)];
     events.extend(request);
     Ok(events)

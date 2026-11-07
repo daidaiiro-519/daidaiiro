@@ -652,3 +652,20 @@ fn x_prompt_の無い_true_の値は欠けになる() {
         vec!["patch: /items/properties/value".to_owned()]
     );
 }
+
+#[test]
+fn 判定の_response_の_examples_は_自分のスキーマに通る() {
+    let schemas = load();
+    let validator = validator_of(&schemas, "judgment-response");
+    let examples = schemas.0["judgment-response"]["examples"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let rejected: Vec<String> = examples
+        .iter()
+        .filter(|example| !validator.is_valid(example))
+        .map(Value::to_string)
+        .collect();
+    assert!(!examples.is_empty());
+    assert_eq!(rejected, Vec::<String>::new());
+}

@@ -135,6 +135,12 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
             }),
         ),
         (
+            "judgment_requested が続くので created は next を持たない",
+            created
+                .as_ref()
+                .is_some_and(|json| json.get("next").is_none()),
+        ),
+        (
             "path に文書が在る",
             file(&world, "memo.json") == Some(content),
         ),
@@ -569,6 +575,7 @@ fn 更新の_prompt_は_x_prompt_が当たった位置を_steps_にして_サブ
         &world.documents,
         &world.validator,
         &world.schemas,
+        &world.records,
         &path(),
         &[],
         &next_commands(),
@@ -615,6 +622,7 @@ fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_
         &world.documents,
         &world.validator,
         &world.schemas,
+        &world.records,
         &path(),
         &[violation],
         &next_commands(),
@@ -633,6 +641,56 @@ fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_
         (
             "steps が違反の位置",
             json["prompt"]["steps"][0]["instanceLocation"] == "/title",
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 記録の_ai_の違反だけを_steps_にし_理由と_related_fields_を_violations_に載せる() {
+    let mut world = world_with_document();
+    world.records.judgments.push(
+        Judgment::new(
+            title_target(&memo("定例会議")),
+            Verdict::Violated,
+            JudgedBy::Ai,
+            "題名が長すぎる",
+        )
+        .unwrap(),
+    );
+    let event = update_requested(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &world.records,
+        &path(),
+        &[],
+        &next_commands(),
+    )
+    .unwrap();
+    let json = event.to_json();
+    let problems = unmet(&[
+        (
+            "violations は AI の違反 1 件",
+            json["prompt"]["violations"]
+                == serde_json::json!([{
+                    "rule": "title-short",
+                    "instanceLocation": "/title",
+                    "verdict": "violated",
+                    "by": "ai",
+                    "reason": "題名が長すぎる"
+                }]),
+        ),
+        (
+            "steps は違反の位置だけ",
+            json["prompt"]["steps"]
+                == serde_json::json!([{"instanceLocation": "/title", "keywordLocation": "#/properties/title"}]),
+        ),
+        (
+            "instruction の先頭が段階",
+            json["prompt"]["instruction"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("直す依頼。")),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());

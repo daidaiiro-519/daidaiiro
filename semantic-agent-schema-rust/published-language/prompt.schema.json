@@ -167,7 +167,7 @@
       }
     },
     "violations": {
-      "description": "更新で、直す対象の violated の judgment（いまの内容の、直前の検証のもの）。あれば steps は、その instanceLocation になる",
+      "description": "更新で、直す対象の violated の judgment（いまの内容の、機械的な検証の違反と、記録の AI の判定の違反）。あれば steps は、その instanceLocation だけになる。違反していない位置は steps に入らない",
       "type": "array",
       "items": {
         "type": "object",
@@ -183,7 +183,7 @@
           "rule": {
             "type": "string",
             "x-prompt": {
-              "meaning": "判定する rule の id。x-prompt の rules の1件",
+              "meaning": "違反した rule。機械的な違反は違反したキーワードの位置、AI の判定の違反は x-prompt の rules の id",
               "when": "コマンドが AI に作業を依頼するとき",
               "rules": []
             }
@@ -218,6 +218,19 @@
               "when": "コマンドが AI に作業を依頼するとき",
               "rules": []
             }
+          },
+          "relatedFields": {
+            "description": "AI の判定の違反で、直すのに見る値の位置。rule の related_fields",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(/([^~/]|~[01])*)*$"
+            },
+            "x-prompt": {
+              "meaning": "違反した rule の related_fields。直すときに合わせて見る値の位置",
+              "when": "更新の prompt を、違反を直すために依頼されたとき",
+              "rules": []
+            }
           }
         }
       },
@@ -230,7 +243,7 @@
   },
   "$defs": {
     "step": {
-      "description": "作成：1つのサブスキーマの keywordLocation ・ title ・ description ・ x-prompt。更新：instanceLocation と、subschemas を指す keywordLocation（violations があれば、violations の instanceLocation と、その位置のサブスキーマの keywordLocation）。判定：それに加えて、判定する rule の id（rule と instance location の組1つ）",
+      "description": "作成：1つのサブスキーマの keywordLocation ・ title ・ description ・ x-prompt。更新：instanceLocation と、subschemas を指す keywordLocation（violations があれば、violations の instanceLocation と、その位置のサブスキーマの keywordLocation だけ）。判定：それに加えて、判定する rule の id（rule と instance location の組1つ）",
       "type": "object",
       "additionalProperties": false,
       "properties": {
