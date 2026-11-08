@@ -1,17 +1,17 @@
-# semantic-agent-schema-rust の書式 ・ clippy ・ build ・ test ・ 依存の規則を、3つの OS で確かめる。
-name: semantic-agent-schema-rust
+# semantic-agent-schema の書式 ・ clippy ・ build ・ test ・ 依存の規則を、3つの OS で確かめる。
+name: semantic-agent-schema
 
 on:
   push:
     paths:
-      - "semantic-agent-schema-rust/**"
+      - "semantic-agent-schema/**"
       - "architecture-lint/**"
-      - ".github/workflows/semantic-agent-schema-rust.yml"
+      - ".github/workflows/semantic-agent-schema.yml"
   pull_request:
     paths:
-      - "semantic-agent-schema-rust/**"
+      - "semantic-agent-schema/**"
       - "architecture-lint/**"
-      - ".github/workflows/semantic-agent-schema-rust.yml"
+      - ".github/workflows/semantic-agent-schema.yml"
   workflow_dispatch: {}
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: semantic-agent-schema-rust
+        working-directory: semantic-agent-schema
     steps:
       - uses: actions/checkout@v7
       - name: rust-toolchain.toml のツールチェーンを入れる
@@ -62,7 +62,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: semantic-agent-schema-rust
+        working-directory: semantic-agent-schema
     steps:
       - uses: actions/checkout@v7
       - name: rust-toolchain.toml のツールチェーンを入れる
@@ -100,7 +100,7 @@ jobs:
               cp "target/${{ matrix.target }}/release/semantic-agent-schema" "target/${{ matrix.target }}/release/semantic-agent-schema-mcp" dist/ ;;
           esac
       - name: 試験 ── 利用者の環境のライブラリに依存しない
-        working-directory: semantic-agent-schema-rust/dist
+        working-directory: semantic-agent-schema/dist
         run: |
           for b in semantic-agent-schema semantic-agent-schema-mcp; do
             case "${{ matrix.target }}" in
@@ -114,13 +114,13 @@ jobs:
             esac
           done
       - name: 試験 ── 実行ファイルが動く（--help が JSON のイベントを返し、終了コードが 0）
-        working-directory: semantic-agent-schema-rust/dist
+        working-directory: semantic-agent-schema/dist
         run: |
           out="$(./semantic-agent-schema --help)"
           echo "$out" | head -c 300
           echo "$out" | grep -q '"event":"help"' || { echo "help のイベントが返らない"; exit 1; }
       - name: 試験 ── MCP サーバーが握手に答え、6 つのツールを返す
-        working-directory: semantic-agent-schema-rust/dist
+        working-directory: semantic-agent-schema/dist
         run: |
           # 標準入力が閉じると、サーバーは終了する（MCP の仕様）。macOS には timeout コマンドが無い
           printf '%s\n%s\n' \
@@ -141,7 +141,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: semantic-agent-schema-rust
+        working-directory: semantic-agent-schema
     steps:
       - uses: actions/checkout@v7
       - name: rust-toolchain.toml のツールチェーンを入れる
