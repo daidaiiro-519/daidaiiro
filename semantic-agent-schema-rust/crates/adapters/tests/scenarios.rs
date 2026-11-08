@@ -149,7 +149,13 @@ fn link(at: &Path, target: &str) {
 
 #[cfg(windows)]
 fn link(at: &Path, target: &str) {
-    std::os::windows::fs::symlink_file(target, at).unwrap();
+    // Windows は、ディレクトリへのリンクとファイルへのリンクを分ける。リンクの先は、リンクのある場所からの相対
+    let destination = at.parent().map(|parent| parent.join(target));
+    if destination.is_some_and(|path| path.is_dir()) {
+        std::os::windows::fs::symlink_dir(target, at).unwrap();
+    } else {
+        std::os::windows::fs::symlink_file(target, at).unwrap();
+    }
 }
 
 /// 引数の中の `{sha256 <path>}` を、そのファイルの内容のハッシュにする。

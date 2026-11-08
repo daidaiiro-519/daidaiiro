@@ -37,6 +37,14 @@ impl Drop for Temp {
     }
 }
 
+/// 比べるためのパスの文字列。Windows の `\\?\` の接頭辞を外し、区切りを `/` にそろえる（git は `/` で返す）。
+fn plain(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    text.strip_prefix(r"\\?\")
+        .unwrap_or(&text)
+        .replace('\\', "/")
+}
+
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
@@ -86,8 +94,8 @@ fn worktree_をまたいで_同じ記録の場所を求める() {
     let other = locate(&second).unwrap();
     assert_eq!(first.records_file, other.records_file);
     assert_ne!(first.root, other.root);
-    assert_eq!(first.root, main.canonicalize().unwrap());
-    assert_eq!(other.root, second);
+    assert_eq!(plain(&first.root), plain(&main.canonicalize().unwrap()));
+    assert_eq!(plain(&other.root), plain(&second));
 }
 
 #[test]
@@ -96,10 +104,13 @@ fn 記録は_共通ディレクトリの下に置く() {
     let (main, _second) = repository_with_worktree(&temp);
     let workspace = locate(&main).unwrap();
     assert_eq!(
-        workspace.records_file,
-        main.canonicalize()
-            .unwrap()
-            .join(".git/semantic-agent-schema/records.sqlite")
+        plain(&workspace.records_file),
+        plain(
+            &main
+                .canonicalize()
+                .unwrap()
+                .join(".git/semantic-agent-schema/records.sqlite")
+        )
     );
 }
 
@@ -169,6 +180,16 @@ fn 記録を使わない_search_も_記録のファイルを作らない() {
 /// 大きさだけが 1 TiB の文書（中身は書かない）。見積もりが予算を超える。
 fn write_huge_document(path: &Path) {
     let file = fs::File::create(path).unwrap();
+    // Windows の NTFS は、疎なファイルの印を付けないと、set_len が実際の領域を確保して、ディスクが足りなくなる
+    #[cfg(windows)]
+    {
+        let status = Command::new("fsutil")
+            .args(["sparse", "setflag"])
+            .arg(path)
+            .status()
+            .expect("fsutil を起動できない");
+        assert!(status.success(), "fsutil sparse setflag");
+    }
     file.set_len(1 << 40).unwrap();
 }
 

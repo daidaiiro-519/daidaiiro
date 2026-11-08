@@ -43,8 +43,9 @@ impl Templates {
             .map_err(|error| invalid("syntax", &error))?;
         environment.set_syntax(syntax);
         for (name, source) in BUILT_IN {
+            // 改行は LF にそろえる。Windows で git が CRLF にして取り出しても、描画の結果を OS で変えないため
             environment
-                .add_template(name, source)
+                .add_template_owned(name.to_string(), source.replace("\r\n", "\n"))
                 .map_err(|error| invalid(name, &error))?;
         }
         Ok(Self { environment })

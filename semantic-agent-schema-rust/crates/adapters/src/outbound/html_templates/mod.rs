@@ -79,6 +79,11 @@ impl PageTemplates for HtmlTemplates {
     }
 
     fn render_catalog(&self, catalog: &Value) -> Result<String, Failure> {
-        render_text(CATALOG_NAME, CATALOG, catalog, &Value::Null)
+        render_text(
+            CATALOG_NAME,
+            &CATALOG.replace("\r\n", "\n"),
+            catalog,
+            &Value::Null,
+        )
     }
 }
