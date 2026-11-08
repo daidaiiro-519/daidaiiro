@@ -8,7 +8,7 @@ use semantic_agent_schema_application::ports::Validator;
 use semantic_agent_schema_domain::{Document, ErrorCode, Failure, Path, Pointer, Violation, ids};
 use serde_json::{Map, Value, json};
 
-use crate::schemacheck::SchemaCheck;
+use crate::outbound::schemacheck::SchemaCheck;
 
 /// 値の渡し方。`-` なら標準入力から読む。
 #[derive(Debug, Clone, PartialEq, Eq)]

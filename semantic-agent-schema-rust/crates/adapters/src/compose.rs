@@ -21,17 +21,17 @@ use semantic_agent_schema_domain::{
 };
 
 use crate::budget::{self, Budget};
-use crate::clock::SystemClock;
-use crate::documents::FsDocuments;
-use crate::html_templates::HtmlTemplates;
 use crate::inbound::cli::{self, Command, Invocation, ValueSource};
 use crate::inbound::help::help_event;
+use crate::outbound::clock::SystemClock;
+use crate::outbound::documents::FsDocuments;
+use crate::outbound::html_templates::HtmlTemplates;
+use crate::outbound::patcher::JsonPatcher;
+use crate::outbound::prompt_texts::MarkdownTexts;
+use crate::outbound::recordstore::RecordStore;
+use crate::outbound::schemacheck::SchemaCheck;
 use crate::output::Output;
-use crate::patcher::JsonPatcher;
-use crate::prompt_texts::MarkdownTexts;
-use crate::recordstore::RecordStore;
 use crate::rejection::rejection_for;
-use crate::schemacheck::SchemaCheck;
 
 /// 判定したモデルの名前。コマンド行からは分からないので、この値で記録する。
 const MODEL: &str = "unknown";

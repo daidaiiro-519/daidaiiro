@@ -8,8 +8,8 @@ use std::fs;
 use std::path::Path as FsPath;
 
 use common::TestDir;
-use semantic_agent_schema_adapters::clock::SystemClock;
-use semantic_agent_schema_adapters::patcher::JsonPatcher;
+use semantic_agent_schema_adapters::outbound::clock::SystemClock;
+use semantic_agent_schema_adapters::outbound::patcher::JsonPatcher;
 use semantic_agent_schema_adapters::rejection::{rejection_for, template_instruction};
 use semantic_agent_schema_application::ports::Patcher;
 use semantic_agent_schema_application::{

@@ -2,7 +2,7 @@
 //! `<script>` と `<style>` への差し込み ・ JS の構文）ことと、描く（エスケープ ・ 無い欄 ・ 失敗）ことを確かめる。
 //! 試験の本体には、ループと if を書かない。確認は関数にして、問題の一覧を返す。
 
-use semantic_agent_schema_adapters::html_templates::HtmlTemplates;
+use semantic_agent_schema_adapters::outbound::html_templates::HtmlTemplates;
 use semantic_agent_schema_application::ports::PageTemplates;
 use semantic_agent_schema_application::{TemplateAnalysis, TemplateSource};
 use semantic_agent_schema_domain::{ErrorCode, Failure, Path};

@@ -3,7 +3,7 @@
 use semantic_agent_schema_domain::ids;
 use serde_json::{Value, json};
 
-use crate::published_language::schema_by_id;
+use crate::outbound::published_language::schema_by_id;
 
 /// 引数のスキーマの `allOf` の `$ref` から、定義の名前と、コマンドの表示名を順に求める。
 fn definitions(schema: &Value) -> Vec<(String, String)> {

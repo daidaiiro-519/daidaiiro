@@ -5,10 +5,10 @@
 mod common;
 
 use common::TestDir;
-use semantic_agent_schema_adapters::clock::SystemClock;
-use semantic_agent_schema_adapters::patcher::JsonPatcher;
+use semantic_agent_schema_adapters::outbound::clock::SystemClock;
+use semantic_agent_schema_adapters::outbound::patcher::JsonPatcher;
+use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 use semantic_agent_schema_adapters::rejection::rejection_for;
-use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Records, Validator};
 use semantic_agent_schema_application::{
     CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, Rendered, SearchCondition,

@@ -3,7 +3,7 @@
 //! domain は adapters を知らないので、両方を使う試験は adapters 側に置く。
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
-use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
+use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::Validator;
 use semantic_agent_schema_domain::{Concrete, Document, Path, ids};
 use serde_json::{Value, json};

@@ -1,4 +1,4 @@
-//! domain の ErrorCode と ids が、公開された言葉（published-language/）の一覧と一致することを確かめる。
+//! domain の ErrorCode と ids が、公開された言葉（published-language/）のスキーマと一致することを確かめる。
 //! 検査の関数は、問題の一覧を返す。空なら通る。
 
 use std::collections::BTreeSet;
@@ -6,29 +6,82 @@ use std::collections::BTreeSet;
 use semantic_agent_schema_domain::{ErrorCode, JudgedBy, Verdict, ids};
 use serde_json::Value;
 
-const ERROR_CODES_JSON: &str = include_str!("../../../published-language/error-codes.json");
-const IDS_JSON: &str = include_str!("../../../published-language/ids.json");
+const ERROR_CODE_JSON: &str = include_str!("../../../published-language/error-code.schema.json");
 const JUDGMENT_RESPONSE_JSON: &str =
     include_str!("../../../published-language/judgment-response.schema.json");
 const EVENT_JSON: &str = include_str!("../../../published-language/event.schema.json");
 
 fn listed_codes() -> BTreeSet<String> {
-    let value: Value = serde_json::from_str(ERROR_CODES_JSON).unwrap();
-    value["codes"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect()
+    listed_consts(ERROR_CODE_JSON, "/oneOf")
 }
 
+/// 各スキーマのファイル（名前は `.schema.json` の手前）。
+const SCHEMA_FILES: [(&str, &str); 13] = [
+    (
+        "abstract",
+        include_str!("../../../published-language/abstract.schema.json"),
+    ),
+    (
+        "arguments",
+        include_str!("../../../published-language/arguments.schema.json"),
+    ),
+    (
+        "design-system",
+        include_str!("../../../published-language/design-system.schema.json"),
+    ),
+    (
+        "design-tokens",
+        include_str!("../../../published-language/design-tokens.schema.json"),
+    ),
+    (
+        "dialect",
+        include_str!("../../../published-language/dialect.schema.json"),
+    ),
+    (
+        "error-code",
+        include_str!("../../../published-language/error-code.schema.json"),
+    ),
+    (
+        "event",
+        include_str!("../../../published-language/event.schema.json"),
+    ),
+    (
+        "judgment-response",
+        include_str!("../../../published-language/judgment-response.schema.json"),
+    ),
+    (
+        "patch",
+        include_str!("../../../published-language/patch.schema.json"),
+    ),
+    (
+        "prompt",
+        include_str!("../../../published-language/prompt.schema.json"),
+    ),
+    (
+        "search-response",
+        include_str!("../../../published-language/search-response.schema.json"),
+    ),
+    (
+        "shared-definitions",
+        include_str!("../../../published-language/shared-definitions.schema.json"),
+    ),
+    (
+        "vocabulary",
+        include_str!("../../../published-language/vocabulary.schema.json"),
+    ),
+];
+
+/// 各スキーマのファイルのルートの `$id`。
 fn listed_ids() -> BTreeSet<(String, String)> {
-    let value: Value = serde_json::from_str(IDS_JSON).unwrap();
-    value
-        .as_object()
-        .unwrap()
+    SCHEMA_FILES
         .iter()
-        .map(|(name, id)| (name.clone(), id.as_str().unwrap().to_owned()))
+        .map(|(name, text)| {
+            let schema: Value = serde_json::from_str(text).unwrap();
+            (
+                (*name).to_owned(),
+                schema["$id"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect()
 }
 
@@ -62,7 +115,7 @@ fn id_differences(domain: &[(&str, &str)], listed: &BTreeSet<(String, String)>) 
 }
 
 #[test]
-fn errorcode_の全値は_error_codes_json_の_code_と一致する() {
+fn errorcode_の全値は_error_code_スキーマの列挙と一致する() {
     assert_eq!(
         differences(&domain_codes(&ErrorCode::ALL), &listed_codes()),
         Vec::<String>::new()
@@ -70,7 +123,7 @@ fn errorcode_の全値は_error_codes_json_の_code_と一致する() {
 }
 
 #[test]
-fn ids_の定数は_ids_json_の_id_と一致する() {
+fn ids_の定数は_各スキーマの_id_と一致する() {
     assert_eq!(
         id_differences(&ids::SCHEMA_NAMES_AND_IDS, &listed_ids()),
         Vec::<String>::new()
@@ -91,6 +144,19 @@ fn ids_の定数を1つ変えると不一致が見つかる() {
     let mut changed = ids::SCHEMA_NAMES_AND_IDS;
     changed[0].1 = "urn:semantic-agent-schema:abstract:v2";
     assert_eq!(id_differences(&changed, &listed_ids()).len(), 2);
+}
+
+/// スキーマの `oneOf` の各要素の `const` の値の集まり。
+fn listed_consts(schema: &str, pointer: &str) -> BTreeSet<String> {
+    let value: Value = serde_json::from_str(schema).unwrap();
+    value
+        .pointer(pointer)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["const"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 /// スキーマの `enum` の値の集まり。
@@ -127,21 +193,20 @@ fn by_の全値は_event_の_judgment_の_by_と一致する() {
 }
 
 #[test]
-fn errorcode_の全値は_event_の_rejected_の_code_と一致する() {
-    let listed = listed_enum(EVENT_JSON, "/$defs/rejected/properties/code/enum");
+fn event_の_rejected_の_code_は_error_code_スキーマを参照する() {
+    let event: Value = serde_json::from_str(EVENT_JSON).unwrap();
     assert_eq!(
-        differences(&domain_codes(&ErrorCode::ALL), &listed),
-        Vec::<String>::new()
+        event["$defs"]["rejected"]["properties"]["code"]["$ref"],
+        ids::ERROR_CODE
     );
 }
 
 #[test]
-fn errorcode_を1つ足して一覧に足さないと_rejected_の_code_との不一致が見つかる() {
-    let listed = listed_enum(EVENT_JSON, "/$defs/rejected/properties/code/enum");
+fn errorcode_を1つ足して列挙に足さないと不一致が見つかる() {
     let mut domain = domain_codes(&ErrorCode::ALL);
     domain.insert("file_unmountable".to_owned());
     assert_eq!(
-        differences(&domain, &listed),
+        differences(&domain, &listed_codes()),
         vec!["domain のみ: file_unmountable".to_owned()]
     );
 }

@@ -5,47 +5,31 @@
 //! 判定の対象（JudgmentTarget）・ 判定（Judgment）・ 網羅を求める（require_coverage）・ 判定を受け取る（receive_judgments）・ 集約（Validation）、
 //! 記録に書く・読む値（WriteIntent ・ OperationRecord ・ Timestamp）を持つ。
 
-mod canonical;
-mod change;
-mod concrete;
-pub mod convention;
-mod coverage;
-mod document;
+mod aggregates;
 mod failure;
-mod hash;
-pub mod ids;
-mod judgment;
-mod judgment_target;
-mod path;
-mod pointer;
-mod prompt_pair;
-mod receive_judgment;
-mod record;
-mod rule;
-mod schema_definition;
-mod subtrees;
-#[cfg(test)]
-mod test_support;
-mod validation;
-mod violation;
-mod write;
+mod services;
+mod support;
+mod values;
 
-pub use change::{Change, ChangeOp};
-pub use concrete::{Concrete, RulePair};
-pub use convention::Conformance;
-pub use coverage::{Coverage, require_coverage};
-pub use document::Document;
+pub use aggregates::document::convention;
+pub use support::ids;
+
+pub use aggregates::document::convention::Conformance;
+pub use aggregates::document::document::Document;
+pub use aggregates::document::write::Write;
+pub use aggregates::validation::validation::{OperationId, OperationKind, Validation};
+pub use aggregates::validation::violation::Violation;
 pub use failure::{ErrorCode, Failure};
-pub use hash::ContentHash;
-pub use judgment::{JudgedBy, Judgment, JudgmentId, Verdict};
-pub use judgment_target::{IDENTITY_VERSION, JudgmentTarget, judgment_targets};
-pub use path::Path;
-pub use pointer::Pointer;
-pub use prompt_pair::PromptPair;
-pub use receive_judgment::{ReceivedJudgment, receive_judgments};
-pub use record::{OperationRecord, Timestamp, UnconfirmedIntent, WriteIntent};
-pub use rule::Rule;
-pub use schema_definition::SchemaDefinition;
-pub use validation::{OperationId, OperationKind, Validation};
-pub use violation::Violation;
-pub use write::Write;
+pub use services::coverage::{Coverage, require_coverage};
+pub use services::receive_judgment::{ReceivedJudgment, receive_judgments};
+pub use values::change::{Change, ChangeOp};
+pub use values::concrete::{Concrete, RulePair};
+pub use values::hash::ContentHash;
+pub use values::judgment::{JudgedBy, Judgment, JudgmentId, Verdict};
+pub use values::judgment_target::{IDENTITY_VERSION, JudgmentTarget, judgment_targets};
+pub use values::path::Path;
+pub use values::pointer::Pointer;
+pub use values::prompt_pair::PromptPair;
+pub use values::record::{OperationRecord, Timestamp, UnconfirmedIntent, WriteIntent};
+pub use values::rule::Rule;
+pub use values::schema_definition::SchemaDefinition;

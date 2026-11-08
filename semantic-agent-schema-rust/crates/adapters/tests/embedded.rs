@@ -1,18 +1,24 @@
-//! 埋め込んだスキーマが、ids.json の全件と一致し、`$id` で引けることを確かめる。
+//! 埋め込んだスキーマが、published-language/ のスキーマのファイルの全件と一致し、`$id` で引けることを確かめる。
 //! 検査の関数は、問題の一覧を返す。空なら通る。
 
 use std::collections::BTreeSet;
 
-use semantic_agent_schema_adapters::published_language as embedded;
+use semantic_agent_schema_adapters::outbound::published_language as embedded;
 use serde_json::Value;
 
+/// published-language/ の各スキーマのファイルから、名前（`.schema.json` の手前）と、ルートの `$id` を取る。
 fn listed_ids() -> Vec<(String, String)> {
-    let value: Value = serde_json::from_str(embedded::ids_json()).unwrap();
-    value
-        .as_object()
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../published-language");
+    std::fs::read_dir(dir)
         .unwrap()
-        .iter()
-        .map(|(name, id)| (name.clone(), id.as_str().unwrap().to_owned()))
+        .filter_map(|entry| {
+            let path = entry.unwrap().path();
+            let file = path.file_name().unwrap().to_string_lossy().into_owned();
+            let name = file.strip_suffix(".schema.json")?.to_owned();
+            let schema: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            Some((name, schema["$id"].as_str().unwrap().to_owned()))
+        })
         .collect()
 }
 
@@ -25,7 +31,7 @@ fn names_problems() -> Vec<String> {
         .chain(
             listed
                 .difference(&embedded_names)
-                .map(|name| format!("ids.json のみ: {name}")),
+                .map(|name| format!("ファイルのみ: {name}")),
         )
         .collect()
 }
@@ -46,7 +52,7 @@ fn lookup_problems() -> Vec<String> {
 }
 
 #[test]
-fn 埋め込んだスキーマの名前は_ids_json_の全件と一致する() {
+fn 埋め込んだスキーマの名前は_スキーマのファイルの全件と一致する() {
     assert_eq!(names_problems(), Vec::<String>::new());
 }
 
@@ -68,7 +74,8 @@ fn 無い_id_と名前は_none() {
 }
 
 #[test]
-fn error_codes_json_も埋め込まれている() {
-    let value: Value = serde_json::from_str(embedded::error_codes_json()).unwrap();
-    assert!(!value["codes"].as_object().unwrap().is_empty());
+fn error_code_スキーマも埋め込まれている() {
+    let schema = embedded::schema_by_name("error-code").unwrap();
+    let value: Value = serde_json::from_str(schema).unwrap();
+    assert!(!value["oneOf"].as_array().unwrap().is_empty());
 }

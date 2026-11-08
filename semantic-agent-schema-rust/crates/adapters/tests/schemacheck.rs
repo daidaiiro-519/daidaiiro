@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use semantic_agent_schema_adapters::published_language;
-use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
+use semantic_agent_schema_adapters::outbound::published_language;
+use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Schemas, Validator};
 use semantic_agent_schema_domain::{Document, ErrorCode, Path as DocumentPath};
 

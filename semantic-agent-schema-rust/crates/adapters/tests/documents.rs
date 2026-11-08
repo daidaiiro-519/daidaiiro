@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 
 use common::{TestDir, unmet};
-use semantic_agent_schema_adapters::documents::FsDocuments;
+use semantic_agent_schema_adapters::outbound::documents::FsDocuments;
 use semantic_agent_schema_application::ports::Documents;
 use semantic_agent_schema_domain::{ErrorCode, Failure, Path};
 

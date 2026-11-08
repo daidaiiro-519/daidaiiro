@@ -1,6 +1,6 @@
 //! SystemClock の試験。時刻は単調でなくてよい。秒の UNIX 時刻として妥当（domain の Timestamp は秒）なことだけを確かめる。
 
-use semantic_agent_schema_adapters::clock::SystemClock;
+use semantic_agent_schema_adapters::outbound::clock::SystemClock;
 use semantic_agent_schema_application::ports::Clock;
 
 /// 2020-01-01 の秒の UNIX 時刻。ミリ秒で返していれば、これの 1000 倍ほどになる。

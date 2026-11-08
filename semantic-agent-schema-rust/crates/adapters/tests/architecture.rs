@@ -110,3 +110,112 @@ fn scanner_detects_deref_and_dyn() {
     assert_eq!(find_word(&sample("let x: Box<dyn Foo>;"), "dyn").len(), 1);
     assert!(find_word(&sample("// dyn は書かない\nlet dynamic = 1;"), "dyn").is_empty());
 }
+
+// ---- 構成（ディレクトリ）----
+
+/// `dir` の直下の、ファイルの名前（昇順）。
+fn file_names(dir: &Path) -> Vec<String> {
+    entry_names(dir, false)
+}
+
+/// `dir` の直下の、サブディレクトリの名前（昇順）。
+fn directory_names(dir: &Path) -> Vec<String> {
+    entry_names(dir, true)
+}
+
+fn entry_names(dir: &Path, directories: bool) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir() == directories)
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// 許す名前に入らない名前を、`場所: 名前` で返す。
+fn unexpected(place: &str, found: &[String], allowed: &[&str]) -> Vec<String> {
+    found
+        .iter()
+        .filter(|name| !allowed.contains(&name.as_str()))
+        .map(|name| format!("{place}: {name}"))
+        .collect()
+}
+
+fn src_of(name: &str) -> PathBuf {
+    workspace_root().join("crates").join(name).join("src")
+}
+
+/// domain/src の直下は、lib.rs と failure.rs だけのファイルと、4 つのサブディレクトリ。
+fn domain_layout_problems() -> Vec<String> {
+    let src = src_of("domain");
+    let mut problems = unexpected(
+        "domain/src のファイル",
+        &file_names(&src),
+        &["lib.rs", "failure.rs"],
+    );
+    problems.extend(unexpected(
+        "domain/src のサブディレクトリ",
+        &directory_names(&src),
+        &["aggregates", "values", "services", "support"],
+    ));
+    problems
+}
+
+/// application/src の直下のサブディレクトリは、rendering と search だけ。
+fn application_layout_problems() -> Vec<String> {
+    unexpected(
+        "application/src のサブディレクトリ",
+        &directory_names(&src_of("application")),
+        &["rendering", "search"],
+    )
+}
+
+/// adapters/src の直下のサブディレクトリは、inbound ・ outbound ・ budget ・ bin だけ。
+fn adapters_layout_problems() -> Vec<String> {
+    unexpected(
+        "adapters/src のサブディレクトリ",
+        &directory_names(&src_of("adapters")),
+        &["inbound", "outbound", "budget", "bin"],
+    )
+}
+
+/// published-language/ に置かないファイル（`$id` の表と、エラーコードの一覧）で、置いてあるもの。
+fn retired_published_files() -> Vec<String> {
+    let found = file_names(&workspace_root().join("published-language"));
+    ["ids.json", "error-codes.json"]
+        .iter()
+        .filter(|name| found.iter().any(|file| file == *name))
+        .map(|name| format!("published-language/{name}"))
+        .collect()
+}
+
+#[test]
+fn domain_src_has_only_the_decided_layout() {
+    assert_eq!(domain_layout_problems(), Vec::<String>::new());
+}
+
+#[test]
+fn application_src_has_rendering_and_search_only() {
+    assert_eq!(application_layout_problems(), Vec::<String>::new());
+}
+
+#[test]
+fn adapters_src_has_inbound_outbound_budget_bin_only() {
+    assert_eq!(adapters_layout_problems(), Vec::<String>::new());
+}
+
+#[test]
+fn published_language_has_no_ids_and_no_error_codes_list() {
+    assert_eq!(retired_published_files(), Vec::<String>::new());
+}
+
+#[test]
+fn layout_check_reports_names_outside_the_allowed_set() {
+    let found = vec!["lib.rs".to_owned(), "extra.rs".to_owned()];
+    assert_eq!(
+        unexpected("domain/src のファイル", &found, &["lib.rs", "failure.rs"]),
+        vec!["domain/src のファイル: extra.rs".to_owned()]
+    );
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:semantic-agent-schema:error-code:v1",
+  "title": "エラーコード",
+  "description": "コマンドが拒否（rejected のイベント）で返す code の値。値ごとに意味を持つ。event スキーマの rejected の code が、このスキーマを参照する。",
+  "type": "string",
+  "oneOf": [
+    {
+      "const": "arguments_invalid",
+      "description": "コマンド行の引数が、引数のスキーマ（arguments）に違反している"
+    },
+    {
+      "const": "invalid_json",
+      "description": "--json ・ --patch ・ --judgments ・ --matches に渡した文字列が、JSON として読めない"
+    },
+    {
+      "const": "path_outside",
+      "description": "path が working tree の外を指している（先頭の / ・ 空の要素 ・ . ・ .. ・ バックスラッシュ ・ コロン ・ NUL を含む）"
+    },
+    {
+      "const": "not_in_git",
+      "description": "コマンドを実行した場所が Git の working tree の中にない"
+    },
+    {
+      "const": "file_not_found",
+      "description": "path の JSON ドキュメントまたは入力のファイルが無い"
+    },
+    {
+      "const": "file_exists",
+      "description": "作成しようとした path に、すでにファイルが在る"
+    },
+    {
+      "const": "hash_malformed",
+      "description": "ハッシュの文字列が、sha256: に16進64文字を続けた形になっていない"
+    },
+    {
+      "const": "hash_mismatch",
+      "description": "渡されたハッシュが、いまの内容のハッシュと違う（prompt を受け取ったあとに、ドキュメントが変わった）"
+    },
+    {
+      "const": "pointer_malformed",
+      "description": "JSON Pointer の文字列が、RFC 6901 の形になっていない"
+    },
+    {
+      "const": "schema_not_found",
+      "description": "ドキュメントの $schema が指す Concrete が、--schemas のディレクトリに無い"
+    },
+    {
+      "const": "schema_duplicate",
+      "description": "同じ $id の Concrete が、--schemas のディレクトリに2つ以上在る"
+    },
+    {
+      "const": "schema_violation",
+      "description": "ドキュメントが、従う Concrete のスキーマに違反している"
+    },
+    {
+      "const": "convention_violation",
+      "description": "Concrete が、Abstract の決まり（$ref の形 ・ x-prompt を書く所 ・ 使えないキーワード）に違反している"
+    },
+    {
+      "const": "patch_not_applicable",
+      "description": "JSON Patch を、いまのドキュメントに当てられない（path が無い ・ test が合わない など）"
+    },
+    {
+      "const": "response_mismatch",
+      "description": "AI が返した response（judgments または matches）が、prompt の求めと合わない（組の過不足 ・ prompt に無い path や instance location）"
+    },
+    {
+      "const": "template_invalid",
+      "description": "デザインシステムのテンプレートが、描画できない（記法の誤り ・ <script> の JS の構文の誤り ・ <script> と <style> の中への値の差し込み ・ 描く途中の失敗）"
+    },
+    {
+      "const": "token_alias_invalid",
+      "description": "デザイントークンの別名が、先が無い ・ 輪になっている ・ 型が合わない"
+    },
+    {
+      "const": "contrast_insufficient",
+      "description": "文字と地の色の組の比が、4.5:1 に満たない"
+    },
+    {
+      "const": "template_missing",
+      "description": "描くインスタンスの Concrete の x-view に当たるテンプレートが、デザインシステムの templates に無い"
+    },
+    {
+      "const": "template_reference_missing",
+      "description": "テンプレートが読む名前が、渡していない名前である ・ Concrete にもデザイントークンにも無い欄である（テンプレートの中の <script> の JS が読む欄を含む）"
+    },
+    {
+      "const": "light_dark_mismatch",
+      "description": "デザイントークンの color.light と color.dark で、トークンの名前がそろっていない"
+    },
+    {
+      "const": "out_overlap",
+      "description": "書き出す先が、入力のファイル（インスタンス ・ デザインシステム ・ テンプレート ・ デザイントークン）と重なる、または書き出す先どうしが重なる"
+    },
+    {
+      "const": "operation_not_found",
+      "description": "--operation で指した操作が、記録に無い"
+    },
+    {
+      "const": "record_unavailable",
+      "description": "操作の記録を開けない ・ 読めない"
+    },
+    {
+      "const": "record_locked",
+      "description": "操作の記録が、別のコマンドに使われていて書けない"
+    },
+    {
+      "const": "write_unconfirmed",
+      "description": "前の書き込みが、意図の行だけ書いて確定の行を書かないまま止まっている"
+    },
+    {
+      "const": "memory_limit_exceeded",
+      "description": "読もうとした内容が大きく、メモリの上限に収まらない"
+    },
+    {
+      "const": "file_unreadable",
+      "description": "path のファイルが在るのに、読めない（権限がない ・ ディレクトリである ・ 入出力の失敗）"
+    },
+    {
+      "const": "file_unwritable",
+      "description": "path のファイルを書けない（権限がない ・ 空き容量がない ・ 入出力の失敗）"
+    }
+  ],
+  "x-prompt": {
+    "meaning": "拒否の理由を表す code。値ごとの意味は、各値の description に書いてある",
+    "when": "コマンドが拒否を返すとき",
+    "rules": []
+  }
+}

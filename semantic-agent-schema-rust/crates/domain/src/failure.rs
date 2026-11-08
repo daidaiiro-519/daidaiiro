@@ -1,10 +1,10 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::pointer::Pointer;
-use crate::violation::Violation;
+use crate::aggregates::validation::violation::Violation;
+use crate::values::pointer::Pointer;
 
-/// 失敗の種類。値は published-language/error-codes.json の code と同じ（試験が一致を確かめる）。
+/// 失敗の種類。値は published-language/error-code.schema.json の列挙と同じ（試験が一致を確かめる）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCode {
     /// コマンド行の引数が、引数のスキーマ（arguments）に違反している。

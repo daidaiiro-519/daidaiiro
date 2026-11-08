@@ -6,16 +6,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use jsonschema::{Registry, Resource, uri};
+use semantic_agent_schema_domain::ids;
 use serde_json::{Value, json};
 
 const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v1";
 const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitions:v1";
 
 /// x-prompt を課す、データのスキーマ。
-const WITH_X_PROMPT: [&str; 8] = [
+const WITH_X_PROMPT: [&str; 9] = [
     "arguments",
     "design-system",
     "design-tokens",
+    "error-code",
     "event",
     "judgment-response",
     "patch",
@@ -35,15 +37,6 @@ fn published_language_dir() -> PathBuf {
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
-}
-
-fn ids() -> BTreeMap<String, String> {
-    let ids = read_json(&published_language_dir().join("ids.json"));
-    ids.as_object()
-        .unwrap()
-        .iter()
-        .map(|(name, id)| (name.clone(), id.as_str().unwrap().to_owned()))
-        .collect()
 }
 
 fn load() -> Schemas {
@@ -126,32 +119,42 @@ fn unresolved_refs(schemas: &Schemas) -> Vec<String> {
 
 // ---- (iii) $id ----
 
-fn id_problems(schemas: &Schemas, ids: &BTreeMap<String, String>) -> Vec<String> {
+fn id_problems(schemas: &Schemas) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, schema) in &schemas.0 {
-        let expected = ids.get(name).map_or("(ids.json に無い)", String::as_str);
         let actual = id_of(schema);
         let pattern = format!("urn:semantic-agent-schema:{name}:v1");
-        if actual != expected || expected != pattern {
-            problems.push(format!(
-                "{name}: $id {actual} / ids.json {expected} / 形 {pattern}"
-            ));
+        if actual != pattern {
+            problems.push(format!("{name}: $id {actual} / 形 {pattern}"));
         }
     }
     let unique: BTreeSet<&str> = schemas.0.values().map(id_of).collect();
     if unique.len() != schemas.0.len() {
         problems.push("$id が重なっている".to_owned());
     }
-    let missing_files: Vec<_> = ids
-        .keys()
-        .filter(|name| !schemas.0.contains_key(*name))
-        .collect();
-    problems.extend(
-        missing_files
-            .iter()
-            .map(|name| format!("{name}: ids.json にあるがファイルが無い")),
-    );
     problems
+}
+
+/// domain の ids の定数（名前と `$id`）と、スキーマのファイルの `$id` の差。
+fn constant_problems(schemas: &Schemas, constants: &[(&str, &str)]) -> Vec<String> {
+    let listed: BTreeSet<String> = constants
+        .iter()
+        .map(|(name, id)| format!("{name} = {id}"))
+        .collect();
+    let files: BTreeSet<String> = schemas
+        .0
+        .iter()
+        .map(|(name, schema)| format!("{name} = {}", id_of(schema)))
+        .collect();
+    listed
+        .difference(&files)
+        .map(|item| format!("定数のみ: {item}"))
+        .chain(
+            files
+                .difference(&listed)
+                .map(|item| format!("ファイルのみ: {item}")),
+        )
+        .collect()
 }
 
 // ---- (iv) x-prompt の欠け ----
@@ -318,8 +321,8 @@ fn 全スキーマの_ref_が解決する() {
 }
 
 #[test]
-fn 全スキーマの_id_が_ids_json_と一致し重ならない() {
-    assert_eq!(id_problems(&load(), &ids()), Vec::<String>::new());
+fn 全スキーマの_id_が名前の形に一致し重ならない() {
+    assert_eq!(id_problems(&load()), Vec::<String>::new());
 }
 
 #[test]
@@ -333,8 +336,11 @@ fn 全スキーマが_x_prompt_を課す側か定義する側のどちらかに�
 }
 
 #[test]
-fn ids_json_の件数はスキーマのファイルの件数と同じ() {
-    assert_eq!(ids().len(), load().0.len());
+fn domain_の_ids_の定数は_スキーマのファイルの_id_と一致する() {
+    assert_eq!(
+        constant_problems(&load(), &ids::SCHEMA_NAMES_AND_IDS),
+        Vec::<String>::new()
+    );
 }
 
 // ---- 壊した写しで、検査が落ちることを確かめる ----
@@ -372,7 +378,7 @@ fn id_を1つ変えると不一致が見つかる() {
     let schemas = broken("patch", |patch| {
         patch["$id"] = json!("urn:semantic-agent-schema:patch:v2");
     });
-    let problems = id_problems(&schemas, &ids());
+    let problems = id_problems(&schemas);
     assert_eq!(problems.len(), 1, "{problems:?}");
 }
 
@@ -381,7 +387,7 @@ fn id_を重ねると重なりが見つかる() {
     let schemas = broken("patch", |patch| {
         patch["$id"] = json!("urn:semantic-agent-schema:search-response:v1");
     });
-    assert!(id_problems(&schemas, &ids()).contains(&"$id が重なっている".to_owned()));
+    assert!(id_problems(&schemas).contains(&"$id が重なっている".to_owned()));
 }
 
 #[test]
@@ -542,14 +548,16 @@ fn 共有の定義が_dynamic_ref_を使うと拒否する() {
     assert!(!accepts_shared(&with_keyword));
 }
 
-// ---- エラーコードの一覧 ----
+// ---- エラーコード ----
 
-fn error_codes() -> Value {
-    read_json(&published_language_dir().join("error-codes.json"))
+/// 内部データ（adapters の data/error-messages.json）。
+fn error_messages() -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/error-messages.json");
+    read_json(&path)
 }
 
-fn code_names(codes: &Value) -> BTreeSet<String> {
-    codes["codes"]
+fn message_code_names(messages: &Value) -> BTreeSet<String> {
+    messages["codes"]
         .as_object()
         .unwrap()
         .keys()
@@ -557,14 +565,47 @@ fn code_names(codes: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-fn incomplete_codes(codes: &Value) -> Vec<String> {
+/// error-code スキーマの列挙（oneOf の const）の値。
+fn enum_code_names(schemas: &Schemas) -> BTreeSet<String> {
+    schemas.0["error-code"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["const"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// 意味を持たない列挙の値。
+fn meaningless_codes(schemas: &Schemas) -> Vec<String> {
+    schemas.0["error-code"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["description"].as_str().unwrap_or("").is_empty())
+        .map(|entry| format!("{}: description が空", entry["const"]))
+        .collect()
+}
+
+/// 列挙と内部データの code の集合の差。
+fn code_set_problems(schemas: &Schemas, messages: &Value) -> Vec<String> {
+    let listed = enum_code_names(schemas);
+    let held = message_code_names(messages);
+    listed
+        .difference(&held)
+        .map(|code| format!("列挙のみ: {code}"))
+        .chain(
+            held.difference(&listed)
+                .map(|code| format!("内部データのみ: {code}")),
+        )
+        .collect()
+}
+
+fn incomplete_codes(messages: &Value) -> Vec<String> {
     let mut problems = Vec::new();
-    for (name, entry) in codes["codes"].as_object().unwrap() {
-        for field in ["meaning", "next_action"] {
-            let text = entry[field].as_str().unwrap_or("");
-            if text.is_empty() {
-                problems.push(format!("{name}: {field} が空"));
-            }
+    for (name, entry) in messages["codes"].as_object().unwrap() {
+        let text = entry["next_action"].as_str().unwrap_or("");
+        if text.is_empty() {
+            problems.push(format!("{name}: next_action が空"));
         }
         let used = entry["use_cases"].as_array().map_or(0, Vec::len);
         if used == 0 {
@@ -576,43 +617,43 @@ fn incomplete_codes(codes: &Value) -> Vec<String> {
 
 #[test]
 fn すべての_code_が意味と次にすることと返すユースケースを持つ() {
-    assert_eq!(incomplete_codes(&error_codes()), Vec::<String>::new());
+    assert_eq!(
+        meaningless_codes(&load())
+            .into_iter()
+            .chain(incomplete_codes(&error_messages()))
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
-fn event_の_rejected_の_code_は_error_codes_json_の_code_と同じ() {
-    let schemas = load();
-    let listed: BTreeSet<String> =
-        schemas.0["event"]["$defs"]["rejected"]["properties"]["code"]["enum"]
-            .as_array()
+fn 内部データの_code_は_error_code_スキーマの列挙と同じ() {
+    assert_eq!(
+        code_set_problems(&load(), &error_messages()),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn 列挙から_code_を1つ消すと内部データとの不一致が見つかる() {
+    let schemas = broken("error-code", |schema| {
+        schema["oneOf"]
+            .as_array_mut()
             .unwrap()
-            .iter()
-            .map(|code| code.as_str().unwrap().to_owned())
-            .collect();
-    assert_eq!(listed, code_names(&error_codes()));
-}
-
-#[test]
-fn code_を1つ消すと_event_との不一致が見つかる() {
-    let mut codes = error_codes();
-    codes["codes"]
-        .as_object_mut()
-        .unwrap()
-        .remove("path_outside");
-    let schemas = load();
-    let listed = schemas.0["event"]["$defs"]["rejected"]["properties"]["code"]["enum"]
-        .as_array()
-        .unwrap()
-        .len();
-    assert_ne!(code_names(&codes).len(), listed);
+            .retain(|entry| entry["const"] != "path_outside");
+    });
+    assert_eq!(
+        code_set_problems(&schemas, &error_messages()),
+        vec!["内部データのみ: path_outside".to_owned()]
+    );
 }
 
 #[test]
 fn next_action_を空にすると未完成の_code_が見つかる() {
-    let mut codes = error_codes();
-    codes["codes"]["path_outside"]["next_action"] = json!("");
+    let mut messages = error_messages();
+    messages["codes"]["path_outside"]["next_action"] = json!("");
     assert_eq!(
-        incomplete_codes(&codes),
+        incomplete_codes(&messages),
         vec!["path_outside: next_action が空".to_owned()]
     );
 }

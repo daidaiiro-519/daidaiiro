@@ -1,8 +1,8 @@
 //! prompt の text（Markdown）の試験。代役のデータ（依頼の材料）を、組み込みのテンプレートで描画して確かめる。
 //! スキーマ由来の値に記号（# | ` 改行 {{）が入っても、見出し ・ 一覧 ・ コード枠が崩れないことを確かめる。
 
-use semantic_agent_schema_adapters::prompt_texts::MarkdownTexts;
-use semantic_agent_schema_adapters::templates::Templates;
+use semantic_agent_schema_adapters::outbound::prompt_texts::MarkdownTexts;
+use semantic_agent_schema_adapters::outbound::templates::Templates;
 use semantic_agent_schema_application::ports::PromptTexts;
 use semantic_agent_schema_application::{
     ExampleText, JudgmentRequest, RelatedValue, RuleSection, UpdateRequest, UpdateStep,

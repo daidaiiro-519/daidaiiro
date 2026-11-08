@@ -1,7 +1,7 @@
 //! JsonPatcher の試験。RFC 6902 の付録 A の例と、適用できない差分と、変更の 1 件の位置と前後の値を確かめる。
 //! 検査の関数は、問題の一覧を返す。入力と期待値は、試験の中に書く。
 
-use semantic_agent_schema_adapters::patcher::JsonPatcher;
+use semantic_agent_schema_adapters::outbound::patcher::JsonPatcher;
 use semantic_agent_schema_application::ports::{Patched, Patcher};
 use semantic_agent_schema_domain::{Change, ChangeOp, ErrorCode, Failure};
 use serde_json::Value;

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use rusqlite::{Connection, types::ValueRef};
-use semantic_agent_schema_adapters::recordstore::RecordStore;
+use semantic_agent_schema_adapters::outbound::recordstore::RecordStore;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
     Change, ContentHash, Document, ErrorCode, JudgedBy, Judgment, JudgmentTarget, OperationId,

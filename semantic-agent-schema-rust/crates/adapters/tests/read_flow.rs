@@ -6,7 +6,7 @@
 mod common;
 
 use common::TestDir;
-use semantic_agent_schema_adapters::clock::SystemClock;
+use semantic_agent_schema_adapters::outbound::clock::SystemClock;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_application::{
     CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,

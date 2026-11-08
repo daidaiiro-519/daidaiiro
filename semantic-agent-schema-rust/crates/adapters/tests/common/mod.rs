@@ -6,10 +6,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use semantic_agent_schema_adapters::documents::FsDocuments;
-use semantic_agent_schema_adapters::prompt_texts::MarkdownTexts;
-use semantic_agent_schema_adapters::recordstore::RecordStore;
-use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
+use semantic_agent_schema_adapters::outbound::documents::FsDocuments;
+use semantic_agent_schema_adapters::outbound::prompt_texts::MarkdownTexts;
+use semantic_agent_schema_adapters::outbound::recordstore::RecordStore;
+use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 

@@ -44,18 +44,6 @@ fn main() {
         ));
     }
     code.push_str("];\n");
-    for file in ["error-codes.json", "ids.json"] {
-        let path = dir.join(file).canonicalize().unwrap();
-        println!("cargo:rerun-if-changed={}", path.display());
-        let constant = file
-            .trim_end_matches(".json")
-            .to_uppercase()
-            .replace('-', "_");
-        code.push_str(&format!(
-            "pub(crate) const {constant}: &str = include_str!({:?});\n",
-            path.display().to_string()
-        ));
-    }
     write(&PathBuf::from(env::var("OUT_DIR").unwrap()), &code);
 }
 

@@ -1,7 +1,7 @@
 //! 出ていく側のポート。引数と戻り値は、domain の型か std の型か、依頼の材料（[`JudgmentRequest`] ・ [`UpdateRequest`]。受動的なデータ）だけにする。
 
+use crate::rendering::{TemplateAnalysis, TemplateSource};
 use crate::request::{JudgmentRequest, UpdateRequest};
-use crate::supporting::{TemplateAnalysis, TemplateSource};
 use semantic_agent_schema_domain::{
     Change, Document, Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path,
     PromptPair, SchemaDefinition, Timestamp, UnconfirmedIntent, Validation, Violation, WriteIntent,
