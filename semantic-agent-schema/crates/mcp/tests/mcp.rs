@@ -143,14 +143,7 @@ fn ツールの一覧は_6_つで_名前は_コマンド名と同じ() {
         .collect();
     assert_eq!(
         names,
-        [
-            "create",
-            "update",
-            "validate",
-            "search",
-            "log",
-            "render"
-        ]
+        ["create", "update", "validate", "search", "log", "render"]
     );
 }
 
@@ -397,10 +390,7 @@ fn 作成の依頼は_json_が無く_schemaid_があるときに返る() {
 fn path_が無い引数の違反は_iserror_で_rejected_の_json_を返す() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
-    let result = session.call(
-        "create",
-        json!({"schemas": ["schemas"], "json": {"a": 1}}),
-    );
+    let result = session.call("create", json!({"schemas": ["schemas"], "json": {"a": 1}}));
     let event = parsed(&texts(&result)[0]);
     assert_eq!(
         (
@@ -463,9 +453,6 @@ fn 照合の拒否も_iserror_で_次にすることはツールの呼び出し�
 fn 知らないツールは_プロトコルの誤りで返す() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
-    let result = session.request(
-        "tools/call",
-        json!({"name": "nothing", "arguments": {}}),
-    );
+    let result = session.request("tools/call", json!({"name": "nothing", "arguments": {}}));
     assert!(result.is_null());
 }
