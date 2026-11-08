@@ -28,6 +28,7 @@ const PATCH: &str = r#"[{"op": "replace", "path": "/title", "value": "週次会�
 fn next_commands() -> NextCommands {
     NextCommands {
         schema_directories: vec!["schemas".to_owned()],
+        surface: semantic_agent_schema_application::Surface::Cli,
     }
 }
 

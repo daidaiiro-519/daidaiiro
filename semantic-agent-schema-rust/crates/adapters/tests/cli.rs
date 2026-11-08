@@ -3,6 +3,7 @@
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
 use semantic_agent_schema_adapters::inbound::cli::{Command, Invocation, ValueSource, parse};
+use semantic_agent_schema_application::Surface;
 use semantic_agent_schema_domain::{ErrorCode, Path};
 
 fn argv(words: &[&str]) -> Vec<String> {
@@ -257,7 +258,7 @@ fn 次のコマンド行は_実行したコマンドと失敗の_code_から組�
         "別の path",
     );
     assert_eq!(
-        command.next(&failure),
+        command.next(Surface::Cli, &failure),
         "semantic-agent-schema semantic update a.json --schemas s --schemas t"
     );
 }

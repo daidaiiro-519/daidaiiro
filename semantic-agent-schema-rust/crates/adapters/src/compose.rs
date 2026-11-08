@@ -11,14 +11,16 @@ use std::process::{self, ExitCode};
 
 use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
-    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, RenderInput, SearchCondition,
-    SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
+    Call, CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, RenderInput,
+    SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
     generation_requested, log, machine_violations, receive_matches, render, search_by_conditions,
     search_requested, semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
 };
+
+pub use semantic_agent_schema_application::Surface;
 
 use crate::budget::{self, Budget};
 use crate::inbound::cli::{self, Command, Invocation, ValueSource};
@@ -96,17 +98,41 @@ pub fn run<R: Read, W: Write>(
             let written = output.line(&help_event(&filter));
             finish(output, written.map_err(Stop::from), "")
         }
-        Ok(Invocation::Run(command)) => {
-            let result = execute(&command, cwd, stdin, output);
-            match result {
-                Err(Stop::Rejected(failure)) => {
-                    let next = command.next(&failure);
-                    finish(output, Err(Stop::Rejected(failure)), &next)
-                }
-                Err(Stop::RejectedAll(failures)) => reject_all(output, &command, failures),
-                other => finish(output, other, ""),
-            }
+        Ok(Invocation::Run(command)) => run_command(&command, Surface::Cli, cwd, stdin, output),
+    }
+}
+
+/// 引数の JSON（arguments.schema.json の形）を、コマンド行と同じ検査に通して実行し、終了コードを返す。
+/// 検査に落ちたら、コマンド行と同じ rejected を書く（次にすることは `surface` の書き方）。
+pub fn run_arguments<R: Read, W: Write>(
+    arguments: &serde_json::Map<String, serde_json::Value>,
+    surface: Surface,
+    cwd: &FsPath,
+    stdin: &mut R,
+    output: &mut Output<W>,
+) -> u8 {
+    match cli::command_from_arguments(arguments, surface) {
+        Err(error) => finish(output, Err(Stop::Rejected(error.failure)), &error.next),
+        Ok(command) => run_command(&command, surface, cwd, stdin, output),
+    }
+}
+
+/// 解釈済みのコマンドを実行し、終了コードを返す。入口（`surface`）が、次にすることの書き方を決める。
+/// 入口ごとの引数の解釈（コマンド行の argv ・ MCP のツールの引数）は、呼び出し側が済ませてから渡す。
+pub fn run_command<R: Read, W: Write>(
+    command: &Command,
+    surface: Surface,
+    cwd: &FsPath,
+    stdin: &mut R,
+    output: &mut Output<W>,
+) -> u8 {
+    match execute(command, surface, cwd, stdin, output) {
+        Err(Stop::Rejected(failure)) => {
+            let next = command.next(surface, &failure);
+            finish(output, Err(Stop::Rejected(failure)), &next)
         }
+        Err(Stop::RejectedAll(failures)) => reject_all(output, command, surface, failures),
+        other => finish(output, other, ""),
     }
 }
 
@@ -128,9 +154,14 @@ fn finish<W: Write>(output: &mut Output<W>, result: Result<(), Stop>, next: &str
 }
 
 /// 失敗を、1 件ずつ rejected にして書く。1 件も書けなければ 2、書けたら 1。
-fn reject_all<W: Write>(output: &mut Output<W>, command: &Command, failures: Vec<Failure>) -> u8 {
+fn reject_all<W: Write>(
+    output: &mut Output<W>,
+    command: &Command,
+    surface: Surface,
+    failures: Vec<Failure>,
+) -> u8 {
     let written = failures.into_iter().try_for_each(|failure| {
-        let next = command.next(&failure);
+        let next = command.next(surface, &failure);
         let event = Event::Rejected(rejection_for(failure, next)).to_json();
         output.line(&event)
     });
@@ -284,9 +315,10 @@ fn join_under(root: &FsPath, path: &Path) -> PathBuf {
         })
 }
 
-fn next_commands(directories: &[Path]) -> NextCommands {
+fn next_commands(surface: Surface, directories: &[Path]) -> NextCommands {
     NextCommands {
         schema_directories: directories.iter().map(|d| d.as_str().to_owned()).collect(),
+        surface,
     }
 }
 
@@ -384,6 +416,7 @@ fn finish_events(violated: Result<bool, Stop>) -> Result<(), Stop> {
 
 fn execute<R: Read, W: Write>(
     command: &Command,
+    surface: Surface,
     cwd: &FsPath,
     stdin: &mut R,
     output: &mut Output<W>,
@@ -418,7 +451,7 @@ fn execute<R: Read, W: Write>(
                 CreateInput {
                     path: path.clone(),
                     content: normalized(&content).into_bytes(),
-                    next_commands: next_commands(schemas),
+                    next_commands: next_commands(surface, schemas),
                 },
             )?;
             finish_events(emit(output, &events))
@@ -430,7 +463,8 @@ fn execute<R: Read, W: Write>(
         } => {
             let check = schemas_of(&workspace, schemas)?;
             verify_concrete(&workspace, &check, schemas, schema_id)?;
-            let event = generation_requested(&check, path, schema_id, &next_commands(schemas))?;
+            let event =
+                generation_requested(&check, path, schema_id, &next_commands(surface, schemas))?;
             finish_events(emit(output, &[event]))
         }
         Command::Update {
@@ -460,7 +494,7 @@ fn execute<R: Read, W: Write>(
                     path: path.clone(),
                     expected,
                     patch: text,
-                    next_commands: next_commands(schemas),
+                    next_commands: next_commands(surface, schemas),
                 },
             )?;
             finish_events(emit(output, &events))
@@ -479,7 +513,7 @@ fn execute<R: Read, W: Write>(
                 &texts,
                 path,
                 &violations,
-                &next_commands(schemas),
+                &next_commands(surface, schemas),
             )?;
             finish_events(emit(output, &[event]))
         }
@@ -499,7 +533,7 @@ fn execute<R: Read, W: Write>(
                     &SystemClock,
                     ValidateInput {
                         path: path.clone(),
-                        next_commands: next_commands(schemas),
+                        next_commands: next_commands(surface, schemas),
                     },
                 )?;
                 violated |= emit(output, &events)?;
@@ -528,7 +562,7 @@ fn execute<R: Read, W: Write>(
                     path: path.clone(),
                     response,
                     model: MODEL.to_owned(),
-                    next_commands: next_commands(schemas),
+                    next_commands: next_commands(surface, schemas),
                 },
             )?;
             finish_events(emit(output, &events))
@@ -547,7 +581,7 @@ fn execute<R: Read, W: Write>(
                 &SystemClock,
                 ValidateInput {
                     path: path.clone(),
-                    next_commands: next_commands(schemas),
+                    next_commands: next_commands(surface, schemas),
                 },
             )?;
             // 判定の prompt を依頼するコマンドなので、判定を求める組があれば prompt だけを返す。
@@ -583,7 +617,13 @@ fn execute<R: Read, W: Write>(
         }
         Command::SemanticSearch { paths, question } => {
             let check = SchemaCheck::new(Vec::new())?;
-            let event = search_requested(&documents, &check, paths, question, &next_commands(&[]))?;
+            let event = search_requested(
+                &documents,
+                &check,
+                paths,
+                question,
+                &next_commands(surface, &[]),
+            )?;
             finish_events(emit(output, &[event]))
         }
         Command::Log {
@@ -601,7 +641,7 @@ fn execute<R: Read, W: Write>(
             };
             let result = log(&records, query)?;
             emit(output, &result.events)?;
-            report_unconfirmed(output, result.unconfirmed)
+            report_unconfirmed(output, surface, result.unconfirmed)
         }
         Command::Render {
             paths,
@@ -662,13 +702,14 @@ fn memory_needed(workspace: &Workspace, paths: &[Path]) -> u64 {
 /// 確定のない意図を、rejected として書く。あれば、コマンドは失敗で終わる。
 fn report_unconfirmed<W: Write>(
     output: &mut Output<W>,
+    surface: Surface,
     unconfirmed: Vec<Failure>,
 ) -> Result<(), Stop> {
     if unconfirmed.is_empty() {
         return Ok(());
     }
     for failure in unconfirmed {
-        let rejection = rejection_for(failure, "semantic-agent-schema log".to_owned());
+        let rejection = rejection_for(failure, Call::new("log").render(surface));
         output.line(&Event::Rejected(rejection).to_json())?;
     }
     Err(Stop::Reported)

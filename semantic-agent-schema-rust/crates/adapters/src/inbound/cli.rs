@@ -5,6 +5,7 @@
 //! 形の誤りは `arguments_invalid` の Failure で、違反した値の位置（instance location）を持つ。
 
 use semantic_agent_schema_application::ports::Validator;
+use semantic_agent_schema_application::{Arg, Call, Surface};
 use semantic_agent_schema_domain::{Document, ErrorCode, Failure, Path, Pointer, Violation, ids};
 use serde_json::{Map, Value, json};
 
@@ -150,7 +151,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
         Some((first, rest)) if first == "semantic" => (true, rest),
         _ => (false, argv),
     };
-    let head = head_line(semantic, rest.first().map(String::as_str));
+    let head = head_line(semantic, rest.first().map(String::as_str), Surface::Cli);
     let fail = |failure: Failure| {
         Box::new(ParseError {
             failure,
@@ -168,10 +169,10 @@ pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
     let paths = collect(&mut args, rest).map_err(|boxed| {
         let (failure, seen) = *boxed;
         if failure.code() == ErrorCode::InvalidJson {
-            let next = format!(
-                "{PROGRAM} search {} --where <JSON Pointer>=<JSON の値>",
-                seen.join(" ")
-            );
+            let next = Call::new("search")
+                .paths(seen.iter().map(Arg::literal))
+                .flag("where", Arg::hole("<JSON Pointer>=<JSON の値>"))
+                .render(Surface::Cli);
             Box::new(ParseError { failure, next })
         } else {
             fail(failure)
@@ -180,15 +181,42 @@ pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
     if !paths.is_empty() {
         args.insert("paths".to_owned(), json!(paths));
     }
-    verify(&args).map_err(fail)?;
-    build(&args).map_err(fail)
+    command_from_arguments(&args, Surface::Cli).map(Invocation::Run)
 }
 
-fn head_line(semantic: bool, command: Option<&str>) -> String {
+/// 引数の JSON（arguments.schema.json の形）を、同じ検査に通してコマンドにする。
+/// 入口ごとの引数の解釈（コマンド行の argv ・ MCP のツールの引数）は、この形の JSON まで済ませてから渡す。
+/// 検査に落ちたときの次にすることは、`surface` の書き方にする。
+pub fn command_from_arguments(
+    args: &Map<String, Value>,
+    surface: Surface,
+) -> Result<Command, Box<ParseError>> {
+    let head = head_line(
+        args.contains_key("semantic"),
+        args.get("command").and_then(Value::as_str),
+        surface,
+    );
+    let fail = |failure: Failure| {
+        Box::new(ParseError {
+            failure,
+            next: head.clone(),
+        })
+    };
+    verify(args).map_err(fail)?;
+    build(args).map_err(fail)
+}
+
+/// 解釈できないときの次にすること。直した引数で、同じコマンドをもう一度実行する。
+fn head_line(semantic: bool, command: Option<&str>, surface: Surface) -> String {
     match command {
         Some(command) if COMMANDS.contains(&command) => {
-            let semantic = if semantic { "semantic " } else { "" };
-            format!("{PROGRAM} {semantic}{command} <直した引数>")
+            let mut call =
+                Call::new(COMMANDS[COMMANDS.iter().position(|c| *c == command).unwrap_or(0)])
+                    .free("<直した引数>");
+            if semantic {
+                call = call.semantic();
+            }
+            call.render(surface)
         }
         _ => format!("{PROGRAM} --help"),
     }
@@ -370,7 +398,7 @@ fn first_path(args: &Map<String, Value>) -> Result<Path, Failure> {
 }
 
 /// 検査を通った引数の JSON から、コマンドを組む。
-fn build(args: &Map<String, Value>) -> Result<Invocation, Failure> {
+fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
     let semantic = args.contains_key("semantic");
     let has = |key: &str| args.contains_key(key);
     let schemas = paths_of(args, "schemas")?;
@@ -440,7 +468,7 @@ fn build(args: &Map<String, Value>) -> Result<Invocation, Failure> {
             ));
         }
     };
-    Ok(Invocation::Run(command))
+    Ok(command)
 }
 
 fn conditions(args: &Map<String, Value>) -> Result<Vec<(Pointer, Value)>, Failure> {

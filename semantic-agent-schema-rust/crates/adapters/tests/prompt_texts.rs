@@ -39,6 +39,7 @@ fn judgment(rules: Vec<RuleSection>, carried: usize) -> JudgmentRequest {
         path: "memo.json".to_owned(),
         hash: HASH.to_owned(),
         next: NEXT.to_owned(),
+        mcp: false,
         pair_count: rules.iter().map(|rule| rule.locations.len()).sum(),
         carried,
         rules,
@@ -58,6 +59,7 @@ fn update(
     UpdateRequest {
         path: "memo.json".to_owned(),
         next: "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'".to_owned(),
+        mcp: false,
         steps,
         violations,
         rules,

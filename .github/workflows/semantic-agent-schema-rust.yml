@@ -82,39 +82,55 @@ jobs:
         run: |
           case "${{ matrix.target }}" in
             universal2-apple-darwin)
-              cargo build --release -p semantic-agent-schema-adapters --target aarch64-apple-darwin
-              cargo build --release -p semantic-agent-schema-adapters --target x86_64-apple-darwin
+              cargo build --release -p semantic-agent-schema-adapters -p semantic-agent-schema-mcp --target aarch64-apple-darwin
+              cargo build --release -p semantic-agent-schema-adapters -p semantic-agent-schema-mcp --target x86_64-apple-darwin
               mkdir -p dist
-              lipo -create -output dist/semantic-agent-schema \
-                target/aarch64-apple-darwin/release/semantic-agent-schema \
-                target/x86_64-apple-darwin/release/semantic-agent-schema ;;
+              for b in semantic-agent-schema semantic-agent-schema-mcp; do
+                lipo -create -output "dist/$b" \
+                  "target/aarch64-apple-darwin/release/$b" \
+                  "target/x86_64-apple-darwin/release/$b"
+              done ;;
             x86_64-pc-windows-msvc)
-              cargo build --release -p semantic-agent-schema-adapters --target x86_64-pc-windows-msvc
+              cargo build --release -p semantic-agent-schema-adapters -p semantic-agent-schema-mcp --target x86_64-pc-windows-msvc
               mkdir -p dist
-              cp target/x86_64-pc-windows-msvc/release/semantic-agent-schema.exe dist/ ;;
+              cp target/x86_64-pc-windows-msvc/release/semantic-agent-schema.exe target/x86_64-pc-windows-msvc/release/semantic-agent-schema-mcp.exe dist/ ;;
             *)
-              cargo build --release -p semantic-agent-schema-adapters --target "${{ matrix.target }}"
+              cargo build --release -p semantic-agent-schema-adapters -p semantic-agent-schema-mcp --target "${{ matrix.target }}"
               mkdir -p dist
-              cp "target/${{ matrix.target }}/release/semantic-agent-schema" dist/ ;;
+              cp "target/${{ matrix.target }}/release/semantic-agent-schema" "target/${{ matrix.target }}/release/semantic-agent-schema-mcp" dist/ ;;
           esac
       - name: 試験 ── 利用者の環境のライブラリに依存しない
         working-directory: semantic-agent-schema-rust/dist
         run: |
-          case "${{ matrix.target }}" in
-            x86_64-unknown-linux-musl)
-              file semantic-agent-schema | grep -q "static" || { file semantic-agent-schema; exit 1; } ;;
-            universal2-apple-darwin)
-              archs="$(lipo -archs semantic-agent-schema)"
-              [ "$archs" = "x86_64 arm64" ] || [ "$archs" = "arm64 x86_64" ] || { echo "semantic-agent-schema: $archs"; exit 1; } ;;
-            x86_64-pc-windows-msvc)
-              if grep -qai "vcruntime140" semantic-agent-schema.exe; then echo "semantic-agent-schema.exe が VCRUNTIME に依存する"; exit 1; fi ;;
-          esac
+          for b in semantic-agent-schema semantic-agent-schema-mcp; do
+            case "${{ matrix.target }}" in
+              x86_64-unknown-linux-musl)
+                file "$b" | grep -q "static" || { file "$b"; exit 1; } ;;
+              universal2-apple-darwin)
+                archs="$(lipo -archs "$b")"
+                [ "$archs" = "x86_64 arm64" ] || [ "$archs" = "arm64 x86_64" ] || { echo "$b: $archs"; exit 1; } ;;
+              x86_64-pc-windows-msvc)
+                if grep -qai "vcruntime140" "$b.exe"; then echo "$b.exe が VCRUNTIME に依存する"; exit 1; fi ;;
+            esac
+          done
       - name: 試験 ── 実行ファイルが動く（--help が JSON のイベントを返し、終了コードが 0）
         working-directory: semantic-agent-schema-rust/dist
         run: |
           out="$(./semantic-agent-schema --help)"
           echo "$out" | head -c 300
           echo "$out" | grep -q '"event":"help"' || { echo "help のイベントが返らない"; exit 1; }
+      - name: 試験 ── MCP サーバーが握手に答え、6 つのツールを返す
+        working-directory: semantic-agent-schema-rust/dist
+        run: |
+          printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | timeout 20 ./semantic-agent-schema-mcp > mcp-out.txt || true
+          cat mcp-out.txt | head -c 600
+          grep -q '"serverInfo"' mcp-out.txt || { echo "initialize に答えない"; exit 1; }
+          for tool in sas_create sas_update sas_validate sas_search sas_log sas_render; do
+            grep -q "\"$tool\"" mcp-out.txt || { echo "$tool が無い"; exit 1; }
+          done
 
   # 計画の予算の表（7 MB の validate の時間とメモリ）を、release ビルドで測る。Linux だけ（/usr/bin/time を使う）。
   # 1 GB の上限での並列の測定（memory_limit.rs）は、systemd-run が要るので、ここでは動かさない。

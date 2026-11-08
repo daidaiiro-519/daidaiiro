@@ -192,10 +192,11 @@ Concrete が変わると、判定の対象のハッシュが変わり、これ�
 | application | `ports/` | 出ていく側のポート（trait）。1つのポートを1ファイルに置く（Records ・ Documents ・ Schemas ・ Validator ・ Patcher ・ Clock ・ PromptTexts ・ PageTemplates） |
 | application | `use_cases/` | ユースケース（関数）。中核（作成 ・ 更新 ・ 検証 ・ 意味的な検証と、書き込みの順の部品）は直下に置く |
 | application | `use_cases/rendering/` ・ `use_cases/search/` | 補完。`rendering/` は描画、`search/` は検索と記録の参照（`log`）。トランザクションスクリプト。中核のモジュール（判定 ・ 検証）を使わない |
-| application | `events/` | コマンドが返す値（イベント ・ prompt ・ 依頼の材料）と、次にすることを作る関数 |
-| adapters | `inbound/` | 入る側（cli。引数 → 入力） |
+| application | `events/` | コマンドが返す値（イベント ・ prompt ・ 依頼の材料）と、次にすることを作る関数（入口の種類 `Surface` ごとに、コマンド行かツールの呼び出しにする） |
+| adapters | `inbound/` | 入る側（cli。引数 → 入力。MCP も同じ検査（`command_from_arguments`）を通る） |
 | adapters | `outbound/` | 出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査） |
 | adapters | `budget/` | メモリの予約 |
+| mcp | `src/`（別の crate。実行ファイル `semantic-agent-schema-mcp`） | 入る側の adapter（MCP。stdio）。ツールの引数 → 引数の JSON → 検査 → adapters の `compose::run_arguments`（CLI と同じユースケース）。結果は content の text だけ。tokio と rmcp は、この crate だけが持つ。CLI の実行ファイル（adapters の bin）に非同期の実行基盤を入れないため、adapters と別の crate にした |
 
 | 決まり | 区分 |
 |---|---|

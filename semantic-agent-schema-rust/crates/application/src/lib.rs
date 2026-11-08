@@ -10,9 +10,9 @@ pub mod ports;
 mod use_cases;
 
 pub use events::{
-    Event, ExampleText, GenerationPrompt, JudgmentRequest, NextCommands, Rejection, RelatedValue,
-    RuleSection, UpdateRequest, UpdateStep, VerdictCounts, ViolationText, WriteResult,
-    generation_requested, judgment_text, schema_id_in_json, update_requested,
+    Arg, Call, Event, ExampleText, GenerationPrompt, JudgmentRequest, NextCommands, Rejection,
+    RelatedValue, RuleSection, Surface, UpdateRequest, UpdateStep, VerdictCounts, ViolationText,
+    WriteResult, generation_requested, judgment_text, schema_id_in_json, update_requested,
 };
 pub use use_cases::{
     CreateInput, Injection, JudgmentResponse, ListedOperation, LogQuery, LogResult,

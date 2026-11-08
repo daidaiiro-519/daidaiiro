@@ -24,6 +24,7 @@ fn path() -> Path {
 fn next_commands() -> NextCommands {
     NextCommands {
         schema_directories: vec!["schemas".to_owned()],
+        surface: crate::Surface::Cli,
     }
 }
 

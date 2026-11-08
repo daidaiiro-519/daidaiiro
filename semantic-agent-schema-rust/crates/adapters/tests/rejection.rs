@@ -27,6 +27,7 @@ fn path(value: &str) -> Path {
 fn next_commands() -> NextCommands {
     NextCommands {
         schema_directories: vec!["schemas".to_owned()],
+        surface: semantic_agent_schema_application::Surface::Cli,
     }
 }
 

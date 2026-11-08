@@ -107,6 +107,8 @@ pub struct JudgmentRequest {
     /// 判定する文書の内容のハッシュ。response にそのまま写す。
     pub hash: String,
     pub next: String,
+    /// `next` がツールの呼び出し（MCP）のとき true。コマンド行のとき false。text の言い回しが変わる。
+    pub mcp: bool,
     /// 判定する組（rule と位置の組）の件数。
     pub pair_count: usize,
     /// 判定済みで値が変わらず、記録の判定を引き継いでいる組の件数。
@@ -155,6 +157,8 @@ pub struct ViolationText {
 pub struct UpdateRequest {
     pub path: String,
     pub next: String,
+    /// `next` がツールの呼び出し（MCP）のとき true。コマンド行のとき false。text の言い回しが変わる。
+    pub mcp: bool,
     pub steps: Vec<UpdateStep>,
     pub violations: Vec<ViolationText>,
     /// 直すときに守る rule の節。違反が在れば AI の判定の違反の rule だけ、無ければ位置の欄が持つ rule すべて。

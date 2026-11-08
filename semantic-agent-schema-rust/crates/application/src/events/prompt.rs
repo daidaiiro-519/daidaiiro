@@ -14,7 +14,7 @@ use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 use crate::events::event::Event;
-use crate::events::next_commands::NextCommands;
+use crate::events::next_commands::{NextCommands, Surface};
 use crate::events::request::{
     JudgmentRequest, RuleSection, UpdateRequest, UpdateStep, ViolationText,
 };
@@ -314,6 +314,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
     let request = UpdateRequest {
         path: path.as_str().to_owned(),
         next: next_commands.update(path.as_str()),
+        mcp: next_commands.surface == Surface::Mcp,
         example: UpdateRequest::example_of(
             steps.first().map_or("", |(location, _)| location.as_str()),
         ),
@@ -493,6 +494,7 @@ pub fn judgment_text<T: PromptTexts>(
         path: path.as_str().to_owned(),
         hash: hash.as_str().to_owned(),
         next,
+        mcp: next_commands.surface == Surface::Mcp,
         pair_count: unjudged.len(),
         carried,
         rules,

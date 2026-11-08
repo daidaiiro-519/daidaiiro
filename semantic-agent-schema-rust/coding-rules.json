@@ -26,16 +26,17 @@
       }
     },
     {
-      "rule": "依存の向きは domain ← application ← adapters にする。逆向きの依存を書かない",
+      "rule": "依存の向きは domain ← application ← adapters ← mcp にする。逆向きの依存を書かない。MCP の入口（mcp）だけが rmcp と tokio に依存し、CLI の実行ファイルを作る adapters は、どちらにも依存しない",
       "applies_to": {
         "part": "アーキテクチャ",
         "crates": [
           "domain",
           "application",
-          "adapters"
+          "adapters",
+          "mcp"
         ]
       },
-      "failure": "中核が外の技術に引きずられ、依存の向きが崩れる",
+      "failure": "中核が外の技術に引きずられ、依存の向きが崩れる。MCP のための非同期の実行基盤が、CLI の実行ファイルの依存に混ざる",
       "failure_class": "primary",
       "grounds": [
         {

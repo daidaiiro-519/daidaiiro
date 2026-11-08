@@ -6,6 +6,9 @@
     {"name": "domain", "nodes": ["semantic-agent-schema-domain"]},
     {"name": "application", "nodes": ["semantic-agent-schema-application"]},
     {"name": "adapters", "nodes": ["semantic-agent-schema-adapters"]},
+    {"name": "mcp", "nodes": ["semantic-agent-schema-mcp"]},
+    {"name": "rmcp", "nodes": ["rmcp"]},
+    {"name": "tokio", "nodes": ["tokio"]},
     {"name": "serde_json", "nodes": ["serde_json"]},
     {"name": "jsonschema", "nodes": ["jsonschema"]},
     {"name": "sha2", "nodes": ["sha2"]},
@@ -29,6 +32,9 @@
     {"from": "adapters", "to": ["oxc_allocator", "oxc_ast", "oxc_ast_visit", "oxc_parser", "oxc_span"], "description": "描画のテンプレートの <script> の JS を読む（html_templates）。構文の誤りの位置と、JSON.parse で読んだデータから始まるメンバーの参照を取る。型の検査や lint には使わない"},
     {"from": "adapters", "to": ["serde"], "description": "テンプレートに渡す値（Serialize）を受ける（templates）"},
     {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"},
+    {"from": "mcp", "to": ["adapters"], "description": "MCP の入口は、CLI と同じユースケースを adapters の公開面（compose ・ output）から呼ぶ。domain と application を直接は使わない"},
+    {"from": "mcp", "to": ["rmcp", "tokio"], "description": "MCP の通信（stdio の JSON-RPC）と非同期の実行。CLI の実行ファイルに入れないため、adapters でなく mcp に置く"},
+    {"from": "mcp", "to": ["serde_json"], "description": "ツールの引数 ・ 結果の JSON"},
     {"from": "adapters", "to": ["windows-sys"], "description": "Windows の空きメモリを GlobalMemoryStatusEx で取る（budget）。Windows のときだけ入る依存"}
   ]
 }

@@ -1,0 +1,20 @@
+[package]
+name = "semantic-agent-schema-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "semantic-agent-schema-mcp"
+path = "src/main.rs"
+
+[dependencies]
+semantic-agent-schema-adapters.workspace = true
+rmcp = { version = "=3.9.0", default-features = false, features = ["server", "transport-io"] }
+serde_json.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-std"] }
+
+[lints]
+workspace = true
