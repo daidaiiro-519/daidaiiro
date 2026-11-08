@@ -5,10 +5,10 @@ use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 
-use crate::events::prompt::Prompt;
+use crate::events::prompt::GenerationPrompt;
 use crate::use_cases::rendering::Rendered;
 use crate::use_cases::search::{ListedOperation, SearchPrompt, SearchResult};
-use crate::use_cases::validation_report::{ReportEvent, ValidationReport};
+use crate::use_cases::validation_report::{ReportEvent, ReportKind, ValidationReport};
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub struct WriteResult {
     /// 書いたあとの内容のハッシュ。
     pub content_hash: ContentHash,
     /// 次にすることのコマンド行。判定を求める組があって judgment_requested が続くときは無い
-    /// （続く judgment_requested の prompt が次にすることを持つ）。
+    /// （続く judgment_requested の text が次にすることを持つ）。
     pub next: Option<String>,
     /// 判定の prompt が続くときの案内。続く judgment_requested の next を実行するよう伝える。続かないときは無い。
     pub instruction: Option<String>,
@@ -121,18 +121,15 @@ impl Rejection {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// 作成の prompt を返した。
-    GenerationRequested(Prompt),
-    /// 更新の prompt を返した。
-    UpdateRequested(Prompt),
+    GenerationRequested(GenerationPrompt),
+    /// 更新の依頼を返した。中身は、AI が読む Markdown の文字列。
+    UpdateRequested(String),
     /// 文書を作った。
     Created(WriteResult),
     /// 文書を更新した。
     Updated(WriteResult),
-    /// 判定を求める組があるので、判定の prompt を返した。
-    JudgmentRequested {
-        prompt: Prompt,
-        counts: VerdictCounts,
-    },
+    /// 判定を求める組があるので、判定の依頼を返した。`text` は、AI が読む Markdown の文字列。
+    JudgmentRequested { text: String, counts: VerdictCounts },
     /// 検証した。機械的な検証の結果と、網羅の状況。
     Validated(ValidationReport),
     /// 判定の response を受け取って記録した。
@@ -153,8 +150,8 @@ impl Event {
     /// 検証と意味的な検証の結果なら、書き出し用の形で返す。判定の一覧が大きいので、値の木にせず書き出すために使う。
     pub fn as_report(&self) -> Option<ReportEvent<'_>> {
         match self {
-            Event::Validated(report) => Some(report.as_event("validated")),
-            Event::Judged(report) => Some(report.as_event("judged")),
+            Event::Validated(report) => Some(report.as_event(ReportKind::Validated)),
+            Event::Judged(report) => Some(report.as_event(ReportKind::Judged)),
             _ => None,
         }
     }
@@ -174,18 +171,18 @@ impl Event {
             Event::GenerationRequested(prompt) => {
                 json!({"event": "generation_requested", "prompt": prompt.to_json()})
             }
-            Event::UpdateRequested(prompt) => {
-                json!({"event": "update_requested", "prompt": prompt.to_json()})
+            Event::UpdateRequested(text) => {
+                json!({"event": "update_requested", "text": text})
             }
             Event::Created(written) => written.to_json("created"),
             Event::Updated(written) => written.to_json("updated"),
-            Event::JudgmentRequested { prompt, counts } => json!({
+            Event::JudgmentRequested { text, counts } => json!({
                 "event": "judgment_requested",
-                "prompt": prompt.to_json(),
+                "text": text,
                 "counts": counts.to_json(),
             }),
-            Event::Validated(report) => report.to_json("validated"),
-            Event::Judged(report) => report.to_json("judged"),
+            Event::Validated(report) => report.to_json(ReportKind::Validated),
+            Event::Judged(report) => report.to_json(ReportKind::Judged),
             Event::SearchRequested(prompt) => {
                 json!({"event": "search_requested", "prompt": prompt.to_json()})
             }

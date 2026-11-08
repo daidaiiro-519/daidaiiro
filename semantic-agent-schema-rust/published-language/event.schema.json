@@ -93,29 +93,31 @@
       }
     },
     "update_requested": {
-      "description": "更新の prompt を返した",
+      "description": "更新の依頼を返した。path ・ 次に実行するコマンド行は text に書いてある",
       "type": "object",
       "required": [
         "event",
-        "prompt"
+        "text"
       ],
       "additionalProperties": false,
       "properties": {
         "event": {
           "const": "update_requested"
         },
-        "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v1",
+        "text": {
+          "description": "AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "type": "string",
+          "minLength": 1,
           "x-prompt": {
-            "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "when": "更新の prompt を返すとき",
+            "meaning": "AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
+            "when": "更新の依頼を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
-        "meaning": "更新の prompt を返したことを表すイベント",
-        "when": "更新の prompt を返すとき",
+        "meaning": "更新の依頼を返したことを表すイベント",
+        "when": "更新の依頼を返すとき",
         "rules": []
       }
     },
@@ -175,7 +177,7 @@
           "type": "string",
           "minLength": 1,
           "x-prompt": {
-            "meaning": "判定の prompt が続くことを伝える、AI への指示の文",
+            "meaning": "判定の依頼 が続くことを伝える、AI への指示の文",
             "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
@@ -253,7 +255,7 @@
           "type": "string",
           "minLength": 1,
           "x-prompt": {
-            "meaning": "判定の prompt が続くことを伝える、AI への指示の文",
+            "meaning": "判定の依頼 が続くことを伝える、AI への指示の文",
             "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
@@ -276,7 +278,7 @@
       }
     },
     "validated": {
-      "description": "検証した。JSON ドキュメント1つの結果。変更点に当たる組（判定の prompt の組と同じ）は not-judged の judgment になる",
+      "description": "検証した。JSON ドキュメント1つの結果。judgments は、判定した組（verified ・ violated ・ unverified）だけを持つ。まだ判定していない組（not-judged）は、件数が counts の not-judged に、位置が続く judgment_requested の text にある",
       "type": "object",
       "required": [
         "event",
@@ -384,16 +386,30 @@
         "judgments": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/judgment"
+            "$ref": "#/$defs/judgment",
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "verified",
+                  "violated",
+                  "unverified"
+                ],
+                "x-prompt": {
+                  "meaning": "判定の結果。満たしたのは verified だけ。まだ判定していない組（not-judged）は、validated の judgments に出ない",
+                  "when": "機械的な検証の結果を返すとき",
+                  "rules": []
+                }
+              }
+            }
           },
           "x-prompt": {
-            "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果",
+            "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果。まだ判定していない組は出ない",
             "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の prompt が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文",
+          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -403,7 +419,7 @@
           }
         },
         "next": {
-          "description": "violated の judgment があるときの、次に実行するコマンド行。violated が無く not-judged があるときは、判定の prompt を続く judgment_requested が持つので無い。AI が埋める部分だけを <…> で空けておく",
+          "description": "violated の judgment があるときの、次に実行するコマンド行。violated が無く not-judged があるときは、判定の依頼 を続く judgment_requested が持つので無い。AI が埋める部分だけを <…> で空けておく",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -468,17 +484,17 @@
         }
       },
       "x-prompt": {
-        "meaning": "検証した結果を表すイベント。JSON ドキュメント1つの結果。変更点に当たる組は not-judged の judgment になる",
+        "meaning": "検証した結果を表すイベント。JSON ドキュメント1つの結果。まだ判定していない組は、judgments に出さず、counts の not-judged の件数にする",
         "when": "機械的な検証の結果を返すとき",
         "rules": []
       }
     },
     "judgment_requested": {
-      "description": "判定の prompt を返した。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment と、これから判定する組（not-judged）の件数。判定する組が無ければ、このログイベントでなく validated を返す",
+      "description": "判定の依頼を返した。判定する JSON ドキュメントの path ・ 内容のハッシュ ・ 次に実行するコマンド行は text に書いてある。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment と、これから判定する組（not-judged）の件数。判定する組が無ければ、このイベントでなく validated を返す",
       "type": "object",
       "required": [
         "event",
-        "prompt",
+        "text",
         "counts"
       ],
       "additionalProperties": false,
@@ -486,11 +502,13 @@
         "event": {
           "const": "judgment_requested"
         },
-        "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v1",
+        "text": {
+          "description": "AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "type": "string",
+          "minLength": 1,
           "x-prompt": {
-            "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "when": "判定の prompt を返すとき",
+            "meaning": "AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
+            "when": "判定の依頼を返すとき",
             "rules": []
           }
         },
@@ -510,7 +528,7 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "満たすと確かめた judgment の件数",
-                "when": "判定の prompt を返すとき",
+                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -519,7 +537,7 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "違反した judgment の件数",
-                "when": "判定の prompt を返すとき",
+                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -528,7 +546,7 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "確かめられなかった judgment の件数",
-                "when": "判定の prompt を返すとき",
+                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -537,21 +555,21 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "まだ判定していない judgment の件数",
-                "when": "判定の prompt を返すとき",
+                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             }
           },
           "x-prompt": {
             "meaning": "verdict ごとの judgment の件数。満たしたとするのは verified だけ",
-            "when": "判定の prompt を返すとき",
+            "when": "判定の依頼 を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
-        "meaning": "判定の prompt を返したことを表すイベント。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment の件数",
-        "when": "判定の prompt を返すとき",
+        "meaning": "判定の依頼 を返したことを表すイベント。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment の件数",
+        "when": "判定の依頼を返すとき",
         "rules": []
       }
     },

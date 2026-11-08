@@ -9,7 +9,7 @@ use semantic_agent_schema_domain::{
 
 use crate::events::event::{Event, VerdictCounts};
 use crate::events::next_commands::NextCommands;
-use crate::events::prompt::{Loaded, judgment_prompt};
+use crate::events::prompt::{Loaded, judgment_text};
 use crate::ports::{PromptTexts, Records, Schemas, Validator};
 use crate::use_cases::subschema::PromptSubschema;
 
@@ -130,7 +130,7 @@ pub(crate) fn judgment_request<T: PromptTexts>(
     if unjudged.is_empty() {
         return Ok(None);
     }
-    let prompt = judgment_prompt(
+    let text = judgment_text(
         texts,
         document.path(),
         document.hash(),
@@ -139,5 +139,5 @@ pub(crate) fn judgment_request<T: PromptTexts>(
         carried,
         next_commands,
     )?;
-    Ok(Some(Event::JudgmentRequested { prompt, counts }))
+    Ok(Some(Event::JudgmentRequested { text, counts }))
 }

@@ -2,36 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:semantic-agent-schema:prompt:v1",
   "title": "prompt",
-  "description": "semantic <ユースケース> でコマンドが Concrete の x-prompt から作って AI に返すもの。JSON ドキュメントの内容は貼らず、path で渡す。作成は steps のサブスキーマごとの x-prompt に従って JSON ドキュメントを生成し、response の形の JSON Schema に従う response を作って next を実行する。更新と判定は、AI が読む Markdown の文字列 text に、すること ・ 位置 ・ rule ・ 例 ・ 返し方がすべて書いてあるので、text に従って next を実行する。",
+  "description": "semantic <ユースケース> でコマンドが Concrete の x-prompt から作って AI に返すもの。JSON ドキュメントの内容は貼らず、path で渡す。作成は steps のサブスキーマごとの x-prompt に従って JSON ドキュメントを生成し、response の形の JSON Schema に従う response を作って next を実行する。検索は、範囲の documents と問い question に従い、response の形の JSON Schema に従う response を作って next を実行する。判定の依頼と更新の依頼は、この形を使わず、イベントが AI の読む Markdown の文字列 text を直接持つ。",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "path": {
-      "description": "対象の JSON ドキュメントの path（作成 ・ 更新 ・ 判定）",
+      "description": "作成の対象の JSON ドキュメントの path",
       "type": "string",
       "x-prompt": {
-        "meaning": "対象の JSON ドキュメントの path。作成 ・ 更新 ・ 判定で持つ",
+        "meaning": "作成の対象の JSON ドキュメントの path",
         "when": "コマンドが AI に作業を依頼するとき",
-        "rules": []
-      }
-    },
-    "hash": {
-      "description": "判定の prompt で、判定する JSON ドキュメントの内容のハッシュ。text にも書いてあり、judgments の JSON にそのまま写す",
-      "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
-      "x-prompt": {
-        "meaning": "判定する JSON ドキュメントの内容のハッシュ。text にも書いてあり、judgments の JSON にそのまま写す",
-        "when": "コマンドが AI に作業を依頼するとき",
-        "rules": []
-      }
-    },
-    "text": {
-      "description": "判定と更新の prompt で、AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（next を含む）が書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
-      "type": "string",
-      "minLength": 1,
-      "x-prompt": {
-        "meaning": "判定と更新で、AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
-        "when": "判定か更新の prompt を依頼されたとき",
         "rules": []
       }
     },
@@ -57,7 +37,7 @@
       }
     },
     "next": {
-      "description": "response を渡すコマンド行（判定と更新は、text の返し方で使う）。AI が埋める部分だけを <…> で空けておく",
+      "description": "response を渡すコマンド行。AI が埋める部分だけを <…> で空けておく",
       "type": "string",
       "minLength": 1,
       "x-prompt": {
@@ -176,48 +156,6 @@
         "anyOf": [
           {
             "required": [
-              "text"
-            ]
-          },
-          {
-            "required": [
-              "hash"
-            ]
-          },
-          {
-            "required": [
-              "documents"
-            ]
-          },
-          {
-            "required": [
-              "question"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "description": "判定 ・ 更新：1つの JSON ドキュメントについて、AI が読む text",
-      "required": [
-        "path",
-        "text",
-        "next"
-      ],
-      "not": {
-        "anyOf": [
-          {
-            "required": [
-              "steps"
-            ]
-          },
-          {
-            "required": [
-              "response"
-            ]
-          },
-          {
-            "required": [
               "documents"
             ]
           },
@@ -248,24 +186,14 @@
             "required": [
               "steps"
             ]
-          },
-          {
-            "required": [
-              "text"
-            ]
-          },
-          {
-            "required": [
-              "hash"
-            ]
           }
         ]
       }
     }
   ],
   "x-prompt": {
-    "meaning": "コマンドが AI に作業を依頼するときに返す prompt。作成は steps と response と next。判定と更新は、AI が読む Markdown の text と next（判定は hash も）。検索は documents と question と response と next",
-    "when": "semantic <ユースケース> を実行して、作成 ・ 更新 ・ 判定 ・ 検索を AI に依頼するとき",
+    "meaning": "コマンドが AI に作業を依頼するときに返す prompt。作成は path と steps と response と next。検索は documents と question と response と next",
+    "when": "semantic <ユースケース> を実行して、作成 ・ 検索を AI に依頼するとき",
     "rules": []
   }
 }

@@ -22,6 +22,24 @@ pub(crate) const FOLLOWED_BY_JUDGMENT_REQUEST: &str =
 /// violated があるイベントの instruction に置く 1 文。
 const EXIT_CODE_NOTE: &str = "終了コード 1 は、violated があることを示す。エラーではない";
 
+/// 結果の報告の種類。events の validated と judged。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportKind {
+    /// 検証。判定が無い組（not-judged）は、件数（counts）と続く judgment_requested が持つので、judgments に出さない。
+    Validated,
+    /// 判定の記録。判定が無い組も judgments に出す。
+    Judged,
+}
+
+impl ReportKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            ReportKind::Validated => "validated",
+            ReportKind::Judged => "judged",
+        }
+    }
+}
+
 /// AI への直し方の文と、次に実行するコマンド行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextAction {
@@ -77,6 +95,11 @@ pub struct ValidationReport {
 impl ValidationReport {
     /// 判定の並び。機械的な違反、判定が在る組、判定が無い組の順に、借りた行を 1 件ずつ返す。
     pub fn judgments(&self) -> impl Iterator<Item = ReportedJudgment<'_>> {
+        self.judgments_with(true)
+    }
+
+    /// `with_unjudged` が false なら、判定が無い組（not-judged）を除く。
+    fn judgments_with(&self, with_unjudged: bool) -> impl Iterator<Item = ReportedJudgment<'_>> {
         let machine = self.violations.iter().map(|violation| ReportedJudgment {
             rule: violation.keyword_location(),
             instance_location: violation.instance_location().as_str(),
@@ -94,7 +117,8 @@ impl ValidationReport {
                 by: judgment.by().as_str(),
                 reason: judgment.reason(),
             });
-        let unjudged = self.unjudged_pairs.iter().map(|pair| ReportedJudgment {
+        let unjudged = self.unjudged_pairs.iter().filter(move |_| with_unjudged);
+        let unjudged = unjudged.map(|pair| ReportedJudgment {
             rule: pair.rule_id(),
             instance_location: pair.instance_location().as_str(),
             verdict: "not-judged",
@@ -105,32 +129,29 @@ impl ValidationReport {
     }
 
     /// event.schema.json の validated と judged に通る JSON の値にする。
-    pub(crate) fn to_json(&self, event: &str) -> Value {
+    pub(crate) fn to_json(&self, kind: ReportKind) -> Value {
         // 値の木を作る道具として、書き出しと同じ `Serialize` を使う。
-        serde_json::to_value(self.as_event(event)).unwrap_or(Value::Null)
+        serde_json::to_value(self.as_event(kind)).unwrap_or(Value::Null)
     }
 
     /// 書き出し用の借りた形。判定の一覧を値の木にせず、そのまま書き出せる。
-    pub fn as_event<'a>(&'a self, event: &'a str) -> ReportEvent<'a> {
-        ReportEvent {
-            report: self,
-            event,
-        }
+    pub fn as_event(&self, kind: ReportKind) -> ReportEvent<'_> {
+        ReportEvent { report: self, kind }
     }
 }
 
 /// イベント validated と judged を、値の木にせず書き出すための形。キーは名前の順に並べる。
 pub struct ReportEvent<'a> {
     report: &'a ValidationReport,
-    event: &'a str,
+    kind: ReportKind,
 }
 
-/// 判定の一覧を、持っている組と判定から借りた行のイテレータで書く。
-struct Judgments<'a>(&'a ValidationReport);
+/// 判定の一覧を、持っている組と判定から借りた行のイテレータで書く。bool は、判定が無い組を含めるか。
+struct Judgments<'a>(&'a ValidationReport, bool);
 
 impl Serialize for Judgments<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.judgments())
+        serializer.collect_seq(self.0.judgments_with(self.1))
     }
 }
 
@@ -140,12 +161,15 @@ impl Serialize for ReportEvent<'_> {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("contentHash", report.content_hash.as_str())?;
         map.serialize_entry("counts", &report.counts)?;
-        map.serialize_entry("event", self.event)?;
+        map.serialize_entry("event", self.kind.as_str())?;
         map.serialize_entry("id", &report.sequence)?;
         if let Some(next_action) = &report.next_action {
             map.serialize_entry("instruction", &next_action.instruction)?;
         }
-        map.serialize_entry("judgments", &Judgments(report))?;
+        map.serialize_entry(
+            "judgments",
+            &Judgments(report, self.kind == ReportKind::Judged),
+        )?;
         if let Some(next) = report.next_action.as_ref().and_then(|a| a.next.as_ref()) {
             map.serialize_entry("next", next)?;
         }
@@ -325,8 +349,9 @@ mod tests {
             .iter()
             .enumerate()
             .filter(|(_, report)| {
-                let written = serde_json::to_string(&report.as_event("validated")).unwrap();
-                written != serde_json::to_string(&report.to_json("validated")).unwrap()
+                let written =
+                    serde_json::to_string(&report.as_event(ReportKind::Validated)).unwrap();
+                written != serde_json::to_string(&report.to_json(ReportKind::Validated)).unwrap()
             })
             .map(|(index, _)| index)
             .collect();
@@ -336,7 +361,7 @@ mod tests {
     #[test]
     fn 書き出した判定の行は_判定の並びと同じ数で_機械の違反_判定が在る組_判定が無い組の順() {
         let report = report(None);
-        let written: Value = serde_json::to_value(report.as_event("judged")).unwrap();
+        let written: Value = serde_json::to_value(report.as_event(ReportKind::Judged)).unwrap();
         let verdicts: Vec<&str> = written["judgments"]
             .as_array()
             .unwrap()
@@ -345,5 +370,43 @@ mod tests {
             .collect();
         assert_eq!(verdicts, ["violated", "violated", "not-judged"]);
         assert_eq!(written["event"], "judged");
+    }
+
+    #[test]
+    fn validated_の_judgments_は_not_judged_を出さず_judged_は出す() {
+        let report = report(None);
+        let verdicts = |kind: ReportKind| -> Vec<String> {
+            let written: Value = serde_json::to_value(report.as_event(kind)).unwrap();
+            written["judgments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["verdict"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            (
+                verdicts(ReportKind::Validated),
+                verdicts(ReportKind::Judged)
+            ),
+            (
+                vec!["violated".to_owned(), "violated".to_owned()],
+                vec![
+                    "violated".to_owned(),
+                    "violated".to_owned(),
+                    "not-judged".to_owned()
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn 判定が全部_not_judged_でも_validated_は空の_judgments_を残す() {
+        let mut only_unjudged = report(None);
+        only_unjudged.violations.clear();
+        only_unjudged.judged_pairs.clear();
+        let written: Value =
+            serde_json::to_value(only_unjudged.as_event(ReportKind::Validated)).unwrap();
+        assert_eq!(written["judgments"], serde_json::json!([]));
     }
 }

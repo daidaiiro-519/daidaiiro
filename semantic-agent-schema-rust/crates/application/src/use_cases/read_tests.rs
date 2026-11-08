@@ -161,23 +161,44 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
                 == json!({"verified": 0, "violated": 0, "unverified": 0, "not-judged": 1}),
         ),
         (
-            "判定の並びは未判定の組 1 行",
-            shown[0]["judgments"].as_array().is_some_and(|rows| {
-                rows.len() == 1
-                    && rows[0]["rule"] == "title-short"
-                    && rows[0]["instanceLocation"] == "/title"
-                    && rows[0]["verdict"] == "not-judged"
+            "validated の judgments は未判定の組を出さず空の配列",
+            shown[0]["judgments"] == json!([]),
+        ),
+        (
+            "未判定の組は judgment_requested の材料が rule と位置で持つ",
+            {
+                let request = crate::ports::testing::material(&shown[1]);
+                request["rules"][0]["id"] == "title-short"
+                    && request["rules"][0]["locations"] == json!(["/title"])
+            },
+        ),
+        (
+            "judgment_requested は event ・ counts ・ text だけを持ち_prompt ・ hash ・ path ・ next のキーが無い",
+            shown[1].as_object().is_some_and(|object| {
+                object.keys().map(String::as_str).collect::<Vec<_>>() == ["counts", "event", "text"]
             }),
         ),
         (
-            "判定の prompt が続くので validated は next を持たず_instruction が続くイベントを指す",
+            "判定の依頼の材料が文書のハッシュを持ち_text に hash と next が入る",
+            {
+                let request = crate::ports::testing::material(&shown[1]);
+                let text = shown[1]["text"].as_str().unwrap_or_default();
+                request["hash"] == document_hash().as_str()
+                    && text.contains(document_hash().as_str())
+                    && request["next"]
+                        .as_str()
+                        .is_some_and(|next| !next.is_empty() && text.contains(next))
+            },
+        ),
+        (
+            "判定の依頼が続くので validated は next を持たず_instruction が続くイベントを指す",
             shown[0].get("next").is_none()
                 && shown[0]["instruction"]
                     .as_str()
                     .is_some_and(|text| text.contains("続けて judgment_requested が出る")),
         ),
         (
-            "判定の prompt の件数も同じ",
+            "判定の依頼の件数も同じ",
             shown[1]["counts"] == shown[0]["counts"],
         ),
         (
@@ -355,7 +376,7 @@ fn 同じ位置の組が重なっても_判定の依頼の位置は_rule_ごと�
     ];
     let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
-    let request = crate::ports::testing::material(&shown[1]["prompt"]);
+    let request = crate::ports::testing::material(&shown[1]);
     assert_eq!(
         (
             request["pair_count"].clone(),

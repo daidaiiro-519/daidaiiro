@@ -24,7 +24,7 @@
       "events": [
         {
           "/event": "judgment_requested",
-          "/prompt/text": {
+          "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
               "判定する組（rule と位置の組）は 2 件ある。",
@@ -99,13 +99,6 @@
             "reason": "rule の check に照らした",
             "rule": "title-short",
             "verdict": "verified"
-          },
-          "/judgments/1": {
-            "by": "ai",
-            "instanceLocation": "/end",
-            "reason": "意味的な検証で、まだ判定していない",
-            "rule": "end-after-start",
-            "verdict": "not-judged"
           }
         },
         {
@@ -132,13 +125,13 @@
         {
           "/event": "judgment_requested",
           "/counts/verified": 1,
-          "/prompt/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'",
-          "/prompt/text": {
+          "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
               "判定する組（rule と位置の組）は 1 件ある。",
               "## `end-after-start`\n",
-              "- 対象の位置（1 件）:\n  - `/end`\n"
+              "- 対象の位置（1 件）:\n  - `/end`\n",
+              "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
             ]
           }
         }

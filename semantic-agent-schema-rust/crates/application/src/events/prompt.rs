@@ -35,52 +35,27 @@ struct PromptViolation {
     related_fields: Vec<Pointer>,
 }
 
-/// prompt の中身。作成は、サブスキーマごとの x-prompt と response の形。判定と更新は、AI が読む文字列。
+/// 作成の prompt。具体スキーマの x-prompt を持つサブスキーマすべてと、AI が作って渡すものが従う JSON Schema の中身を持つ。
+/// 判定と更新の依頼は、AI が読む Markdown の文字列だけを持つので、この型を使わない。
 #[derive(Debug, Clone, PartialEq)]
-pub enum PromptBody {
-    /// 作成：x-prompt を持つサブスキーマすべてと、AI が作って渡すものが従う JSON Schema の中身。
-    Generation {
-        steps: Vec<PromptSubschema>,
-        response_schema: Value,
-    },
-    /// 判定 ・ 更新：材料を Markdown の文字列にしたもの。
-    Text(String),
-}
-
-/// AI に作業を依頼する prompt（作成 ・ 更新 ・ 判定）。
-#[derive(Debug, Clone, PartialEq)]
-pub struct Prompt {
+pub struct GenerationPrompt {
     pub path: Path,
-    /// 判定する文書の内容のハッシュ。判定の prompt だけが持つ。
-    pub hash: Option<ContentHash>,
     /// response を渡すコマンド行。
     pub next: String,
-    pub body: PromptBody,
+    pub steps: Vec<PromptSubschema>,
+    pub response_schema: Value,
 }
 
-impl Prompt {
+impl GenerationPrompt {
     /// prompt.schema.json に通る JSON の値にする。
     pub fn to_json(&self) -> Value {
         let mut object = Map::new();
         object.insert("path".to_owned(), json!(self.path.as_str()));
-        if let Some(hash) = &self.hash {
-            object.insert("hash".to_owned(), json!(hash.as_str()));
-        }
-        match &self.body {
-            PromptBody::Generation {
-                steps,
-                response_schema,
-            } => {
-                object.insert(
-                    "steps".to_owned(),
-                    Value::Array(steps.iter().map(PromptSubschema::to_json).collect()),
-                );
-                object.insert("response".to_owned(), response_schema.clone());
-            }
-            PromptBody::Text(text) => {
-                object.insert("text".to_owned(), json!(text));
-            }
-        }
+        object.insert(
+            "steps".to_owned(),
+            Value::Array(self.steps.iter().map(PromptSubschema::to_json).collect()),
+        );
+        object.insert("response".to_owned(), self.response_schema.clone());
         object.insert("next".to_owned(), json!(self.next));
         Value::Object(object)
     }
@@ -226,14 +201,11 @@ pub fn generation_requested<S: Schemas>(
             }
         }
     }
-    Ok(Event::GenerationRequested(Prompt {
+    Ok(Event::GenerationRequested(GenerationPrompt {
         path: path.clone(),
-        hash: None,
         next: next_commands.create(path.as_str()),
-        body: PromptBody::Generation {
-            steps: loaded.subschemas(),
-            response_schema,
-        },
+        steps: loaded.subschemas(),
+        response_schema,
     }))
 }
 
@@ -358,12 +330,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
         rules: update_rules(&subschemas, &steps, &violations),
         violations: violations.iter().map(violation_text).collect(),
     };
-    Ok(Event::UpdateRequested(Prompt {
-        path: path.clone(),
-        hash: None,
-        next: request.next.clone(),
-        body: PromptBody::Text(texts.update_request(&request)?),
-    }))
+    Ok(Event::UpdateRequested(texts.update_request(&request)?))
 }
 
 fn violation_text(violation: &PromptViolation) -> ViolationText {
@@ -458,10 +425,10 @@ fn enclosing_subschema(all: &[PromptSubschema], location: &str) -> Option<String
     }
 }
 
-/// 判定の prompt。`unjudged` の組（rule の id と値の位置）を、rule ごとの節にまとめる。
+/// 判定の依頼の text。`unjudged` の組（rule の id と値の位置）を、rule ごとの節にまとめる。
 /// 判定する文書の内容のハッシュを写す。組 ・ rule ・ 例は、材料（[`JudgmentRequest`]）にして、`texts` が text にする。
 /// `carried` は、判定済みで値が変わらず、記録の判定を引き継いでいる組の数。
-pub fn judgment_prompt<T: PromptTexts>(
+pub fn judgment_text<T: PromptTexts>(
     texts: &T,
     path: &Path,
     hash: &ContentHash,
@@ -469,7 +436,7 @@ pub fn judgment_prompt<T: PromptTexts>(
     unjudged: &[RulePair],
     carried: usize,
     next_commands: &NextCommands,
-) -> Result<Prompt, Failure> {
+) -> Result<String, Failure> {
     let mut rules: Vec<RuleSection> = Vec::new();
     // rule の id から節の位置。組ごとに節と rule を探し直さない。
     let mut index_of: HashMap<&str, usize> = HashMap::new();
@@ -525,18 +492,13 @@ pub fn judgment_prompt<T: PromptTexts>(
     let request = JudgmentRequest {
         path: path.as_str().to_owned(),
         hash: hash.as_str().to_owned(),
-        next: next.clone(),
+        next,
         pair_count: unjudged.len(),
         carried,
         rules,
         example,
     };
-    Ok(Prompt {
-        path: path.clone(),
-        hash: Some(hash.clone()),
-        next,
-        body: PromptBody::Text(texts.judgment_request(&request)?),
-    })
+    texts.judgment_request(&request)
 }
 
 /// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。

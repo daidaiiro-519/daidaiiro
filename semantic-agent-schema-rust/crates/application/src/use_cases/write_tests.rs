@@ -114,7 +114,7 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
     let requested_json = requested.map(Event::to_json);
     let rules = requested_json
         .as_ref()
-        .map(|json| material(&json["prompt"])["rules"].clone());
+        .map(|json| material(json)["rules"].clone());
     let problems = unmet(&[
         ("イベントは 2 件", events.len() == 2),
         (
@@ -167,6 +167,35 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
                 rules.as_array().is_some_and(|list| list.len() == 1)
                     && rules[0]["id"] == "title-short"
                     && rules[0]["locations"] == serde_json::json!(["/title"])
+            }),
+        ),
+        (
+            "judgment_requested は event ・ counts ・ text だけを持ち_prompt ・ hash ・ path ・ next のキーが無い",
+            requested_json.as_ref().is_some_and(|json| {
+                json.as_object().is_some_and(|object| {
+                    object.keys().map(String::as_str).collect::<Vec<_>>()
+                        == ["counts", "event", "text"]
+                })
+            }),
+        ),
+        (
+            "判定の依頼の材料が、書いた内容のハッシュを持つ",
+            requested_json
+                .as_ref()
+                .is_some_and(|json| material(json)["hash"] == hash.as_str()),
+        ),
+        (
+            "text に hash と next が入る",
+            requested_json.as_ref().is_some_and(|json| {
+                let request = material(json);
+                json["text"].as_str().is_some_and(|text| {
+                    request["hash"]
+                        .as_str()
+                        .is_some_and(|hash| text.contains(hash))
+                        && request["next"]
+                            .as_str()
+                            .is_some_and(|next| !next.is_empty() && text.contains(next))
+                })
             }),
         ),
         (
@@ -582,16 +611,16 @@ fn 更新の_prompt_は_x_prompt_が当たった位置と_欄の_rule_を材料�
     )
     .unwrap();
     let json = event.to_json();
-    let request = material(&json["prompt"]);
+    let request = material(&json);
     let problems = unmet(&[
         (
             "event が update_requested",
             json["event"] == "update_requested",
         ),
         (
-            "prompt は path ・ text ・ next だけを持つ",
-            json["prompt"].as_object().is_some_and(|object| {
-                object.keys().map(String::as_str).collect::<Vec<_>>() == ["next", "path", "text"]
+            "イベントは event と text だけを持ち_prompt ・ hash ・ path ・ next のキーが無い",
+            json.as_object().is_some_and(|object| {
+                object.keys().map(String::as_str).collect::<Vec<_>>() == ["event", "text"]
             }),
         ),
         (
@@ -609,10 +638,18 @@ fn 更新の_prompt_は_x_prompt_が当たった位置と_欄の_rule_を材料�
             request["violations"] == serde_json::json!([]),
         ),
         (
-            "next は update のコマンド行",
-            json["prompt"]["next"]
+            "材料の next は update のコマンド行",
+            request["next"]
                 .as_str()
                 .is_some_and(|next| next.starts_with("semantic-agent-schema update memo.json")),
+        ),
+        (
+            "text に next が入る",
+            json["text"].as_str().is_some_and(|text| {
+                request["next"]
+                    .as_str()
+                    .is_some_and(|next| text.contains(next))
+            }),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -637,7 +674,7 @@ fn 違反がある更新の_prompt_は_違反の位置だけを直す位置に�
         &next_commands(),
     )
     .unwrap();
-    let request = material(&event.to_json()["prompt"]);
+    let request = material(&event.to_json());
     let problems = unmet(&[
         (
             "violations が機械的な違反 1 件",
@@ -685,7 +722,7 @@ fn 記録の_ai_の違反だけを直す位置にし_理由と_rule_の節を材
         &next_commands(),
     )
     .unwrap();
-    let request = material(&event.to_json()["prompt"]);
+    let request = material(&event.to_json());
     let problems = unmet(&[
         (
             "violations は AI の違反 1 件",

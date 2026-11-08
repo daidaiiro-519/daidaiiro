@@ -10,16 +10,16 @@ pub mod ports;
 mod use_cases;
 
 pub use events::{
-    Event, ExampleText, JudgmentRequest, NextCommands, Prompt, PromptBody, Rejection, RelatedValue,
+    Event, ExampleText, GenerationPrompt, JudgmentRequest, NextCommands, Rejection, RelatedValue,
     RuleSection, UpdateRequest, UpdateStep, VerdictCounts, ViolationText, WriteResult,
-    generation_requested, judgment_prompt, schema_id_in_json, update_requested,
+    generation_requested, judgment_text, schema_id_in_json, update_requested,
 };
 pub use use_cases::{
     CreateInput, Injection, JudgmentResponse, ListedOperation, LogQuery, LogResult,
     MatchedLocation, NextAction, OperationDetail, PromptSubschema, Reference, RenderInput,
-    Rendered, ReportEvent, ReportedJudgment, ResponseMatch, Root, SearchCondition, SearchPrompt,
-    SearchResponse, SearchResult, SemanticValidateInput, Step, TemplateAnalysis, TemplateSource,
-    UpdateInput, ValidateInput, ValidationReport, create, log, machine_violations, receive_matches,
-    render, search_by_conditions, search_requested, semantic_validate, unconfirmed_intent_failures,
-    update, validate,
+    Rendered, ReportEvent, ReportKind, ReportedJudgment, ResponseMatch, Root, SearchCondition,
+    SearchPrompt, SearchResponse, SearchResult, SemanticValidateInput, Step, TemplateAnalysis,
+    TemplateSource, UpdateInput, ValidateInput, ValidationReport, create, log, machine_violations,
+    receive_matches, render, search_by_conditions, search_requested, semantic_validate,
+    unconfirmed_intent_failures, update, validate,
 };

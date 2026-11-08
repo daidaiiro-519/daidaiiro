@@ -22,14 +22,13 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/path": "memo.json",
-          "/prompt/next": "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'",
-          "/prompt/text": {
+          "/text": {
             "$prefix": "# 直す依頼（update request）\n\n",
             "$contains": [
               "## 直す位置\n",
               "- （空） の欄の意味（meaning）: ",
-              "- `/title` の欄の意味（meaning）: "
+              "- `/title` の欄の意味（meaning）: ",
+              "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
             ]
           }
         }

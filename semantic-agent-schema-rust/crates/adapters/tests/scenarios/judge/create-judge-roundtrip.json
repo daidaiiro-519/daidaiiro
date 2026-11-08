@@ -49,12 +49,7 @@
             "unverified": 0,
             "not-judged": 2
           },
-          "/prompt/path": "plan.json",
-          "/prompt/hash": {
-            "$sha256": "plan.json"
-          },
-          "/prompt/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'",
-          "/prompt/text": {
+          "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
               "判定する組（rule と位置の組）は 2 件ある。",
@@ -65,7 +60,11 @@
               "を、一字も変えずに response の `hash` へ写す。",
               "`judgments` へ judgment を 1 つ持たせる（2 件）。",
               "      \"rule\": \"end-after-start\",\n      \"instanceLocation\": \"/end\",\n      \"verdict\": \"verified\",",
-              "```sh\nsemantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'\n```"
+              "```sh\nsemantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'\n```",
+              {
+                "$sha256": "plan.json"
+              },
+              "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
             ]
           }
         }
