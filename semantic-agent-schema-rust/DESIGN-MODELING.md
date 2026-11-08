@@ -186,8 +186,8 @@ Concrete が変わると、判定の対象のハッシュが変わり、これ�
 | domain | `services/` | ドメインサービス（網羅を求める ・ 判定を受け取る） |
 | domain | `support/` | 概念ではない技術的な補助（正規化 ・ 部分木の取り出し ・ `$id` の定数 ・ 試験の補助） |
 | domain | 直下 | `lib.rs` と、横断の `failure.rs`（失敗の型） |
-| application | 直下 | 中核のユースケース（関数）・ ポート ・ イベントと prompt の値 |
-| application | `rendering/` ・ `search/` | 補完（描画 ・ 検索）。トランザクションスクリプト。中核のモジュールを使わない |
+| application | 直下 | 中核のユースケース（作成 ・ 更新 ・ 検証 ・ 意味的な検証。関数）・ ポート ・ イベントと prompt の値 |
+| application | `rendering/` ・ `search/` | 補完。`rendering/` は描画、`search/` は検索と記録の参照（`log`）。トランザクションスクリプト。中核のモジュール（判定 ・ 検証）を使わない |
 | adapters | `inbound/` | 入る側（cli。引数 → 入力） |
 | adapters | `outbound/` | 出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査） |
 | adapters | `budget/` | メモリの予約 |
