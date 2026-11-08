@@ -25,11 +25,11 @@ pub trait MemorySource {
 
 /// 文書1バイトあたりの最大メモリ（バイト）。
 ///
-/// 出どころ：`validate` を実行ファイル（release）で動かし、`/usr/bin/time -f %M` で測った最大の常駐メモリ。
-/// 項目が小さく多い文書（`{"id": n, "label": "item n", "note": "n"}` の並び）が最悪で、
-/// 6.6 MB で 643 MB（97 倍）、2.8 MB で 267 MB（95 倍）、16.9 MB で 1.55 GB（92 倍）。
-/// 項目が大きい文書（note が 400 字）は 7 MB で 85 MB（12 倍）。最悪の 97 倍に余裕を足して 100 倍にする。
-pub const BYTES_PER_DOCUMENT_BYTE: u64 = 100;
+/// 出どころ：`validate` を実行ファイル（release）で動かし、`/usr/bin/time -f %M` で測った最大の常駐メモリ（性能の改善のあと）。
+/// 項目が小さく多い文書（`{"id": n, "label": "項目n", "note": "nnnnnnnnnnnnnnnnnnnn"}` の並び）が最悪で、
+/// 7.1 MB で 259 MB（37 倍）、19.9 MB で 813 MB（42 倍）。`update` は 7.1 MB で 269 MB（38 倍）。
+/// 最悪の 42 倍に余裕を足して 50 倍にする。
+pub const BYTES_PER_DOCUMENT_BYTE: u64 = 50;
 
 /// 文書の大きさによらない固定の分（バイト）。空に近い文書の `validate` が使う最大メモリは 13.5 MB だった。
 pub const FIXED_BYTES: u64 = 16 * 1024 * 1024;
