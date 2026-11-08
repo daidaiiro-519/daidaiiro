@@ -1,0 +1,105 @@
+<title>ドメインモデルが見える構成にする</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.rule{border:2px solid var(--accent)}
+.soft{color:var(--soft)}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:600px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.bf{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px;min-width:0}.af{border-left:3px solid var(--accent);padding:6px 10px;background:var(--ok-bg);border-radius:4px;min-width:0}
+.lab{font-size:.78rem;font-weight:700;color:var(--soft)}pre{margin:4px 0 0;font-size:.76rem;line-height:1.55;overflow:auto;background:var(--code);padding:6px 8px;border-radius:4px;white-space:pre}code{font-size:.85em}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.big{font-size:1.5rem;font-weight:700}
+</style><main>
+<header class="card"><h1>ドメインモデルが、ディレクトリの構成から読めるようにする</h1>
+<p>承認すると、domain の <code>src/</code> を、集約（aggregate）・ 値オブジェクト（value object）・ ドメインサービス（domain service）に分け、承認済みの構成から外れている 2 点を戻し、公開された言葉（published language）から 2 つのファイルの扱いを直す。振る舞いは変えない。</p></header>
+
+<section class="card"><h2>場面</h2>
+<p>新しく入った開発者や AI が、<code>crates/domain/src/</code> を開き、「このプロダクトの集約は何か」を知ろうとする。設計文書（<code>DESIGN-MODELING.md</code>）は、集約 2 つ、値オブジェクト、ドメインサービス 2 つと書いている。</p></section>
+
+<section class="card"><h2>問題</h2>
+<div class="kpi"><div><div class="big">24</div>domain の <code>src/</code> 直下のファイル数。サブディレクトリは 0</div>
+<div><div class="big">0 / 2</div>設計文書の集約 2 つのうち、ディレクトリの構成から集約だと分かるもの</div>
+<div><div class="big">2 点</div>承認済みの構成との食い違い（application と adapters）</div></div>
+<div class="tw"><table><thead><tr><th>問題</th><th>具体</th></tr></thead><tbody>
+<tr><td>モデルが構成から読めない</td><td>集約の中心（<code>document.rs</code>）、その部品（<code>path.rs</code>・<code>write.rs</code>）、別の集約（<code>validation.rs</code>）、ドメインサービス（<code>coverage.rs</code>）、技術的な補助（<code>canonical.rs</code>・<code>subtrees.rs</code>）が、同じ階層に並ぶ</td></tr>
+<tr><td>承認済みの構成との食い違い（application）</td><td>承認した形は、補完を <code>rendering/</code> と <code>search/</code> に分ける。いまは <code>supporting/</code> にまとめている</td></tr>
+<tr><td>承認済みの構成との食い違い（adapters）</td><td>承認した形は、出ていく側の実装を <code>outbound/</code> に置く。いまは <code>clock.rs</code>・<code>documents.rs</code>・<code>patcher.rs</code> が直下で、<code>recordstore/</code>・<code>schemacheck/</code> も直下に並ぶ</td></tr>
+<tr><td>公開された言葉に、言葉でないものがある</td><td><code>ids.json</code>（スキーマ名と <code>$id</code> の対応表）は、各スキーマが持つ <code>$id</code> の 2 つ目の置き場所である。<code>error-codes.json</code> は、契約（<code>code</code> の値）と、製品の内部データ（<code>next_action</code> の定型文）が混ざる</td></tr></tbody></table></div></section>
+
+<section class="card rule"><h2>正しい形</h2>
+<div class="ba"><div class="bf"><div class="lab">いま（domain/src）</div><pre>domain/src/
+  lib.rs
+  canonical.rs  change.rs  concrete.rs
+  convention.rs  coverage.rs  document.rs
+  failure.rs  hash.rs  ids.rs
+  judgment.rs  judgment_target.rs
+  path.rs  pointer.rs  prompt_pair.rs
+  receive_judgment.rs  record.rs  rule.rs
+  schema_definition.rs  subtrees.rs
+  test_support.rs  validation.rs
+  violation.rs  write.rs
+  （24 ファイルが直下に並ぶ）</pre></div>
+<div class="af"><div class="lab">変更後（案）</div><pre>domain/src/
+  lib.rs
+  aggregates/
+    document/        集約「ドキュメント」
+      mod.rs  document.rs（根）
+      write.rs  convention.rs
+    validation/      集約「検証」
+      mod.rs  validation.rs  violation.rs
+  values/            値オブジェクト
+    path.rs  hash.rs  pointer.rs  change.rs
+    judgment.rs  judgment_target.rs
+    concrete.rs  rule.rs  prompt_pair.rs
+    schema_definition.rs  record.rs
+  services/          ドメインサービス
+    coverage.rs  receive_judgment.rs
+  failure.rs         横断（失敗の型）
+  support/           技術的な補助（概念ではない）
+    canonical.rs  subtrees.rs  ids.rs
+    test_support.rs</pre></div></div>
+<div class="tw"><table><thead><tr><th>設計文書の概念</th><th>置き場所</th></tr></thead><tbody>
+<tr><td>集約「ドキュメント」（根は <code>Document</code>。書く操作の型の状態 <code>Write</code> と、作法の確認 <code>convention</code> を含む）</td><td><code>aggregates/document/</code></td></tr>
+<tr><td>集約「検証」（操作の記録。追記だけ）</td><td><code>aggregates/validation/</code></td></tr>
+<tr><td>値オブジェクト（パス ・ ハッシュ ・ change ・ 判定の対象 ・ judgment ・ Concrete と rule）</td><td><code>values/</code></td></tr>
+<tr><td>ドメインサービス（網羅を求める ・ 判定を受け取る）</td><td><code>services/</code></td></tr></tbody></table></div>
+<div class="ba"><div class="bf"><div class="lab">いま（application / adapters / published-language）</div><pre>application/src/supporting/
+  log.rs  search.rs  catalog.rs  contrast.rs
+  template.rs  tokens.rs
+adapters/src/
+  clock.rs  documents.rs  patcher.rs
+  recordstore/  schemacheck/  inbound/  budget/
+published-language/
+  ids.json  error-codes.json  *.schema.json</pre></div>
+<div class="af"><div class="lab">変更後（案）</div><pre>application/src/
+  rendering/   catalog.rs  contrast.rs  template.rs  tokens.rs
+  search/      search.rs  log.rs
+adapters/src/
+  inbound/     cli.rs  help.rs  next.rs
+  outbound/    clock.rs  documents.rs  patcher.rs
+               recordstore/  schemacheck/
+  budget/
+published-language/
+  *.schema.json   （ids.json を無くす。
+                   error-codes.json は
+                   error-code.schema.json に）
+adapters/src/messages/  next_action の定型文</pre></div></div>
+<p class="soft">振る舞いは変えない。モジュールの木が変わるだけで、型の名前と公開する関数は同じ（<code>lib.rs</code> が再公開する）。試験とシナリオが、そのまま通ることで確かめる。</p></section>
+
+<section class="card"><h2>なぜ</h2>
+<div class="tw"><table><thead><tr><th>決め</th><th>根拠</th></tr></thead><tbody>
+<tr><td>ディレクトリでモジュールを分けてよい</td><td>Rust の公式：「We’ll place the file for <code>hosting</code> in a new directory that will be named for its ancestors in the module tree」「the directories and files more closely match the module tree」「We’ve moved each module’s code to a separate file, and the module tree remains the same.」（The Rust Programming Language, ch07-05）。ファイルの置き場所は、モジュールの木と一致させる決まりで、移しても木の中身は同じ</td></tr>
+<tr><td>モデルの分類をそのまま使う</td><td>設計文書が、集約 ・ 値オブジェクト ・ ドメインサービスの 3 つに分けている（承認済み）。構成がその分類を映せば、設計文書と構成を、見比べずに対応づけられる</td></tr>
+<tr><td><code>ids.json</code> を消す</td><td>各スキーマが <code>$id</code> を持つ。同じ値の 2 つ目の置き場所は、ずれる元になる。試験は、domain の定数を各スキーマの <code>$id</code> と直接比べる</td></tr>
+<tr><td><code>error-codes.json</code> を分ける</td><td><code>code</code> の値は、外の AI に見える契約で、検査に使える形（スキーマの列挙）にする。<code>event.schema.json</code> は「error-codes の code の 1 つ」と文で書くだけで、検査していない。定型文は製品の内部データで、契約ではない</td></tr></tbody></table></div></section>
+
+<section class="card rule"><h2>承認を求めること（4 点）</h2>
+<div class="tw"><table><thead><tr><th>決めること</th><th>おすすめ</th></tr></thead><tbody>
+<tr><td>1. domain の <code>src/</code> を、<code>aggregates/</code> ・ <code>values/</code> ・ <code>services/</code> ・ <code>support/</code> に分ける（上の配置）</td><td>承認する</td></tr>
+<tr><td>2. application の補完を <code>rendering/</code> と <code>search/</code> に、adapters の出ていく側を <code>outbound/</code> に戻す（承認済みの構成へ）</td><td>承認する</td></tr>
+<tr><td>3. <code>ids.json</code> を消す</td><td>承認する</td></tr>
+<tr><td>4. <code>error-codes.json</code> を、スキーマ <code>error-code.schema.json</code>（<code>code</code> の値の列挙と意味）と、adapters の内部データ（<code>next_action</code> の定型文と、使われるユースケース）に分ける。<code>event.schema.json</code> の <code>code</code> がスキーマを参照する</td><td>承認する</td></tr></tbody></table></div>
+<p class="soft">進める順：R9（描画）が終わってから、まとめて 1 回で直す。振る舞いは変わらないので、試験とシナリオが全部そのまま通ることを確かめる。</p></section>
+</main>

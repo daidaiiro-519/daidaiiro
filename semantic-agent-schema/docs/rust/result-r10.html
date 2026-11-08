@@ -1,0 +1,50 @@
+<title>R10 の性能の改善：前と後</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee;--bar:#5d8f82;--barw:#c98a5b;--barm:#6f8fb8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;--bar:#5fae9c;--barw:#d99a6c;--barm:#86a7d2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;--bar:#5fae9c;--barw:#d99a6c;--barm:#86a7d2;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}h3{font-size:.95rem;margin:12px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.soft{color:var(--soft);font-size:.82rem}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:640px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.kpi>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi .pair{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.big{font-size:1.6rem;font-weight:700}.bef{color:var(--warn);text-decoration:line-through;font-size:1.05rem}.arrow{color:var(--soft)}.gain{background:var(--ok-bg);border-radius:999px;padding:0 10px;font-size:.78rem;font-weight:700;color:var(--accent)}
+.track{height:16px;background:var(--code);border-radius:4px;overflow:hidden}.fill{height:100%;background:var(--bar);border-radius:4px}.fill.w{background:var(--barw)}.fill.m{background:var(--barm)}.fill.m.w{background:var(--barw)}.num{font-size:.78rem}
+.stack{display:flex;height:34px;border-radius:6px;overflow:hidden;border:1px solid var(--line)}.stack>div{display:flex;align-items:center;justify-content:center;font-size:.72rem;color:#fff;white-space:nowrap;overflow:hidden}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.ok{color:var(--accent);font-weight:700}.ng{color:var(--warn);font-weight:700}
+</style><main>
+<header class="card"><h1>R10 の性能の改善：前と後</h1>
+<p>7 MB の文書（項目 10 万 ・ 判定する組 20 万）を <code>validate</code> したときの、時間とメモリを、実測で並べた。出力（判定する組 ・ イベントの JSON）は、前と後で、バイトまで同じである。</p></header>
+
+<section class="card"><h2>結果（前 → 後）</h2>
+<div class="kpi">
+<div><div class="soft">7 MB の validate の時間</div><div class="pair"><span class="bef">35.5 秒</span><span class="arrow">→</span><span class="big">0.64 秒</span></div><span class="gain">約 55 倍速い</span></div>
+<div><div class="soft">7 MB の validate の最大メモリ</div><div class="pair"><span class="bef">449 MB</span><span class="arrow">→</span><span class="big">244 MB</span></div><span class="gain">約 45% 減</span></div>
+<div><div class="soft">1 GB の環境で 7 MB を 8 本同時</div><div class="pair"><span class="bef">34〜36 秒</span><span class="arrow">→</span><span class="big">6.2 秒</span></div><span class="gain">OOM kill 0 件</span></div>
+<div><div class="soft">0.69 MB の validate の時間</div><div class="pair"><span class="bef">0.51 秒</span><span class="arrow">→</span><span class="big">0.07 秒</span></div><span class="gain">約 7 倍速い</span></div></div></section>
+
+<section class="card"><h2>時間は、どこにかかっていたか</h2>
+<h3>前：合計 32.3 秒（区間ごとに測った）</h3>
+<div class="stack"><div style="width:90.7%;background:#c0603a">判定の依頼（prompt）29.3 秒</div><div style="width:5.4%;background:#a8875a"></div><div style="width:0.8%;background:#6a7f9c"></div><div style="width:3.1%;background:#7f8a85"></div></div>
+<div class="leg"><span><i style="background:#c0603a"></i>判定の依頼 29.3 秒</span><span><i style="background:#a8875a"></i>判定の引き当て（20 万回の SQL）1.76 秒</span><span><i style="background:#6a7f9c"></i>評価 0.26 秒</span><span><i style="background:#7f8a85"></i>残り（読み込み ・ 検証 ・ 判定の対象の作成 ・ 出力）約 0.9 秒</span></div>
+<h3>後：合計 0.64 秒</h3>
+<div class="stack"><div style="width:39%;background:#6a7f9c">評価 0.25</div><div style="width:30%;background:#5d8f82">判定の対象 0.19</div><div style="width:14%;background:#c0603a">依頼 0.09</div><div style="width:17%;background:#7f8a85">残り</div></div>
+<p class="soft">後の内訳は、評価 ・ 判定の対象の作成 ・ 判定の依頼の 3 区間の実測と、合計（0.64 秒）から引いた残りである。前の 29.3 秒は、後では 0.09 秒になった。</p>
+<p><b>原因：</b>判定の依頼の中で、「この位置は、もう一覧に入っているか」を、一覧を端から探して調べていた。位置が 10 万件あると、10 万 × 10 万の回数になる（件数の 2 乗）。0.69 MB（1 万件）では 0.2 秒で、7 MB（10 万件）で 29 秒になったのは、この 2 乗のためである。</p></section>
+
+<section class="card"><h2>段階ごとの改善（7 MB の validate。対数の尺度は時間だけ）</h2>
+<div class="tw"><table><thead><tr><th>何を直したか</th><th>時間（対数の尺度）</th><th>最大メモリ（0〜450 MB）</th></tr></thead><tbody><tr><td><b>直す前</b><br><span class="soft"></span></td><td><div class="track"><div class="fill w" style="width:95.4%"></div></div><span class="num">32.3 秒</span></td><td><div class="track"><div class="fill m w" style="width:99.8%"></div></div><span class="num">449 MB</span></td></tr><tr><td><b>① 判定の依頼の、位置の重複判定を、ハッシュにした</b><br><span class="soft">位置の一覧に「もう入っているか」を、1件ずつ一覧を端から探して調べていた（10万件で2乗の処理）。ハッシュで引くようにした</span></td><td><div class="track"><div class="fill" style="width:45.8%"></div></div><span class="num">3.3 秒</span></td><td><div class="track"><div class="fill m" style="width:99.8%"></div></div><span class="num">449 MB</span></td></tr><tr><td><b>② 判定の引き当てを、一括にした</b><br><span class="soft">判定する組ごとの SQL（20万回）を、文書の位置（path）ごとに1回の問い合わせにした。結果の意味は同じ（同じ対象の判定が複数あれば、後に追記したもの）</span></td><td><div class="track"><div class="fill" style="width:30.1%"></div></div><span class="num">1.6 秒</span></td><td><div class="track"><div class="fill m" style="width:99.8%"></div></div><span class="num">449 MB</span></td></tr><tr><td><b>③ 出力を型のまま書く。適合する文書は評価を省く</b><br><span class="soft">出力を JSON の木（Value）にしてから書くのをやめ、型のまま書き出す（バイトは同じ）。適合する文書では、違反の位置と文面を作る評価を省く</span></td><td><div class="track"><div class="fill" style="width:23.1%"></div></div><span class="num">1.16 秒</span></td><td><div class="track"><div class="fill m" style="width:57.6%"></div></div><span class="num">259 MB</span></td></tr><tr><td><b>④ パースした木を覚える</b><br><span class="soft">文書のパースを5回から2回にした（木を覚えさせる）。最大メモリは一時的に増える</span></td><td><div class="track"><div class="fill" style="width:21.2%"></div></div><span class="num">1.06 秒</span></td><td><div class="track"><div class="fill m" style="width:72.0%"></div></div><span class="num">324 MB</span></td></tr><tr><td><b>⑤ 評価のあと、木を手放す</b><br><span class="soft">評価が終わったら、文書の木を捨てる</span></td><td><div class="track"><div class="fill" style="width:21.2%"></div></div><span class="num">1.06 秒</span></td><td><div class="track"><div class="fill m" style="width:64.4%"></div></div><span class="num">290 MB</span></td></tr><tr><td><b>⑥ prompt のテンプレートに、高速の分岐</b><br><span class="soft">単純な位置の一覧の描画に、短い道を足した（描画 0.34 秒 → 0.07 秒）</span></td><td><div class="track"><div class="fill" style="width:17.8%"></div></div><span class="num">0.91 秒</span></td><td><div class="track"><div class="fill m" style="width:64.2%"></div></div><span class="num">289 MB</span></td></tr><tr><td><b>⑦ 引き当ての中間の量を絞った</b><br><span class="soft">見つかった分だけを覚える</span></td><td><div class="track"><div class="fill" style="width:14.5%"></div></div><span class="num">0.78 秒</span></td><td><div class="track"><div class="fill m" style="width:57.8%"></div></div><span class="num">260 MB</span></td></tr><tr><td><b>⑧ schema_location と rule の id を共有の文字列にした</b><br><span class="soft">同じ文字列を、判定する組ごとに複製していた（40万件）。1つを共有する</span></td><td><div class="track"><div class="fill" style="width:10.2%"></div></div><span class="num">0.64 秒</span></td><td><div class="track"><div class="fill m" style="width:54.2%"></div></div><span class="num">244 MB</span></td></tr></tbody></table></div>
+<p class="soft">時間の棒は対数の尺度（0.4 秒〜40 秒）。最大メモリは、④で一時的に増え、⑤で戻した。段階ごとの値は、直す作業の各段階で、Agent が測った値である。最後の行（0.64 秒 ・ 244 MB）は、私が別に 3 回再実行した値と一致した。</p></section>
+
+<section class="card"><h2>計画の予算の表に対する達成</h2>
+<div class="tw"><table><thead><tr><th>予算</th><th>改善前</th><th>改善後</th><th>判定</th></tr></thead><tbody>
+<tr><td>7 MB の validate が 1 秒以下</td><td>35.5 秒</td><td>0.64 秒</td><td class="ok">達成</td></tr>
+<tr><td>メモリの係数（最大メモリ ÷ 入力）が 45 以下（必達）</td><td>65</td><td>34.4</td><td class="ok">達成</td></tr>
+<tr><td>メモリの係数が 30 以下（努力目標）</td><td>65</td><td>34.4</td><td class="ng">未達</td></tr>
+<tr><td>20 MB で最大メモリ 1 GB 以下</td><td>未測定（7 MB で 35 秒のため）</td><td>736 MB</td><td class="ok">達成</td></tr>
+<tr><td>1 GB の環境で 7 MB を 8 本同時、OOM kill 0 件</td><td>OOM kill 0 件（34〜36 秒）</td><td>OOM kill 0 件（6.2 秒）</td><td class="ok">達成</td></tr></tbody></table></div></section>
+
+<section class="card"><h2>残っていること</h2>
+<p>メモリの係数 30（努力目標）は未達で、いまは 34.4 である。残りのピークは、評価（jsonschema の評価の木 133 MB と、文書の値の木 68 MB が同時に必要になる所）の中にあり、評価の後ろをこれ以上直しても動かない。届かせるには、評価を配列の要素ごとに分ける案（出力は変わらない。約 260 行とキーワードの表の保守が必要になる）が必要で、試作では 33.5 までしか下がらなかった。必達の 45 は満たしている。</p></section>
+</main>

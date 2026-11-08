@@ -1,0 +1,84 @@
+<title>MCP の入口を足す</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1000px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.rule{border:2px solid var(--accent)}
+.soft{color:var(--soft)}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:600px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.bf{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px;min-width:0}.af{border-left:3px solid var(--accent);padding:6px 10px;background:var(--ok-bg);border-radius:4px;min-width:0}
+.lab{font-size:.78rem;font-weight:700;color:var(--soft)}pre{margin:4px 0 0;font-size:.76rem;line-height:1.5;overflow:auto;background:var(--code);padding:6px 8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}code{font-size:.85em}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 10px}summary{cursor:pointer;font-weight:700}
+</style><main>
+<header class="card"><h1>MCP の入口を足す（R11）</h1>
+<p>承認すると、計画の R11 として、CLI と同じユースケースを呼ぶ MCP サーバー（<code>semantic-agent-schema-mcp</code>）を作る。AI は、シェルの文字列を組まず、ツールの引数（JSON）で呼ぶ。Markdown の本文（<code>text</code>）は、エスケープなしで届く。CLI の完成（R10）は済んでいる。</p>
+<p class="soft">下の「正しい形」は設計案で、まだ実装していない。出どころは、MCP の仕様（2026-07-28）、公式 SDK、Codex のソース、Claude Code の公式ドキュメントである。</p></header>
+
+<section class="card"><h2>場面</h2>
+<p>AI が、判定の依頼を受け取り、判定を返し、次のコマンドを打つ。いまは、シェルでコマンドを打ち、JSON の 1 行を読む。出力は、機械が読む項目（<code>event</code> ・ <code>counts</code>）と、AI が読む本文（<code>text</code>）だけにしてある。</p></section>
+
+<section class="card"><h2>問題</h2>
+<div class="tw"><table><thead><tr><th>いまの入口（CLI だけ）</th><th>困ること</th></tr></thead><tbody>
+<tr><td>Markdown が JSON の文字列に入る</td><td>改行が <code>\n</code> になる（実測：1 行 2,183 文字のうち 200 文字、約 9%）。AI の試験では読めたが、人が生の出力を読むときは読みにくい</td></tr>
+<tr><td>AI が、コマンドの文字列を作って打つ</td><td><code>--judgments '&lt;JSON&gt;'</code> のように、引用符のエスケープを AI が書く。<code>next</code> も、シェルの 1 行である</td></tr>
+<tr><td>ツールとして見えない</td><td>AI のツールの一覧に出ないので、使い方を手順書（<code>SKILL.md</code>）で教える必要がある</td></tr></tbody></table></div></section>
+
+<section class="card rule"><h2>正しい形（設計案）</h2>
+<div class="ba"><div class="bf"><div class="lab">いま（CLI。出力は、1 行 1 件の JSON）</div><pre>AI が打つ:
+semantic-agent-schema validate schedule.json \
+  --schemas schemas --judgments '{"hash":"sha256:…",…}'
+
+返る（1 行の JSON。text の改行は \n）:
+{"event":"judgment_requested","counts":{…},
+ "text":"# 判定の依頼…\n\n機械の検証は…\n\n## `task-verb`\n…
+        ## 返し方\n…実行するコマンド:\n
+        semantic-agent-schema validate schedule.json …"}</pre></div>
+<div class="af"><div class="lab">MCP（設計案）</div><pre>AI が呼ぶ:
+ツール sas_validate
+引数 { "paths":["schedule.json"], "schemas":["schemas"],
+       "judgments": {"hash":"sha256:…","judgments":[…]} }
+
+返る（content に 2 つの text）:
+[1] {"event":"judgment_requested","counts":{…}}
+[2] # 判定の依頼（judgment request）
+    機械の検証は通った。…
+    ## `task-verb`
+    - rule: …
+    ## 返し方
+    …呼ぶツール: sas_validate
+       引数: { "paths": […], "judgments": … }</pre></div></div>
+<p class="soft">Markdown の本文（<code>text</code>）の「返し方」の節は、入口ごとに作る。CLI はコマンド行、MCP はツール名と引数。本文のほかの部分（rule ・ 位置 ・ 例）は、同じテンプレートから作る。</p>
+<div class="tw"><table><thead><tr><th>決めたこと（案）</th><th>内容</th></tr></thead><tbody>
+<tr><td>アプリケーション</td><td>ユースケースとドメインは変えない。入口の adapter を足すだけ（ヘキサゴナルの形）</td></tr>
+<tr><td>次にすること</td><td>入口ごとに作る。<code>text</code> の「返し方」の節（判定の依頼と直す依頼）と、<code>next</code> ・ <code>instruction</code>（<code>text</code> を持たないイベント）。CLI はコマンド行、MCP はツール名と引数の雛形</td></tr>
+<tr><td>結果</td><td><code>content</code> の text だけ。機械が読む項目（<code>event</code> ・ <code>counts</code> など）は、1 つ目の text（JSON）。Markdown の本文（<code>text</code>）は、2 つ目の text。<code>structuredContent</code> と <code>outputSchema</code> は付けない。<code>text</code> を持たないイベント（<code>created</code> ・ <code>validated</code> ・ <code>judged</code> ・ <code>rejected</code> など）は、JSON の 1 つ目の text だけ</td></tr>
+<tr><td>失敗</td><td>引数の違反、判定の照合の拒否は、<code>isError: true</code>。violated（検出）は、誤りでなく通常の結果</td></tr>
+<tr><td>実行ファイル</td><td>別の実行ファイル <code>semantic-agent-schema-mcp</code>。CLI の実行ファイルに、非同期ランタイム（tokio）を入れない</td></tr></tbody></table></div></section>
+
+<section class="card"><h2>なぜ（一次情報）</h2>
+<div class="tw"><table><thead><tr><th>決め</th><th>根拠（原文）</th><th>出どころ</th></tr></thead><tbody>
+<tr><td><code>structuredContent</code> を付けない</td><td>Codex は、<code>structured_content</code> が null でなければ、それを JSON 文字列にしてモデルへ渡し、<code>content</code> は渡さない。付けると、Markdown が <code>\n</code> のエスケープに戻る</td><td>openai/codex の <code>codex-rs/protocol/src/models.rs</code>（<code>as_function_call_output_payload</code>）</td></tr>
+<tr><td>Claude Code の扱い</td><td>公式ドキュメントに <code>structuredContent</code> の記述はない（0 件）。成功した結果は、text として扱われる。<b>未確認：付けた場合の動き</b></td><td>code.claude.com/docs/en/mcp.md（MCP output limits）</td></tr>
+<tr><td>失敗は <code>isError: true</code></td><td>"Tool Execution Errors contain actionable feedback that language models can use to self-correct" ／ "Clients SHOULD provide tool execution errors to language models to enable self-correction."</td><td>modelcontextprotocol.io/specification/2026-07-28/server/tools</td></tr>
+<tr><td>入力の形は、既存のスキーマから</td><td>"Defaults to 2020-12 if no <code>$schema</code> field is present"（<code>inputSchema</code>）。<code>$defs</code>・ローカルの <code>$ref</code>・<code>oneOf</code> は使える。外部 URI の <code>$ref</code> の自動取得だけが禁止</td><td>同 server/tools ・ basic/index</td></tr>
+<tr><td>標準出力は MCP のメッセージだけ</td><td>"The server MUST NOT write anything to its stdout that is not a valid MCP message."</td><td>basic/transports/stdio</td></tr>
+<tr><td>公式 SDK を使う</td><td><code>rmcp</code> 3.9.0（2026-11-05、Apache-2.0）。2026-07-28 に対応し、2025-11-25 以前とも互換。このリポジトリの Skill（<code>design-svg</code> など）も rmcp を使い、<code>ServerHandler</code> を手で実装して、ツールの一覧を 1 か所から生成している。仕様は版ごとに変わる（2026-07-28 は <code>initialize</code> と <code>ping</code> を廃止）ので、自作の追従は費用になる</td><td>modelcontextprotocol/rust-sdk ・ <code>.claude/skills/design-svg/tool/mcp/src/main.rs</code></td></tr></tbody></table></div>
+<p class="soft">費用：<code>rmcp</code> は tokio 必須で、主な依存は 61 crate（実測）。別の実行ファイルにして、CLI へは入れない。</p></section>
+
+<section class="card rule"><h2>承認を求めること（5 点）</h2>
+<div class="tw"><table><thead><tr><th>決めること</th><th>おすすめ</th></tr></thead><tbody>
+<tr><td>1. MCP の入口を、計画の R11 として、切り替え（R12）の前に作る。実行ファイルは別</td><td>承認する。切り替えのときに、CLI と MCP の両方を、配れるようにするため</td></tr>
+<tr><td>2. 公式 SDK <code>rmcp</code> を使い、<code>ServerHandler</code> を手で実装する（既存の Skill と同じ方式）</td><td>承認する。自作は、仕様の追従の費用が勝つ</td></tr>
+<tr><td>3. 結果は <code>content</code> の text だけ（JSON、Markdown の 2 つ）。<code>structuredContent</code> は付けない</td><td>承認する。Claude Code での動きは、実装後に実機で確かめる</td></tr>
+<tr><td>4. 次にすることを、入口ごとに作る。判定の依頼と直す依頼の <code>text</code> は、「返し方」の節だけを入口ごとに差し替える（テンプレートに入口の名前を渡す）。<code>next</code> は、MCP ではツール名と引数の雛形</td><td>承認する</td></tr>
+<tr><td>5. ツールの粒度：操作ごとに 1 つ（<code>create</code>・<code>update</code>・<code>validate</code>・<code>search</code>・<code>log</code>・<code>render</code>）。判定の依頼と記録は、<code>validate</code> などの引数で分ける。名前は、前置詞つき（例：<code>sas_validate</code>）</td><td>承認する。Anthropic のガイド："Consolidate related operations into fewer tools" と "Use meaningful namespacing in tool names"</td></tr></tbody></table></div></section>
+
+<section class="card"><details><summary>計画の R8d（読まなくてよい）</summary>
+<div class="tw"><table><thead><tr><th>項目</th><th>内容</th></tr></thead><tbody>
+<tr><td>作るもの</td><td>新しい crate（入口の adapter）と実行ファイル。ツールの一覧の生成（<code>arguments.schema.json</code> から <code>inputSchema</code>）。結果の生成（JSON の text と Markdown の text）。<code>next</code> のツール呼び出し形。<code>isError</code> の対応</td></tr>
+<tr><td>受け入れ基準</td><td>CLI と同じシナリオを、MCP の呼び出しで通す（シナリオの試験場に MCP の入口を足す）。Claude Code と Codex から、実機でツールを呼び、判定の往復が完走する。Markdown の改行が、エスケープなしで届く</td></tr>
+<tr><td>壊して確かめる</td><td><code>structuredContent</code> を付けると、Codex の実機で <code>\n</code> のエスケープに戻ることを確かめる</td></tr>
+<tr><td>確かめられていないこと</td><td>Claude Code が <code>structuredContent</code> をどう扱うか。各クライアントが <code>$ref</code> と <code>oneOf</code> をどこまで解釈するか</td></tr></tbody></table></div></details></section>
+</main>

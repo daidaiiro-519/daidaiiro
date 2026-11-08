@@ -1,0 +1,88 @@
+<title>評価を軽くする案の比較</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee;--bar:#5d8f82;--barw:#c98a5b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;--bar:#5fae9c;--barw:#d99a6c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;--bar:#5fae9c;--barw:#d99a6c;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}h3{font-size:.95rem;margin:12px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.rule{border:2px solid var(--accent)}
+.soft{color:var(--soft)}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:620px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.bf{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px;min-width:0}.af{border-left:3px solid var(--accent);padding:6px 10px;background:var(--ok-bg);border-radius:4px;min-width:0}
+.lab{font-size:.78rem;font-weight:700;color:var(--soft)}pre{margin:4px 0 0;font-size:.76rem;line-height:1.55;overflow:auto;background:var(--code);padding:6px 8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}code{font-size:.85em}
+.bars{display:grid;gap:8px;margin:8px 0}.row{display:grid;grid-template-columns:11em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:.84rem}.track{position:relative;height:20px;background:var(--code);border-radius:4px}.fill{height:100%;border-radius:4px;background:var(--bar)}.fill.w{background:var(--barw)}.mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg)}.mlab{position:absolute;top:-1.3em;font-size:.7rem;color:var(--soft);transform:translateX(-50%);white-space:nowrap}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 10px}summary{cursor:pointer;font-weight:700}
+</style><main>
+<header class="card"><h1>評価を軽くする案：いまと、変更後で、何が変わるか</h1>
+<p>7 MB の文書の <code>validate</code> は、最大メモリが 259 MB（係数 36.6）である。計画の努力目標は係数 30（212 MB）、必達は 45（318 MB）で、必達は満たしている。このページは、「評価を軽くする」2 つの案を、いまの動きと並べて、出力と挙動が何も変わらないか、変わるなら何かを見せる。承認が必要なのは、最後の表だけである。</p></header>
+
+<section class="card"><h2>場面</h2>
+<p>文書（インスタンス）を書いた直後、基盤は、「どの位置の値に、どの rule を当てて AI に判定させるか」の組（判定する組）を求める。この組は、具体スキーマ（Concrete）の <code>x-prompt</code> と、文書の値から決まる。組を求めるのが <code>evaluate</code> で、いまは JSON Schema のバリデーター（jsonschema）の評価の結果を使う。</p></section>
+
+<section class="card"><h2>いまの動き（変更前）</h2>
+<div class="tw"><table><thead><tr><th>手順</th><th>何をするか</th><th>メモリ</th></tr></thead><tbody>
+<tr><td>1</td><td><code>is_valid</code>：文書が適合するかだけを確かめる（軽い）</td><td>小さい</td></tr>
+<tr><td>2</td><td><code>evaluate</code>：<b>文書の全部の値 × 当たる全部のサブスキーマ</b>について、注釈とエラーを持つ「評価の木」を作る</td><td><b>約 140 MB</b>（7 MB の文書）</td></tr>
+<tr><td>3</td><td>木から、<code>x-prompt</code> を持つ注釈だけを拾い、判定する組の一覧にする（20 万組）</td><td>組の一覧</td></tr>
+<tr><td>4</td><td>木を捨てる</td><td></td></tr></tbody></table></div>
+<p class="soft">使うのは手順 3 の一覧だけで、手順 2 の木の大部分は、一覧を作るあいだだけ必要になる。</p>
+<h3>実測：当たる枝の注釈だけが取れる（<code>oneOf</code> の例）</h3>
+<p>具体スキーマの <code>value</code> が、文字なら <code>text-rule</code>、整数なら <code>number-rule</code> を持つ <code>oneOf</code> のとき、いまの実装で文書を作って、判定する組を見た（実行した結果）。</p>
+<div class="tw"><table><thead><tr><th>文書</th><th>判定する組</th></tr></thead><tbody>
+<tr><td><code>{"value": 5}</code></td><td><code>number-rule</code> だけ</td></tr>
+<tr><td><code>{"value": "abc"}</code></td><td><code>text-rule</code> だけ</td></tr></tbody></table></div>
+<p class="soft">バリデーターは、「適合した枝の注釈だけを採る」という JSON Schema の規則を持っているので、この結果になる。</p></section>
+
+<section class="card"><h2>案 A：評価を、配列の要素ごとに分ける</h2>
+<p><b>変わること：</b>巨大な配列（1000 件以上）が、文書の根から <code>properties</code> と <code>$ref</code> だけで届き、配列の節が <code>type</code> と <code>items</code> と注釈だけを持つとき、配列の要素ごとに小さな評価の木を作り、組を拾ったら、その木を捨てる。それ以外の形では、いまと同じ処理（文書全体を 1 回）に自動で戻る。</p>
+<div class="ba"><div class="bf"><div class="lab">いま</div><pre>文書全体 ─→ 評価の木（140 MB）─→ 組の一覧 ─→ 木を捨てる
+            └─ 10万要素ぶんが、同時に在る</pre></div>
+<div class="af"><div class="lab">案 A</div><pre>要素1 ─→ 小さい木 ─→ 組 ─→ 捨てる
+要素2 ─→ 小さい木 ─→ 組 ─→ 捨てる   ……
+            └─ 同時に在るのは、1要素ぶんだけ</pre></div></div>
+<h3>実測（試作。スクラッチの複製で測った。本体は変えていない）</h3>
+<div class="bars">
+<div class="row"><span>いま（7 MB）</span><div class="track"><div class="fill" style="width:76%"></div><div class="mark" style="left:62%"><span class="mlab">目標 212</span></div><div class="mark" style="left:93%"><span class="mlab">必達 318</span></div></div><span>259 MB</span></div>
+<div class="row"><span>案 A（7 MB）</span><div class="track"><div class="fill" style="width:69.5%"></div></div><span>237 MB</span></div>
+<div class="row"><span>いま（20 MB）</span><div class="track"><div class="fill w" style="width:100%"></div></div><span>813 MB</span></div>
+<div class="row"><span>案 A（20 MB）</span><div class="track"><div class="fill w" style="width:85%"></div></div><span>690 MB</span></div></div>
+<p class="soft">棒の尺度：7 MB の 2 本は 340 MB を 100%、20 MB の 2 本は 813 MB を 100%。縦線（目標 212 ・ 必達 318）は、7 MB の 2 本だけに当たる。</p>
+<div class="tw"><table><thead><tr><th>入力</th><th>版</th><th>時間</th><th>最大メモリ</th><th>係数</th></tr></thead><tbody>
+<tr><td>7 MB</td><td>いま ／ 案 A</td><td>0.74 秒 ／ 0.70 秒</td><td>259 MB ／ 237 MB</td><td>36.6 ／ <b>33.5</b></td></tr>
+<tr><td>21 MB</td><td>いま ／ 案 A</td><td>2.71 秒 ／ 2.21 秒</td><td>813 MB ／ 690 MB</td><td>40.9 ／ 34.7</td></tr>
+<tr><td><code>evaluate</code> だけ</td><td>いま ／ 案 A</td><td>0.29 秒 ／ 0.21〜0.23 秒</td><td>250 MB ／ 161 MB</td><td></td></tr></tbody></table></div>
+<h3>出力と挙動は、変わるか</h3>
+<ul>
+<li><b>出力は変わらない。</b>31 ケース（scale の 4 つの大きさ、fixtures、<code>if/then/else</code> ・ <code>oneOf</code> ・ <code>anyOf</code> ・ <code>allOf</code> ・ <code>$ref</code> ・ <code>dependentSchemas</code> ・ <code>unevaluatedProperties</code> が要素の中にある形 ほか）で、判定する組の集合が、いまと完全に同じだった。</li>
+<li><b>一致を守る仕組み：</b>分けてよい形を、キーワードの表（許す一覧）で決める。表に無いキーワードが、配列か、配列へ至る道にあるときは、いまの評価に戻る（<code>prefixItems</code> ・ <code>contains</code> ・ <code>uniqueItems</code> ・ <code>minItems</code> ・ <code>unevaluatedItems</code>、途中の <code>if</code> ・ <code>oneOf</code> ・ <code>anyOf</code> ・ <code>not</code> など）。文書が不適合のときも戻る。</li>
+<li><b>変わること：</b>メモリが、分けられる形の文書でだけ下がる。ほかの形では、いまと同じ。</li>
+<li><b>費用：</b>約 260 行。JSON Schema に新しいキーワードを使い始めるたびに、表に照らして「配列の中身に依存するか」を判断し直す。</li></ul></section>
+
+<section class="card"><h2>案 B：評価を使わず、組だけを自前の軽い歩きで取る</h2>
+<p><b>変わること：</b>jsonschema の評価の木を作らず、スキーマと文書を並べて歩き、<code>x-prompt</code> のある位置だけを組にする。メモリは、木の分だけ確実に下がる。</p>
+<div class="ba"><div class="bf"><div class="lab">いま（バリデーターが決める）</div><pre>{"value": 5}
+  oneOf の枝 text   … 5 は文字でない → 不適合 → 注釈を採らない
+  oneOf の枝 number … 5 は整数 → 適合 → 注釈を採る
+→ 判定する組： number-rule だけ</pre></div>
+<div class="bf"><div class="lab">案 B（自前の歩き。枝の判定を持たない場合）</div><pre>{"value": 5}
+  oneOf の枝 text   … x-prompt を持つ → 採る
+  oneOf の枝 number … x-prompt を持つ → 採る
+→ 判定する組： text-rule と number-rule（<b>誤り</b>）
+  AI は、値が 5 なのに「文字は短く」を判定させられる</pre></div></div>
+<p>正しく取るには、各枝が適合するかを、自前で判定する必要がある。<code>oneOf</code>（ちょうど 1 つが適合するときだけ採る）・ <code>anyOf</code>（適合した枝すべて）・ <code>if/then/else</code>・ <code>not</code>・ <code>unevaluatedProperties</code> を、バリデーターと同じ意味で持つことになる。実質、バリデーターの再実装である。小さな歩き（<code>properties</code> ・ <code>items</code> ・ <code>allOf</code> ・ <code>$ref</code>）だけなら約 300 行で済むが、それ以外では、出力（判定する組）が変わる。</p>
+<ul><li><b>出力は変わりうる</b>（上の例）。</li><li>バリデーターとの一致を保つ試験を、キーワードごとに持つ必要がある。</li><li>案 A はバリデーターをそのまま使うので、一致の保証は、案 B より強い。</li></ul></section>
+
+<section class="card"><h2>案 A でも、目標に届かない理由</h2>
+<p>案 A で <code>evaluate</code> の最大メモリは 250 MB から 161 MB に下がったが、<code>validate</code> 全体は 237 MB（係数 33.5）で、目標 30（212 MB）を約 25 MB 超える。残りのピークは、<code>evaluate</code> の後ろにある。判定する組（20 万組）から、<code>RulePair</code> と判定の対象（<code>JudgmentTarget</code>）を作る処理が、約 75 MB を持つ。組ごとに、<code>schema_location</code> の同じ文字列を複製している（40 万件）ためである。</p>
+<div class="bars">
+<div class="row"><span>evaluate の外（後ろ）</span><div class="track"><div class="fill w" style="width:22%"></div></div><span>約 75 MB</span></div></div>
+<p class="soft">この下流の改善は、評価の意味に関わらない（同じ文字列を共有するだけ）。まだ試作していない。予想の減り幅は、推測である。</p></section>
+
+<section class="card rule"><h2>承認を求めること</h2>
+<div class="tw"><table><thead><tr><th>決めること</th><th>選択肢</th><th>おすすめ</th></tr></thead><tbody>
+<tr><td>1. 案 B（自前の軽い歩き）を採るか</td><td>採る ／ 採らない</td><td><b>採らない。</b>出力が変わりうる（oneOf の例）。バリデーターの再実装になる</td></tr>
+<tr><td>2. 案 A（要素ごとに評価）を採るか</td><td>いま採る ／ 下流の改善のあとで決める ／ 採らない</td><td><b>下流の改善のあとで決める。</b>案 A 単独は 36.6 → 33.5 で、目標 30 に届かない。約 260 行と、キーワードの表の保守に対して、効果が小さい</td></tr>
+<tr><td>3. 下流（<code>schema_location</code> の文字列の共有）を、先に試す</td><td>試す ／ 試さない</td><td><b>試す。</b>出力を変えず、小さい。測って、30 に届くかを見る。届かなければ、案 A を足すかを、もう一度決める</td></tr>
+<tr><td>4. 努力目標 30 を、必達 45 に下げて、ここで止める</td><td>下げる ／ 保つ</td><td>保つ（3 を試してから決める）。必達は満たしている</td></tr></tbody></table></div></section>
+</main>

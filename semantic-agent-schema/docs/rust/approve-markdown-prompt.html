@@ -1,0 +1,236 @@
+<title>判定の依頼を Markdown にする</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.rule{border:2px solid var(--accent)}
+.soft{color:var(--soft)}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:560px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.bf{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px;min-width:0}.af{border-left:3px solid var(--accent);padding:6px 10px;background:var(--ok-bg);border-radius:4px;min-width:0}
+.lab{font-size:.78rem;font-weight:700;color:var(--soft)}pre{margin:4px 0 0;font-size:.74rem;line-height:1.5;overflow:auto;max-height:520px;background:var(--code);padding:6px 8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}code{font-size:.85em}
+.big{font-size:1.5rem;font-weight:700}.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 10px}summary{cursor:pointer;font-weight:700}
+</style><main>
+<header class="card"><h1>判定の依頼（judgment_requested）の prompt を、JSON から Markdown にする</h1>
+<p>承認すると、判定の依頼と直す依頼の <code>prompt</code> が <code>{hash, path, next, text}</code> になり、<code>text</code> は Markdown の文字列になる。実装は済んでいて、試験 397 件が通る。承認したら commit する。</p></header>
+
+<section class="card"><h2>場面</h2>
+<p>AI が <code>semantic-agent-schema semantic validate schedule.json --schemas schemas</code> を打つ。返ってくる <code>judgment_requested</code> の <code>prompt</code> を、AI が読んで判定する。下は、題名と 3 つの作業を持つ予定の文書での、実際の出力である。</p></section>
+
+<section class="card"><h2>問題</h2>
+<div class="kpi"><div><div class="big">5,460 → 3,422</div>バイト（約 37% 減）</div>
+<div><div class="big">55%</div>返す形（JSON Schema）が占める割合</div>
+<div><div class="big">6 / 7</div>返す形の中の <code>x-prompt</code> で、rules が空のもの</div></div>
+<div class="tw"><table><thead><tr><th>いまの形の問題</th><th>具体</th></tr></thead><tbody>
+<tr><td>同じ rule が複数の場所に出る</td><td><code>task-verb</code> は 3 つの位置に当たるが、<code>steps</code> に 3 行、<code>subschemas</code> に 1 つ。AI が <code>keywordLocation</code> でつなぎ合わせる</td></tr>
+<tr><td>返す形が長い</td><td>JSON Schema の全文を載せている。AI が必要とするのは、最小の例だけ</td></tr>
+<tr><td>読む順が示されない</td><td>どこから読み、何をして、何を返すかが、構造の中に散らばる</td></tr></tbody></table></div></section>
+
+<section class="card rule"><h2>正しい形</h2>
+<div class="ba"><div class="bf"><div class="lab">変更前（実測。response と subschemas は整形・短縮）</div><pre>{
+ &quot;counts&quot;: {
+  &quot;not-judged&quot;: 5,
+  &quot;unverified&quot;: 0,
+  &quot;verified&quot;: 0,
+  &quot;violated&quot;: 0
+ },
+ &quot;event&quot;: &quot;judgment_requested&quot;,
+ &quot;prompt&quot;: {
+  &quot;hash&quot;: &quot;sha256:b85b0a6040670c4c21f934029435262f07cd4580f8598c9b917cd962f5d29d3a&quot;,
+  &quot;instruction&quot;: &quot;判定の依頼。path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。hash を写し、組ごとに judgment を 1 つ持つ response を作り、next（判定の記録）を実行する&quot;,
+  &quot;next&quot;: &quot;semantic-agent-schema validate schedule.json --schemas schemas --judgments &#x27;&lt;response の形に従う JSON&gt;&#x27;&quot;,
+  &quot;path&quot;: &quot;schedule.json&quot;,
+  &quot;response&quot;: {
+   &quot;…&quot;: &quot;判定の response の JSON Schema 全体（2,434 文字。x-prompt が 7 個、うち rules が空のもの 6 個）&quot;
+  },
+  &quot;steps&quot;: [
+   {
+    &quot;instanceLocation&quot;: &quot;/tasks/0/name&quot;,
+    &quot;keywordLocation&quot;: &quot;#/properties/tasks/items/properties/name&quot;,
+    &quot;rule&quot;: &quot;task-verb&quot;
+   },
+   {
+    &quot;instanceLocation&quot;: &quot;/tasks/1/name&quot;,
+    &quot;keywordLocation&quot;: &quot;#/properties/tasks/items/properties/name&quot;,
+    &quot;rule&quot;: &quot;task-verb&quot;
+   },
+   {
+    &quot;instanceLocation&quot;: &quot;/tasks/2/name&quot;,
+    &quot;keywordLocation&quot;: &quot;#/properties/tasks/items/properties/name&quot;,
+    &quot;rule&quot;: &quot;task-verb&quot;
+   },
+   {
+    &quot;instanceLocation&quot;: &quot;/title&quot;,
+    &quot;keywordLocation&quot;: &quot;#/properties/title&quot;,
+    &quot;rule&quot;: &quot;title-subject&quot;
+   },
+   {
+    &quot;instanceLocation&quot;: &quot;/title&quot;,
+    &quot;keywordLocation&quot;: &quot;#/properties/title&quot;,
+    &quot;rule&quot;: &quot;title-no-date&quot;
+   }
+  ],
+  &quot;subschemas&quot;: [
+   {
+    &quot;keywordLocation&quot;: &quot;#/properties/tasks/items/properties/name&quot;,
+    &quot;title&quot;: &quot;作業の名前&quot;,
+    &quot;x-prompt&quot;: {
+     &quot;meaning&quot;: &quot;予定の中の1つの作業を見分ける名前&quot;,
+     &quot;rules&quot;: [
+      {
+       &quot;id&quot;: &quot;task-verb&quot;,
+       &quot;rule&quot;: &quot;作業の名前を、動詞で終える&quot;,
+       &quot;why&quot;: &quot;何をするかが名前だけで分かるようにするため&quot;,
+       &quot;check&quot;: &quot;作業の名前が動詞で終わっているか&quot;,
+       &quot;good&quot;: [
+        {
+         &quot;value&quot;: &quot;図を描く&quot;
+        }
+       ],
+       &quot;bad&quot;: []
+      }
+     ]
+    }
+   },
+   {
+    &quot;keywordLocation&quot;: &quot;#/properties/title&quot;,
+    &quot;title&quot;: &quot;題名&quot;,
+    &quot;x-prompt&quot;: {
+     &quot;meaning&quot;: &quot;予定を一覧で見分けるための、目的を表す短い名前&quot;,
+     &quot;rules&quot;: [
+      {
+       &quot;id&quot;: &quot;title-subject&quot;,
+       &quot;rule&quot;: &quot;題名に、予定で決めたことの主語を含める&quot;,
+       &quot;why&quot;: &quot;一覧で開かずに中身が分かるようにするため&quot;,
+       &quot;check&quot;: &quot;題名に主語が含まれているか&quot;,
+       &quot;good&quot;: [
+        {
+         &quot;value&quot;: &quot;設計を見直す&quot;
+        }
+       ],
+       &quot;bad&quot;: []
+      },
+      {
+       &quot;id&quot;: &quot;title-no-date&quot;,
+       &quot;rule&quot;: &quot;題名に日付を含めない&quot;,
+       &quot;why&quot;: &quot;日付は start が持ち、題名と食い違わないようにするため&quot;,
+       &quot;check&quot;: &quot;題名に日付が含まれていないか&quot;,
+       &quot;good&quot;: [
+        {
+         &quot;value&quot;: &quot;設計を見直す&quot;
+        }
+       ],
+       &quot;bad&quot;: []
+      }
+     ]
+    }
+   }
+  ]
+ }
+}</pre></div>
+<div class="af"><div class="lab">変更後（実測。<code>prompt.text</code> の全文）</div><pre># 判定の依頼（judgment request）
+
+機械の検証は通った。ここは、機械では決められない意味を AI が判定する段階である。
+
+読む文書は `schedule.json` である。文書を読み、各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は 5 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。
+
+## `task-verb`
+
+- rule: `作業の名前を、動詞で終える`
+- 理由（why）: `何をするかが名前だけで分かるようにするため`
+- 確かめること（check）: `作業の名前が動詞で終わっているか`
+- この欄の意味（meaning）: `予定の中の1つの作業を見分ける名前`
+- 対象の位置（3 件）:
+  - `/tasks/0/name`
+  - `/tasks/1/name`
+  - `/tasks/2/name`
+- 満たす例（good）:
+  - `&quot;図を描く&quot;`
+
+## `title-subject`
+
+- rule: `題名に、予定で決めたことの主語を含める`
+- 理由（why）: `一覧で開かずに中身が分かるようにするため`
+- 確かめること（check）: `題名に主語が含まれているか`
+- この欄の意味（meaning）: `予定を一覧で見分けるための、目的を表す短い名前`
+- 対象の位置（1 件）:
+  - `/title`
+- 満たす例（good）:
+  - `&quot;設計を見直す&quot;`
+
+## `title-no-date`
+
+- rule: `題名に日付を含めない`
+- 理由（why）: `日付は start が持ち、題名と食い違わないようにするため`
+- 確かめること（check）: `題名に日付が含まれていないか`
+- この欄の意味（meaning）: `予定を一覧で見分けるための、目的を表す短い名前`
+- 対象の位置（1 件）:
+  - `/title`
+- 満たす例（good）:
+  - `&quot;設計を見直す&quot;`
+
+## 返し方
+
+1. 判定した文書の hash `sha256:b85b0a6040670c4c21f934029435262f07cd4580f8598c9b917cd962f5d29d3a` を、一字も変えずに response の `hash` へ写す。
+2. 上の組ごとに、`judgments` へ judgment を 1 つ持たせる（5 件）。`rule` と `instanceLocation` は、組のとおりに写す。
+3. `verdict` は 3 つから選ぶ。
+   - `verified`: rule の check を満たす
+   - `violated`: rule の check に違反する
+   - `unverified`: 文書の値からは、check を確かめられない
+4. `reason` は、rule の check に照らして書く。
+
+返す JSON の最小の例（先頭の組を使った 1 件）:
+
+```json
+{
+  &quot;hash&quot;: &quot;sha256:b85b0a6040670c4c21f934029435262f07cd4580f8598c9b917cd962f5d29d3a&quot;,
+  &quot;judgments&quot;: [
+    {
+      &quot;rule&quot;: &quot;task-verb&quot;,
+      &quot;instanceLocation&quot;: &quot;/tasks/0/name&quot;,
+      &quot;verdict&quot;: &quot;verified&quot;,
+      &quot;reason&quot;: &quot;rule の check に照らした理由&quot;
+    }
+  ]
+}
+```
+
+実行するコマンド（`&lt;…&gt;` の所に response の JSON を入れる）:
+
+```sh
+semantic-agent-schema validate schedule.json --schemas schemas --judgments &#x27;&lt;response の形に従う JSON&gt;&#x27;
+```
+</pre>
+<div class="lab" style="margin-top:6px">同じ出力の、text 以外</div><pre>{
+ &quot;hash&quot;: &quot;sha256:b85b0a6040670c4c21f934029435262f07cd4580f8598c9b917cd962f5d29d3a&quot;,
+ &quot;next&quot;: &quot;semantic-agent-schema validate schedule.json --schemas schemas --judgments &#x27;&lt;response の形に従う JSON&gt;&#x27;&quot;,
+ &quot;path&quot;: &quot;schedule.json&quot;
+}</pre></div></div>
+<p class="soft">1 行 1 件の JSON イベント、<code>event</code>、<code>counts</code>、<code>hash</code>、<code>next</code> は、機械が読むので、JSON のまま残る。AI が読む本文だけが Markdown になる。</p></section>
+
+<section class="card"><h2>なぜ（AI の試験の結果）</h2>
+<p>実装を知らない別の AI に、出力だけで最後まで進めさせた。同じ指示、同じ文書である。</p>
+<div class="tw"><table><thead><tr><th></th><th>JSON 版（直したあと）</th><th>Markdown 版</th></tr></thead><tbody>
+<tr><td>完走（全部 verified まで）</td><td>する</td><td>する</td></tr>
+<tr><td>最初の判定</td><td>5 件、正しい</td><td>5 件、正しい</td></tr>
+<tr><td>直しと再判定</td><td>正しい（判定済みの 1 件は引き継ぎ）</td><td>正しい（判定済みの 1 件は引き継ぎ）</td></tr>
+<tr><td>基盤の出力に由来する迷い</td><td>2 点（コマンド名の揺れ、続けて出る出力）</td><td>1 点（「5 件」と見出し 3 つの数え方）。直した</td></tr>
+<tr><td>具体スキーマ（文書側）に由来する迷い</td><td>主語の定義、<code>bad</code> が空</td><td>同じ</td></tr>
+<tr><td>両方で指摘された点</td><td colspan="2">文書の値が出力に載らず、AI が <code>cat</code> で読む</td></tr></tbody></table></div>
+<p class="soft">限界：各 1 回の試験で、AI は 1 種類、題材は小さい。完走と正しさに差は出なかった。差が出たのは、大きさと、基盤由来の迷いの数である。</p></section>
+
+<section class="card"><h2>承認を求めること（3 点）</h2>
+<div class="tw"><table><thead><tr><th>決めること</th><th>おすすめ</th></tr></thead><tbody>
+<tr><td>判定の依頼と直す依頼の <code>prompt</code> を、<code>{hash, path, next, text}</code> にする（<code>steps</code>・<code>subschemas</code>・<code>response</code>・<code>instruction</code> は <code>text</code> に入る）</td><td>承認する</td></tr>
+<tr><td>作成の依頼（<code>generation_requested</code>）の <code>prompt</code> は、今回は変えない。<code>prompt.schema.json</code> は 3 つの形の <code>oneOf</code> になる</td><td>今回は変えない。次の作業で、そろえるかを決める</td></tr>
+<tr><td>旧シナリオが比べていた <code>keywordLocation</code> と <code>response</code> の <code>$id</code> の比較は、なくなる（<code>text</code> の中身を <code>$contains</code> で比べる）</td><td>承認する</td></tr></tbody></table></div></section>
+
+<section class="card"><details><summary>実装の概要（読まなくてよい）</summary>
+<div class="tw"><table><thead><tr><th>項目</th><th>内容</th></tr></thead><tbody>
+<tr><td>テンプレート</td><td><code>crates/adapters/templates/</code>。minijinja 3.0.5（<code>builtins</code>・<code>macros</code>・<code>multi_template</code>・<code>serde</code> だけ）。R9 の描画も同じ処理系を使う</td></tr>
+<tr><td>値の安全</td><td>関数もフィルターも足さず、共通のマクロだけ。<code>#</code>・<code>|</code>・バッククォート・<code>{{</code>・改行を含む値を、インラインコードかコード枠で囲み、構造が崩れないことを試験で確かめた</td></tr>
+<tr><td>ポート</td><td>application に <code>PromptTexts</code>。材料（<code>JudgmentRequest</code>・<code>UpdateRequest</code>）を渡し、adapters が text にする</td></tr>
+<tr><td>引数が 7 個を超えた関数</td><td>2 つ。理由つきの <code>#[expect]</code> で通した</td></tr></tbody></table></div></details></section>
+</main>

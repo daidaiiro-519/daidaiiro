@@ -1,0 +1,56 @@
+<title>AI に渡す出力を text だけにする</title><style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1b201e;--soft:#5d6763;--line:#d9ddd9;--accent:#1d6b57;--warn:#9a4d1c;--warn-bg:#f8e9dd;--ok-bg:#e2f1ec;--code:#eef1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151917;--card:#1d2321;--fg:#e4e9e6;--soft:#a3ada8;--line:#343c39;--accent:#79c7b0;--warn:#f0aa7c;--warn-bg:#33251b;--ok-bg:#1b2f29;--code:#262d2a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 "Noto Sans JP",system-ui,sans-serif;margin:0;padding-inline:16px;padding-block:24px 56px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:1.35rem;margin:0 0 6px;text-wrap:balance}h2{font-size:1.05rem;margin:0 0 8px}h3{font-size:.95rem;margin:12px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.rule{border:2px solid var(--accent)}
+.soft{color:var(--soft);font-size:.82rem}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:600px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--soft);font-size:.78rem}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.bf{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:4px;min-width:0}.af{border-left:3px solid var(--accent);padding:6px 10px;background:var(--ok-bg);border-radius:4px;min-width:0}
+.lab{font-size:.78rem;font-weight:700;color:var(--soft)}pre{margin:4px 0 0;font-size:.72rem;line-height:1.5;overflow:auto;background:var(--code);padding:6px 8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px}code{font-size:.85em}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.kpi>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px}.big{font-size:1.5rem;font-weight:700}.bef{color:var(--warn);text-decoration:line-through}
+</style><main>
+<header class="card"><h1>AI に渡す出力を、text だけにする</h1>
+<p>承認すると、判定の依頼（<code>judgment_requested</code>）と直す依頼（<code>update_requested</code>）の出力から、<code>text</code> と重複するデータ（<code>prompt.hash</code> ・ <code>prompt.path</code> ・ <code>prompt.next</code>）を外す。検証（<code>validated</code>）の <code>judgments</code> からは、未判定の組を外す。AI が読む内容は、<code>text</code> にそろっていて、同じ内容が 2 回出なくなる。</p></header>
+
+<section class="card"><h2>場面</h2>
+<p>AI が <code>validate</code> を打つ。返ってくる標準出力を、AI が全部読む。いまは、同じ「判定する組」が、<code>validated</code> の <code>judgments</code> と、<code>judgment_requested</code> の <code>text</code> に、2 回出る。</p></section>
+
+<section class="card"><h2>問題（実測）</h2>
+<div class="kpi">
+<div><div class="soft">7 MB の文書の <code>validate</code> の出力</div><div><span class="bef">35.5 MB</span> → <span class="big">4.6 MB</span></div></div>
+<div><div class="soft">0.69 MB の文書</div><div><span class="bef">3.5 MB</span> → <span class="big">0.44 MB</span></div></div>
+<div><div class="soft">67 KB の文書</div><div><span class="bef">349 KB</span> → <span class="big">45 KB</span></div></div></div>
+<p class="soft">変更後の大きさは、実際の出力から、外す項目を除いて計算した値。</p>
+<div class="tw"><table><thead><tr><th>重複</th><th>具体</th></tr></thead><tbody>
+<tr><td>判定する組が 2 回出る（大きい）</td><td><code>validated.judgments</code> の未判定の項目は、位置と rule 以外が、固定の文（<code>not-judged</code> ・ <code>by: ai</code> ・ 「意味的な検証で、まだ判定していない」）の繰り返し。同じ組が、続く <code>judgment_requested.text</code> に、全部在る</td></tr>
+<tr><td><code>hash</code> ・ <code>path</code> ・ <code>next</code> が、2 回出る（小さい）</td><td><code>prompt.hash</code> ・ <code>prompt.next</code> ・ <code>prompt.path</code> と同じ内容が、<code>text</code> の中（返し方の節）にも在る</td></tr></tbody></table></div></section>
+
+<section class="card rule"><h2>正しい形（実際の出力。変更後は、変更前から外す項目を除いた形）</h2>
+<p>題材は、題名と 2 つの作業を持つ予定の文書を作ったあと、<code>validate</code> を打った出力である（<code>text</code> は先頭だけを載せた）。</p>
+<div class="ba"><div class="bf"><div class="lab">変更前（実測。4,379 バイト）</div><pre>{&quot;contentHash&quot;: &quot;sha256:8785bb7cbfefef00ea51251bb219ef6aaa56603722939c90cfbf937afb541550&quot;, &quot;counts&quot;: {&quot;not-judged&quot;: 4, &quot;unverified&quot;: 0, &quot;verified&quot;: 0, &quot;violated&quot;: 0}, &quot;event&quot;: &quot;validated&quot;, &quot;id&quot;: 5, &quot;instruction&quot;: &quot;s2.json に、まだ判定していない組が 4 件ある。続けて judgment_requested が出る。その next を実行する&quot;, &quot;judgments&quot;: [{&quot;by&quot;: &quot;ai&quot;, &quot;instanceLocation&quot;: &quot;/tasks/0/name&quot;, &quot;reason&quot;: &quot;意味的な検証で、まだ判定していない&quot;, &quot;rule&quot;: &quot;task-verb&quot;, &quot;verdict&quot;: &quot;not-judged&quot;}, {&quot;by&quot;: &quot;ai&quot;, &quot;instanceLocation&quot;: &quot;/tasks/1/name&quot;, &quot;reason&quot;: &quot;意味的な検証で、まだ判定していない&quot;, &quot;rule&quot;: &quot;task-verb&quot;, &quot;verdict&quot;: &quot;not-judged&quot;}, {&quot;by&quot;: &quot;ai&quot;, &quot;instanceLocation&quot;: &quot;/title&quot;, &quot;reason&quot;: &quot;意味的な検証で、まだ判定していない&quot;, &quot;rule&quot;: &quot;title-subject&quot;, &quot;verdict&quot;: &quot;not-judged&quot;}, {&quot;by&quot;: &quot;ai&quot;, &quot;instanceLocation&quot;: &quot;/title&quot;, &quot;reason&quot;: &quot;意味的な検証で、まだ判定していない&quot;, &quot;rule&quot;: &quot;title-no-date&quot;, &quot;verdict&quot;: &quot;not-judged&quot;}], &quot;path&quot;: &quot;s2.json&quot;, &quot;schemaId&quot;: &quot;urn:example:schedule:v1&quot;}
+{&quot;counts&quot;: {&quot;not-judged&quot;: 4, &quot;unverified&quot;: 0, &quot;verified&quot;: 0, &quot;violated&quot;: 0}, &quot;event&quot;: &quot;judgment_requested&quot;, &quot;prompt&quot;: {&quot;hash&quot;: &quot;sha256:8785bb7cbfefef00ea51251bb219ef6aaa56603722939c90cfbf937afb541550&quot;, &quot;next&quot;: &quot;semantic-agent-schema validate s2.json --schemas schemas --judgments &#x27;&lt;response の形に従う JSON&gt;&#x27;&quot;, &quot;path&quot;: &quot;s2.json&quot;, &quot;text&quot;: &quot;# 判定の依頼（judgment request）\\n\\n機械の検証は通った。ここは、機械では決められない意味を AI が判定する段階である。\\n\\n読む文書は `s2.json` である。文書を読み、各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は 4 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。\\n\\n## `task-verb`\\n\\n- rule: `作業の名前を、動詞で終える`\\n- 理由（why）: `何を…（全 1720 文字）&quot;}}</pre></div>
+<div class="af"><div class="lab">変更後（3,557 バイト）</div><pre>{&quot;contentHash&quot;: &quot;sha256:8785bb7cbfefef00ea51251bb219ef6aaa56603722939c90cfbf937afb541550&quot;, &quot;counts&quot;: {&quot;not-judged&quot;: 4, &quot;unverified&quot;: 0, &quot;verified&quot;: 0, &quot;violated&quot;: 0}, &quot;event&quot;: &quot;validated&quot;, &quot;id&quot;: 5, &quot;instruction&quot;: &quot;s2.json に、まだ判定していない組が 4 件ある。続けて judgment_requested が出る。その next を実行する&quot;, &quot;judgments&quot;: [], &quot;path&quot;: &quot;s2.json&quot;, &quot;schemaId&quot;: &quot;urn:example:schedule:v1&quot;}
+{&quot;counts&quot;: {&quot;not-judged&quot;: 4, &quot;unverified&quot;: 0, &quot;verified&quot;: 0, &quot;violated&quot;: 0}, &quot;event&quot;: &quot;judgment_requested&quot;, &quot;text&quot;: &quot;# 判定の依頼（judgment request）\\n\\n機械の検証は通った。ここは、機械では決められない意味を AI が判定する段階である。\\n\\n読む文書は `s2.json` である。文書を読み、各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は 4 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。\\n\\n## `task-verb`\\n\\n- rule: `作業の名前を、動詞で終える`\\n- 理由（why）: `何を…（全 1720 文字）&quot;}</pre></div></div>
+<h3>変わるもの ・ 変わらないもの</h3>
+<div class="tw"><table><thead><tr><th>イベント</th><th>変わる</th><th>残る</th></tr></thead><tbody>
+<tr><td><code>judgment_requested</code> ・ <code>update_requested</code></td><td><code>prompt</code> の入れ物をなくし、<code>text</code> を直下に置く。<code>prompt.hash</code> ・ <code>prompt.path</code> ・ <code>prompt.next</code> を外す</td><td><code>event</code> ・ <code>counts</code>（<code>judgment_requested</code> のみ。機械が読む）・ <code>text</code></td></tr>
+<tr><td><code>validated</code></td><td><code>judgments</code> から、<code>not-judged</code> の項目を外す</td><td><code>counts</code> ・ <code>instruction</code> ・ <code>contentHash</code> ・ <code>next</code> ・ <code>judgments</code> の <code>verified</code> ・ <code>violated</code> ・ <code>unverified</code>（<code>reason</code> を持つ）</td></tr>
+<tr><td>終了コード</td><td>変わらない</td><td><code>counts.violated</code> を読んで決める（<code>validated</code> ・ <code>judged</code>）</td></tr>
+<tr><td>作成の依頼（<code>generation_requested</code>）</td><td>変えない（今回の対象外）</td><td></td></tr></tbody></table></div></section>
+
+<section class="card"><h2>なぜ</h2>
+<ul>
+<li><b>AI が読むのは <code>text</code> だけで足りる。</b>実装を知らない AI の試験で、<code>text</code> を読んで、完走した。<code>hash</code> と実行するコマンドは、<code>text</code> の返し方の節に書いてある。</li>
+<li><b>システムは、出力のデータを使わない。</b>AI の返答の照合に必要な組とハッシュは、システムが文書から作り直す。出力から読んでいるのは、終了コードのための <code>counts</code> だけである。</li>
+<li><b>失われる情報は無い。</b>未判定の位置は、<code>text</code> に全部在る。中身のある判定（<code>reason</code> を持つ）は、<code>validated</code> に残る。</li></ul></section>
+
+<section class="card rule"><h2>承認を求めること（3 点）</h2>
+<div class="tw"><table><thead><tr><th>決めること</th><th>おすすめ</th></tr></thead><tbody>
+<tr><td>1. 判定の依頼と直す依頼から、<code>prompt</code> の入れ物と <code>hash</code> ・ <code>path</code> ・ <code>next</code> を外し、<code>text</code> を直下に置く（<code>counts</code> は残す）</td><td>承認する</td></tr>
+<tr><td>2. <code>validated.judgments</code> から、<code>not-judged</code> の項目を外す</td><td>承認する</td></tr>
+<tr><td>3. 影響する範囲を直す：<code>event.schema.json</code> ・ <code>prompt.schema.json</code>、シナリオの期待のうち <code>/prompt/…</code> を比べるもの、単体の試験</td><td>承認する</td></tr></tbody></table></div>
+<p class="soft">振る舞い（判定の流れ ・ 終了コード ・ 記録）は変えない。変わるのは、標準出力の形だけである。</p></section>
+</main>
