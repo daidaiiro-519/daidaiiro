@@ -42,3 +42,96 @@ jobs:
         run: cargo test --workspace
       - name: architecture-lint
         run: cargo run --manifest-path ../architecture-lint/Cargo.toml -- check --rules architecture-lint.json --cargo .
+
+  # 配る実行ファイルが、利用者の環境のライブラリに依存しないことを、3 つの OS で確かめる。
+  # 手順は schema-driven.yml と同じ（Linux は musl の静的リンク、Windows は VCRUNTIME に依存しない、macOS は universal2）。
+  binary:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+          - os: macos-14
+            target: universal2-apple-darwin
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: semantic-agent-schema-rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: rust-toolchain.toml のツールチェーンを入れる
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: ビルドのツールを用意する
+        run: |
+          case "${{ matrix.target }}" in
+            x86_64-unknown-linux-musl) sudo apt-get update && sudo apt-get install -y musl-tools
+                                       rustup target add x86_64-unknown-linux-musl ;;
+            universal2-apple-darwin)   rustup target add aarch64-apple-darwin x86_64-apple-darwin ;;
+            *)                         rustup target add "${{ matrix.target }}" ;;
+          esac
+      - name: release ビルド
+        env:
+          # Windows は、C の実行時ライブラリを実行ファイルに取り込む（VCRUNTIME の DLL に依存しない）
+          RUSTFLAGS: ${{ matrix.target == 'x86_64-pc-windows-msvc' && '-C target-feature=+crt-static' || '' }}
+        run: |
+          case "${{ matrix.target }}" in
+            universal2-apple-darwin)
+              cargo build --release -p semantic-agent-schema-adapters --target aarch64-apple-darwin
+              cargo build --release -p semantic-agent-schema-adapters --target x86_64-apple-darwin
+              mkdir -p dist
+              lipo -create -output dist/semantic-agent-schema \
+                target/aarch64-apple-darwin/release/semantic-agent-schema \
+                target/x86_64-apple-darwin/release/semantic-agent-schema ;;
+            x86_64-pc-windows-msvc)
+              cargo build --release -p semantic-agent-schema-adapters --target x86_64-pc-windows-msvc
+              mkdir -p dist
+              cp target/x86_64-pc-windows-msvc/release/semantic-agent-schema.exe dist/ ;;
+            *)
+              cargo build --release -p semantic-agent-schema-adapters --target "${{ matrix.target }}"
+              mkdir -p dist
+              cp "target/${{ matrix.target }}/release/semantic-agent-schema" dist/ ;;
+          esac
+      - name: 試験 ── 利用者の環境のライブラリに依存しない
+        working-directory: semantic-agent-schema-rust/dist
+        run: |
+          case "${{ matrix.target }}" in
+            x86_64-unknown-linux-musl)
+              file semantic-agent-schema | grep -q "static" || { file semantic-agent-schema; exit 1; } ;;
+            universal2-apple-darwin)
+              archs="$(lipo -archs semantic-agent-schema)"
+              [ "$archs" = "x86_64 arm64" ] || [ "$archs" = "arm64 x86_64" ] || { echo "semantic-agent-schema: $archs"; exit 1; } ;;
+            x86_64-pc-windows-msvc)
+              if grep -qai "vcruntime140" semantic-agent-schema.exe; then echo "semantic-agent-schema.exe が VCRUNTIME に依存する"; exit 1; fi ;;
+          esac
+      - name: 試験 ── 実行ファイルが動く（help が JSON のイベントを返し、終了コードが 0）
+        working-directory: semantic-agent-schema-rust/dist
+        run: |
+          out="$(./semantic-agent-schema help)"
+          echo "$out" | head -c 300
+          echo "$out" | grep -q '"event":"help"' || { echo "help のイベントが返らない"; exit 1; }
+
+  # 計画の予算の表（7 MB の validate の時間とメモリ）を、release ビルドで測る。Linux だけ（/usr/bin/time を使う）。
+  # 1 GB の上限での並列の測定（memory_limit.rs）は、systemd-run が要るので、ここでは動かさない。
+  budget:
+    needs: check
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: semantic-agent-schema-rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: rust-toolchain.toml のツールチェーンを入れる
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: 時間を測る道具を入れる
+        run: sudo apt-get update && sudo apt-get install -y time
+      - name: 7 MB の validate の時間とメモリ
+        env:
+          # 共有のランナーは遅く、ばらつくので、時間の上限は 3 秒にする（手元の予算は 1 秒）。メモリの係数は、手元と同じ 45 以下
+          SAS_SCALE_SECONDS_LIMIT: "3.0"
+        run: cargo test --release -p semantic-agent-schema-adapters --test scale_measure -- --ignored --nocapture --test-threads=1

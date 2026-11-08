@@ -13,8 +13,14 @@ use std::process::Command;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
 
-/// 7 MB の文書の、時間の上限（秒）。
-const SECONDS_LIMIT: f64 = 1.0;
+/// 7 MB の文書の、時間の上限（秒）。手元の予算は 1 秒。共有のランナーは遅くばらつくので、
+/// 環境変数 `SAS_SCALE_SECONDS_LIMIT` で上げられる（CI は 3 秒）。メモリの係数の上限は変えない。
+fn seconds_limit() -> f64 {
+    std::env::var("SAS_SCALE_SECONDS_LIMIT")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(1.0)
+}
 
 /// メモリの係数（最大 RSS ÷ 入力のバイト数）の上限。
 const FACTOR_LIMIT: f64 = 45.0;
@@ -123,10 +129,11 @@ fn validate_と_semantic_validate_は_7mb_で_1_秒以下_メモリの係数_45_
             );
             let _ = fs::remove_dir_all(&dir);
             if count == 100_000 {
-                if measured.seconds > SECONDS_LIMIT {
+                if measured.seconds > seconds_limit() {
                     failures.push(format!(
-                        "{label}: {:.2} 秒（上限 {SECONDS_LIMIT} 秒）",
-                        measured.seconds
+                        "{label}: {:.2} 秒（上限 {} 秒）",
+                        measured.seconds,
+                        seconds_limit()
                     ));
                 }
                 if ratio > FACTOR_LIMIT {
