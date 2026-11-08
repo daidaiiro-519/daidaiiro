@@ -1,0 +1,325 @@
+//! prompt の text（Markdown）の試験。代役のデータ（依頼の材料）を、組み込みのテンプレートで描画して確かめる。
+//! スキーマ由来の値に記号（# | ` 改行 {{）が入っても、見出し ・ 一覧 ・ コード枠が崩れないことを確かめる。
+
+use semantic_agent_schema_adapters::prompt_texts::MarkdownTexts;
+use semantic_agent_schema_adapters::templates::Templates;
+use semantic_agent_schema_application::ports::PromptTexts;
+use semantic_agent_schema_application::{
+    ExampleText, JudgmentRequest, RelatedValue, RuleSection, UpdateRequest, UpdateStep,
+    ViolationText,
+};
+use semantic_agent_schema_domain::ErrorCode;
+
+const HASH: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const NEXT: &str = "semantic-agent-schema validate memo.json --schemas schemas --judgments '<response の形に従う JSON>'";
+
+fn texts() -> MarkdownTexts {
+    MarkdownTexts::new().unwrap()
+}
+
+fn rule(id: &str) -> RuleSection {
+    RuleSection {
+        id: id.to_owned(),
+        rule: "題名は 20 文字以内にする".to_owned(),
+        why: "一覧で読めるようにするため".to_owned(),
+        check: "題名が 20 文字以内か".to_owned(),
+        meaning: "メモの題名".to_owned(),
+        locations: vec!["/title".to_owned()],
+        related_fields: Vec::new(),
+        good: vec![ExampleText {
+            value: "\"定例会議\"".to_owned(),
+            related: Vec::new(),
+        }],
+        bad: Vec::new(),
+    }
+}
+
+fn judgment(rules: Vec<RuleSection>, carried: usize) -> JudgmentRequest {
+    JudgmentRequest {
+        path: "memo.json".to_owned(),
+        hash: HASH.to_owned(),
+        next: NEXT.to_owned(),
+        pair_count: rules.iter().map(|rule| rule.locations.len()).sum(),
+        carried,
+        rules,
+        example: "{\n  \"hash\": \"x\"\n}".to_owned(),
+    }
+}
+
+fn judgment_text(request: &JudgmentRequest) -> String {
+    texts().judgment_request(request).unwrap()
+}
+
+fn update(
+    violations: Vec<ViolationText>,
+    steps: Vec<UpdateStep>,
+    rules: Vec<RuleSection>,
+) -> UpdateRequest {
+    UpdateRequest {
+        path: "memo.json".to_owned(),
+        next: "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'".to_owned(),
+        steps,
+        violations,
+        rules,
+        example: "[]".to_owned(),
+    }
+}
+
+fn step(location: &str) -> UpdateStep {
+    UpdateStep {
+        instance_location: location.to_owned(),
+        meaning: "メモの題名".to_owned(),
+    }
+}
+
+fn violation(by: &str, rule: &str, reason: &str) -> ViolationText {
+    ViolationText {
+        rule: rule.to_owned(),
+        instance_location: "/title".to_owned(),
+        by: by.to_owned(),
+        reason: reason.to_owned(),
+        related_fields: Vec::new(),
+    }
+}
+
+/// 見出し `## ` から次の見出しまで。
+fn section<'a>(text: &'a str, heading: &str) -> &'a str {
+    let start = text.find(heading).unwrap();
+    let rest = &text[start..];
+    let end = rest[heading.len()..]
+        .find("\n## ")
+        .map_or(rest.len(), |at| at + heading.len() + 1);
+    &rest[..end]
+}
+
+// ---- 判定の依頼 ----
+
+#[test]
+fn 判定の依頼は_先頭の見出しと_読む文書と_判定する組の件数を持つ() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    assert!(text.starts_with("# 判定の依頼（judgment request）\n\n機械の検証は通った。"));
+    assert!(text.contains("読む文書は `memo.json` である。"));
+    assert!(text.contains("各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は 1 件ある。"));
+}
+
+#[test]
+fn rule_ごとの節は_rule_理由_確かめること_欄の意味_位置_満たす例を持つ() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    assert_eq!(
+        section(&text, "## `title-short`"),
+        "## `title-short`\n\
+\n\
+- rule: `題名は 20 文字以内にする`\n\
+- 理由（why）: `一覧で読めるようにするため`\n\
+- 確かめること（check）: `題名が 20 文字以内か`\n\
+- この欄の意味（meaning）: `メモの題名`\n\
+- 対象の位置（1 件）:\n\
+\x20 - `/title`\n\
+- 満たす例（good）:\n\
+\x20 - `\"定例会議\"`\n\
+\n"
+    );
+}
+
+#[test]
+fn 同じ_rule_に当たる位置は_1_つの節にまとめる() {
+    let mut grouped = rule("task-verb");
+    grouped.locations = vec!["/tasks/0/name".to_owned(), "/tasks/1/name".to_owned()];
+    let text = judgment_text(&judgment(vec![grouped], 0));
+    assert!(text.contains("- 対象の位置（2 件）:\n  - `/tasks/0/name`\n  - `/tasks/1/name`\n"));
+}
+
+#[test]
+fn 違反する例と関連する欄は_あるときだけ出す() {
+    let mut full = rule("end-after-start");
+    full.related_fields = vec!["/start".to_owned()];
+    full.good = vec![ExampleText {
+        value: "\"2026-03-01\"".to_owned(),
+        related: vec![RelatedValue {
+            pointer: "/start".to_owned(),
+            value: "\"2026-02-01\"".to_owned(),
+        }],
+    }];
+    full.bad = vec![ExampleText {
+        value: "\"2026-01-01\"".to_owned(),
+        related: Vec::new(),
+    }];
+    let with = judgment_text(&judgment(vec![full], 0));
+    assert!(with.contains(
+        "- 関連する欄（related_fields。この欄の値も読む）:\n  - `/start`\n- 満たす例（good）:\n  - `\"2026-03-01\"`\n    - related: `/start` = `\"2026-02-01\"`\n- 違反する例（bad）:\n  - `\"2026-01-01\"`\n"
+    ));
+}
+
+#[test]
+fn 違反する例と関連する欄が空なら_節ごと出さない() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    assert!(!text.contains("違反する例（bad）") && !text.contains("関連する欄"));
+}
+
+#[test]
+fn 引き継いでいる組があるときだけ_引き継ぎの文を出す() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 2));
+    assert!(text.contains("判定済みで値が変わっていない組は含めない（引き継いでいる）。\n"));
+}
+
+#[test]
+fn 引き継いでいる組が無ければ_引き継ぎの文を出さない() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    assert!(!text.contains("引き継いでいる"));
+}
+
+#[test]
+fn 返し方は_hash_を一字も変えずに書き_verdict_の意味と_次のコマンドを持つ() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    let how = section(&text, "## 返し方");
+    assert!(how.contains(&format!(
+        "判定した文書の hash `{HASH}` を、一字も変えずに response の `hash` へ写す。"
+    )));
+    assert!(how.contains("   - `verified`: rule の check を満たす\n   - `violated`: rule の check に違反する\n   - `unverified`: 文書の値からは、check を確かめられない\n"));
+    assert!(how.contains("4. `reason` は、rule の check に照らして書く。"));
+    assert!(how.contains(&format!("```sh\n{NEXT}\n```\n")));
+}
+
+// ---- 差し込む値の安全 ----
+
+fn hostile(value: &str) -> RuleSection {
+    let mut hostile = rule("title-short");
+    hostile.rule = value.to_owned();
+    hostile
+}
+
+#[test]
+fn 値の中の記号は_インラインコードに包まれ_見出しにならない() {
+    let text = judgment_text(&judgment(vec![hostile("# 見出し | 表 {{ x }} {% y %}")], 0));
+    assert!(text.contains("- rule: `# 見出し | 表 {{ x }} {% y %}`\n"));
+}
+
+#[test]
+fn 値の中のバッククォートは_囲みのバッククォートを増やして包む() {
+    let text = judgment_text(&judgment(vec![hostile("a`b``c")], 0));
+    assert!(text.contains("- rule: ```a`b``c```\n"));
+}
+
+#[test]
+fn 値がバッククォートで始まり終わるときは_囲みとの間に空白を挟む() {
+    let text = judgment_text(&judgment(vec![hostile("`x`")], 0));
+    assert!(text.contains("- rule: `` `x` ``\n"));
+}
+
+#[test]
+fn 値に改行があれば_一覧の項目の中のコード枠に包む() {
+    let text = judgment_text(&judgment(vec![hostile("一行目\n\n# 二行目")], 0));
+    assert!(text.contains("- rule:\n\n  ```\n  一行目\n\n  # 二行目\n  ```\n- 理由（why）:"));
+}
+
+#[test]
+fn 値にコード枠の囲みがあれば_枠のバッククォートをそれより長くする() {
+    let text = judgment_text(&judgment(vec![hostile("前\n```\n後")], 0));
+    assert!(text.contains("- rule:\n\n  ````\n  前\n  ```\n  後\n  ````\n"));
+}
+
+#[test]
+fn 値に記号があっても_ほかの節は変わらない() {
+    let benign = judgment_text(&judgment(vec![rule("title-short")], 1));
+    let hostile = judgment_text(&judgment(vec![hostile("前\n```\n# 後 | {{")], 1));
+    assert_eq!(
+        (
+            section(&benign, "## 返し方"),
+            benign.split("## `title-short`").next().unwrap(),
+        ),
+        (
+            section(&hostile, "## 返し方"),
+            hostile.split("## `title-short`").next().unwrap(),
+        )
+    );
+}
+
+#[test]
+fn rule_の_id_に改行や記号があっても_見出しは_1_行のコードのまま() {
+    let text = judgment_text(&judgment(vec![rule("a\n# b`c")], 0));
+    assert!(text.contains("\n## ``a # b`c``\n"));
+}
+
+#[test]
+fn 位置と例の値の記号も_包んで差し込む() {
+    let mut odd = rule("title-short");
+    odd.locations = vec!["/a|b".to_owned(), "/c`d".to_owned()];
+    odd.good = vec![ExampleText {
+        value: "\"# x\"".to_owned(),
+        related: Vec::new(),
+    }];
+    let text = judgment_text(&judgment(vec![odd], 0));
+    assert!(text.contains("  - `/a|b`\n  - ``/c`d``\n- 満たす例（good）:\n  - `\"# x\"`\n"));
+}
+
+// ---- 直す依頼 ----
+
+#[test]
+fn 直す依頼は_違反の一覧と直す位置と_rule_の確かめることと返し方を持つ() {
+    let request = update(
+        vec![violation("ai", "title-short", "長すぎる")],
+        vec![step("/title")],
+        vec![rule("title-short")],
+    );
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.starts_with("# 直す依頼（update request）\n\n読む文書は `memo.json` である。文書を読み、下の違反を直す。"));
+    assert!(text.contains("## 違反（1 件）\n\n### 1. `/title`\n\n- 判定した者: AI の判定\n- 違反した rule: `title-short`\n- 理由（reason）: `長すぎる`\n"));
+    assert!(text.contains("## 直す位置\n\n- `/title` の欄の意味（meaning）: `メモの題名`\n"));
+    assert!(text.contains("## 確かめること: `title-short`\n"));
+    assert!(text.contains("## 返し方\n"));
+}
+
+#[test]
+fn 機械的な違反は_キーワードの位置で示し_rule_の節を持たない() {
+    let request = update(
+        vec![violation(
+            "machine",
+            "urn:x#/properties/title/minLength",
+            "minLength: got 0, want 1",
+        )],
+        vec![step("/title")],
+        Vec::new(),
+    );
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.contains("- 判定した者: 機械的な検証\n- 違反したキーワードの位置: `urn:x#/properties/title/minLength`\n"));
+    assert!(!text.contains("確かめること:"));
+}
+
+#[test]
+fn 違反が無い直す依頼は_違反の節を出さず_位置の欄の_rule_を示す() {
+    let request = update(Vec::new(), vec![step("/title")], vec![rule("title-short")]);
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.contains("文書を読み、下の位置の値を、欄の意味と rule に従って直す。"));
+    assert!(!text.contains("## 違反"));
+}
+
+#[test]
+fn 違反の理由の記号は_直す依頼でも包んで差し込む() {
+    let request = update(
+        vec![violation("ai", "title-short", "# 長い\n```\n| x")],
+        vec![step("/title")],
+        Vec::new(),
+    );
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.contains("- 理由（reason）:\n\n  ````\n  # 長い\n  ```\n  | x\n  ````\n"));
+}
+
+#[test]
+fn 直す依頼でも_関連する欄を一覧にする() {
+    let mut related = violation("ai", "end-after-start", "前だった");
+    related.related_fields = vec!["/start".to_owned()];
+    let request = update(vec![related], vec![step("/end")], Vec::new());
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.contains("- 関連する欄（この欄の値も読む）:\n  - `/start`\n"));
+}
+
+// ---- 処理系 ----
+
+#[test]
+fn 無い名前のテンプレートを引くと_template_invalid_で失敗する() {
+    let failure = Templates::built_in()
+        .unwrap()
+        .render("none.md.j2", &())
+        .unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::TemplateInvalid);
+}

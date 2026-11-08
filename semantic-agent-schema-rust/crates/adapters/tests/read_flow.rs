@@ -35,6 +35,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         CreateInput {
@@ -51,6 +52,7 @@ fn validated(dir: &TestDir) -> Result<Vec<Event>, Failure> {
         &dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         ValidateInput {

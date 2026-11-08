@@ -230,13 +230,33 @@ fn resolve(root: &Path, expected: &Value) -> Value {
     }
 }
 
-/// 期待の値と実際の値が合うか。`{"$prefix": s}` は先頭の一致。
+/// 文字列の期待。`$prefix` は先頭の一致、`$contains` は含まれる文字列の一覧（すべて含む）。
+/// この2つのキーだけを持つオブジェクトが、文字列の期待である。
+fn text_agrees(map: &Map<String, Value>, text: &str) -> bool {
+    let prefix = map
+        .get("$prefix")
+        .and_then(Value::as_str)
+        .is_none_or(|prefix| text.starts_with(prefix));
+    let contained = map
+        .get("$contains")
+        .and_then(Value::as_array)
+        .is_none_or(|parts| {
+            parts
+                .iter()
+                .all(|part| text.contains(part.as_str().unwrap_or_default()))
+        });
+    prefix && contained
+}
+
+fn is_text_expectation(map: &Map<String, Value>) -> bool {
+    !map.is_empty() && map.keys().all(|key| key == "$prefix" || key == "$contains")
+}
+
+/// 期待の値と実際の値が合うか。`{"$prefix": s, "$contains": [s, ...]}` は文字列の期待。
 fn agrees(expected: &Value, actual: &Value) -> bool {
     match (expected, actual) {
-        (Value::Object(map), Value::String(text))
-            if map.len() == 1 && map.contains_key("$prefix") =>
-        {
-            text.starts_with(map["$prefix"].as_str().unwrap_or_default())
+        (Value::Object(map), Value::String(text)) if is_text_expectation(map) => {
+            text_agrees(map, text)
         }
         (Value::Object(want), Value::Object(got)) => {
             want.len() == got.len()

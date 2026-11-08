@@ -84,6 +84,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         CreateInput {
@@ -97,6 +98,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &JsonPatcher,
         &mut dir.records(),
         &SystemClock,
@@ -136,6 +138,7 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &JsonPatcher,
         &mut dir.records(),
         &SystemClock,
@@ -160,6 +163,7 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         CreateInput {

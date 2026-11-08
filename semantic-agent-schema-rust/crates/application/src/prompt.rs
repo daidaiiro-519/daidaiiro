@@ -3,86 +3,51 @@
 
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, JudgedBy, Path, Pointer, PromptPair, RulePair,
-    SchemaDefinition, Verdict, Violation, convention, ids,
+    SchemaDefinition, Verdict, Violation, convention,
 };
 use serde_json::{Map, Value, json};
 
 use crate::assess::assess;
 use crate::event::Event;
 use crate::next_commands::NextCommands;
-use crate::ports::{Documents, Records, Schemas, Validator};
+use crate::ports::{Documents, PromptTexts, Records, Schemas, Validator};
+use crate::request::{JudgmentRequest, RuleSection, UpdateRequest, UpdateStep, ViolationText};
 use crate::subschema::{PromptSubschema, Resource, collect, keyword_location};
-
-/// prompt の step。作業の対象 1 件。
-#[derive(Debug, Clone, PartialEq)]
-pub enum PromptStep {
-    /// 作成：サブスキーマ 1 件。
-    Create(PromptSubschema),
-    /// 更新：値の位置と、それを指すサブスキーマの位置。
-    Update {
-        instance_location: Pointer,
-        keyword_location: String,
-    },
-    /// 判定：値の位置とサブスキーマの位置に、判定する rule の id を足したもの。
-    Judge {
-        instance_location: Pointer,
-        keyword_location: String,
-        rule: String,
-    },
-}
-
-impl PromptStep {
-    fn to_json(&self) -> Value {
-        match self {
-            PromptStep::Create(subschema) => subschema.to_json(),
-            PromptStep::Update {
-                instance_location,
-                keyword_location,
-            } => json!({
-                "instanceLocation": instance_location.as_str(),
-                "keywordLocation": keyword_location,
-            }),
-            PromptStep::Judge {
-                instance_location,
-                keyword_location,
-                rule,
-            } => json!({
-                "instanceLocation": instance_location.as_str(),
-                "keywordLocation": keyword_location,
-                "rule": rule,
-            }),
-        }
-    }
-}
 
 /// 更新の prompt が、直す対象として持つ違反 1 件。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PromptViolation {
+struct PromptViolation {
     /// 機械的な違反は違反したキーワードの位置、AI の判定の違反は rule の id。
-    pub rule: String,
-    pub instance_location: Pointer,
+    rule: String,
+    instance_location: Pointer,
     /// 違反を判定した者。
-    pub by: JudgedBy,
-    pub reason: String,
+    by: JudgedBy,
+    reason: String,
     /// 直すのに見る値の位置。AI の判定の違反は、rule の related_fields。機械的な違反は無い。
-    pub related_fields: Vec<Pointer>,
+    related_fields: Vec<Pointer>,
+}
+
+/// prompt の中身。作成は、サブスキーマごとの x-prompt と response の形。判定と更新は、AI が読む文字列。
+#[derive(Debug, Clone, PartialEq)]
+pub enum PromptBody {
+    /// 作成：x-prompt を持つサブスキーマすべてと、AI が作って渡すものが従う JSON Schema の中身。
+    Generation {
+        steps: Vec<PromptSubschema>,
+        response_schema: Value,
+    },
+    /// 判定 ・ 更新：材料を Markdown の文字列にしたもの。
+    Text(String),
 }
 
 /// AI に作業を依頼する prompt（作成 ・ 更新 ・ 判定）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prompt {
     pub path: Path,
-    pub instruction: Option<String>,
-    /// 判定する文書の内容のハッシュ。
+    /// 判定する文書の内容のハッシュ。判定の prompt だけが持つ。
     pub hash: Option<ContentHash>,
-    pub steps: Vec<PromptStep>,
-    /// 更新と判定で、steps が keywordLocation で指すサブスキーマ。
-    pub subschemas: Vec<PromptSubschema>,
-    pub violations: Vec<PromptViolation>,
-    /// AI が作って渡すものが従う JSON Schema の中身。
-    pub response_schema: Value,
     /// response を渡すコマンド行。
     pub next: String,
+    pub body: PromptBody,
 }
 
 impl Prompt {
@@ -90,54 +55,24 @@ impl Prompt {
     pub fn to_json(&self) -> Value {
         let mut object = Map::new();
         object.insert("path".to_owned(), json!(self.path.as_str()));
-        if let Some(instruction) = &self.instruction {
-            object.insert("instruction".to_owned(), json!(instruction));
-        }
         if let Some(hash) = &self.hash {
             object.insert("hash".to_owned(), json!(hash.as_str()));
         }
-        object.insert(
-            "steps".to_owned(),
-            Value::Array(self.steps.iter().map(PromptStep::to_json).collect()),
-        );
-        if !self.subschemas.is_empty() {
-            object.insert(
-                "subschemas".to_owned(),
-                Value::Array(
-                    self.subschemas
-                        .iter()
-                        .map(PromptSubschema::to_json)
-                        .collect(),
-                ),
-            );
+        match &self.body {
+            PromptBody::Generation {
+                steps,
+                response_schema,
+            } => {
+                object.insert(
+                    "steps".to_owned(),
+                    Value::Array(steps.iter().map(PromptSubschema::to_json).collect()),
+                );
+                object.insert("response".to_owned(), response_schema.clone());
+            }
+            PromptBody::Text(text) => {
+                object.insert("text".to_owned(), json!(text));
+            }
         }
-        if !self.violations.is_empty() {
-            let violations: Vec<Value> = self
-                .violations
-                .iter()
-                .map(|violation| {
-                    let mut item = json!({
-                        "rule": violation.rule,
-                        "instanceLocation": violation.instance_location.as_str(),
-                        "verdict": "violated",
-                        "by": violation.by.as_str(),
-                        "reason": violation.reason,
-                    });
-                    if !violation.related_fields.is_empty() {
-                        item["relatedFields"] = json!(
-                            violation
-                                .related_fields
-                                .iter()
-                                .map(Pointer::as_str)
-                                .collect::<Vec<_>>()
-                        );
-                    }
-                    item
-                })
-                .collect();
-            object.insert("violations".to_owned(), Value::Array(violations));
-        }
-        object.insert("response".to_owned(), self.response_schema.clone());
         object.insert("next".to_owned(), json!(self.next));
         Value::Object(object)
     }
@@ -219,29 +154,29 @@ pub fn generation_requested<S: Schemas>(
     }
     Ok(Event::GenerationRequested(Prompt {
         path: path.clone(),
-        instruction: None,
         hash: None,
-        steps: loaded
-            .subschemas()
-            .into_iter()
-            .map(PromptStep::Create)
-            .collect(),
-        subschemas: Vec::new(),
-        violations: Vec::new(),
-        response_schema,
         next: next_commands.create(path.as_str()),
+        body: PromptBody::Generation {
+            steps: loaded.subschemas(),
+            response_schema,
+        },
     }))
 }
 
-/// 更新の prompt を返すイベント。文書の x-prompt が当たった値の位置を steps にし、
-/// 指すサブスキーマを subschemas に 1 回ずつ置く。
+/// 更新の prompt を返すイベント。文書の x-prompt が当たった値の位置を、直す位置にする。
 /// 直す対象の違反（`machine` の機械的な違反と、記録の AI の判定で violated のもの）があれば、
-/// その位置だけを steps にし、違反の理由を violations に載せる。違反していない位置は steps に入れない。
-pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records>(
+/// その位置だけを直す位置にし、違反の理由を載せる。違反していない位置は入れない。
+/// 位置 ・ 違反 ・ rule は、材料（[`UpdateRequest`]）にして、`texts` が text にする。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "port を generics の引数で受ける規則のため、port が増えると引数が増える"
+)]
+pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: PromptTexts>(
     documents: &D,
     validator: &V,
     schemas: &S,
     records: &R,
+    texts: &T,
     path: &Path,
     machine: &[Violation],
     next_commands: &NextCommands,
@@ -330,29 +265,86 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records>(
     // 評価の順に依らず、値の位置 → サブスキーマの位置の順に並べる。
     steps.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
     let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
-    let patch = schemas.definition(ids::PATCH)?;
-    let response_schema = Resource::parse(&patch)?.value;
-    let instruction = if violations.is_empty() {
-        "直す依頼。path のファイルを読み、steps の instanceLocation の値を、keywordLocation で subschemas から引く x-prompt に従って直す。x-prompt を満たす JSON Patch を response の形で作り、next（直しの適用）を実行する"
-    } else {
-        "直す依頼。path のファイルを読み、violations の reason に従い、relatedFields があればその位置の値も見て、steps の instanceLocation の値を直す。keywordLocation で subschemas から引く x-prompt を満たす JSON Patch を response の形で作り、next（直しの適用）を実行する"
+    let request = UpdateRequest {
+        path: path.as_str().to_owned(),
+        next: next_commands.update(path.as_str()),
+        example: UpdateRequest::example_of(
+            steps.first().map_or("", |(location, _)| location.as_str()),
+        ),
+        steps: steps
+            .iter()
+            .map(|(location, keyword)| UpdateStep {
+                instance_location: location.as_str().to_owned(),
+                meaning: subschemas
+                    .iter()
+                    .find(|sub| sub.keyword_location() == keyword)
+                    .map_or_else(String::new, |sub| sub.meaning().to_owned()),
+            })
+            .collect(),
+        rules: update_rules(&subschemas, &steps, &violations),
+        violations: violations.iter().map(violation_text).collect(),
     };
     Ok(Event::UpdateRequested(Prompt {
         path: path.clone(),
-        instruction: Some(instruction.to_owned()),
         hash: None,
-        steps: steps
-            .into_iter()
-            .map(|(instance_location, keyword_location)| PromptStep::Update {
-                instance_location,
-                keyword_location,
-            })
-            .collect(),
-        subschemas,
-        violations,
-        response_schema,
-        next: next_commands.update(path.as_str()),
+        next: request.next.clone(),
+        body: PromptBody::Text(texts.update_request(&request)?),
     }))
+}
+
+fn violation_text(violation: &PromptViolation) -> ViolationText {
+    ViolationText {
+        rule: violation.rule.clone(),
+        instance_location: violation.instance_location.as_str().to_owned(),
+        by: violation.by.as_str().to_owned(),
+        reason: violation.reason.clone(),
+        related_fields: violation
+            .related_fields
+            .iter()
+            .map(|field| field.as_str().to_owned())
+            .collect(),
+    }
+}
+
+/// 直すときに守る rule の節。AI の判定の違反があれば、その rule だけ（違反の位置を添える）。
+/// 違反が無ければ、直す位置を指すサブスキーマが持つ rule すべて（その位置を添える）。
+fn update_rules(
+    subschemas: &[PromptSubschema],
+    steps: &[(Pointer, String)],
+    violations: &[PromptViolation],
+) -> Vec<RuleSection> {
+    let mut sections: Vec<RuleSection> = Vec::new();
+    let mut add = |sub: &PromptSubschema, rule: &Value, location: &Pointer| {
+        let id = rule.get("id").and_then(Value::as_str).unwrap_or_default();
+        let index = match sections.iter().position(|section| section.id == id) {
+            Some(index) => index,
+            None => {
+                sections.push(RuleSection::from_rule(rule, sub.meaning()));
+                sections.len() - 1
+            }
+        };
+        sections[index].add_location(location);
+    };
+    if violations.is_empty() {
+        for (location, keyword) in steps {
+            if let Some(sub) = subschemas
+                .iter()
+                .find(|sub| sub.keyword_location() == keyword)
+            {
+                sub.rules().iter().for_each(|rule| add(sub, rule, location));
+            }
+        }
+    } else {
+        for violation in violations.iter().filter(|v| v.by == JudgedBy::Ai) {
+            let found = subschemas
+                .iter()
+                .find_map(|sub| sub.rule(&violation.rule).map(|rule| (sub, rule)));
+            if let Some((sub, rule)) = found {
+                add(sub, rule, &violation.instance_location);
+            }
+        }
+    }
+    sections
 }
 
 /// 違反した値を指すサブスキーマの位置。スキーマの検査の違反は、違反したキーワードの位置。
@@ -392,10 +384,11 @@ fn enclosing_subschema(all: &[PromptSubschema], location: &str) -> Option<String
     }
 }
 
-/// 判定の prompt。`unjudged` の組（rule の id と値の位置）ごとに step を 1 つ持つ。
-/// 判定する文書の内容のハッシュを写す。response は judgment-response のスキーマ。
-pub fn judgment_prompt<S: Schemas>(
-    schemas: &S,
+/// 判定の prompt。`unjudged` の組（rule の id と値の位置）を、rule ごとの節にまとめる。
+/// 判定する文書の内容のハッシュを写す。組 ・ rule ・ 例は、材料（[`JudgmentRequest`]）にして、`texts` が text にする。
+/// `carried` は、判定済みで値が変わらず、記録の判定を引き継いでいる組の数。
+pub fn judgment_prompt<T: PromptTexts>(
+    texts: &T,
     path: &Path,
     hash: &ContentHash,
     subschemas: &[PromptSubschema],
@@ -403,65 +396,59 @@ pub fn judgment_prompt<S: Schemas>(
     carried: usize,
     next_commands: &NextCommands,
 ) -> Result<Prompt, Failure> {
-    let steps = unjudged
-        .iter()
-        .map(|pair| {
-            let owner = subschemas
-                .iter()
-                .find(|subschema| subschema.has_rule(pair.rule_id()))
-                .ok_or_else(|| {
-                    Failure::new(
-                        ErrorCode::ConventionViolation,
-                        pair.rule_id(),
-                        format!(
-                            "rule {} を持つサブスキーマが、具体スキーマに見つからない",
-                            pair.rule_id()
-                        ),
-                        "具体スキーマの x-prompt の rules に、その id の rule を書く",
-                    )
-                })?;
-            Ok(PromptStep::Judge {
-                instance_location: pair.instance_location().clone(),
-                keyword_location: owner.keyword_location().to_owned(),
-                rule: pair.rule_id().to_owned(),
-            })
-        })
-        .collect::<Result<Vec<PromptStep>, Failure>>()?;
-    let used = referenced(
-        subschemas,
-        steps.iter().filter_map(|step| match step {
-            PromptStep::Judge {
-                keyword_location, ..
-            } => Some(keyword_location.as_str()),
-            PromptStep::Create(_) | PromptStep::Update { .. } => None,
-        }),
-    );
-    let response_schema = Resource::parse(&schemas.definition(ids::JUDGMENT_RESPONSE)?)?.value;
+    let mut rules: Vec<RuleSection> = Vec::new();
+    for pair in unjudged {
+        let found = subschemas.iter().find_map(|subschema| {
+            subschema
+                .rule(pair.rule_id())
+                .map(|rule| (subschema.meaning(), rule))
+        });
+        let (meaning, rule) = found.ok_or_else(|| {
+            Failure::new(
+                ErrorCode::ConventionViolation,
+                pair.rule_id(),
+                format!(
+                    "rule {} を持つサブスキーマが、具体スキーマに見つからない",
+                    pair.rule_id()
+                ),
+                "具体スキーマの x-prompt の rules に、その id の rule を書く",
+            )
+        })?;
+        let index = match rules
+            .iter()
+            .position(|section| section.id == pair.rule_id())
+        {
+            Some(index) => index,
+            None => {
+                rules.push(RuleSection::from_rule(rule, meaning));
+                rules.len() - 1
+            }
+        };
+        rules[index].add_location(pair.instance_location());
+    }
+    let next = next_commands.judge(path.as_str());
+    let example = unjudged.first().map_or_else(String::new, |pair| {
+        JudgmentRequest::example_of(
+            hash.as_str(),
+            pair.rule_id(),
+            pair.instance_location().as_str(),
+        )
+    });
+    let request = JudgmentRequest {
+        path: path.as_str().to_owned(),
+        hash: hash.as_str().to_owned(),
+        next: next.clone(),
+        pair_count: unjudged.len(),
+        carried,
+        rules,
+        example,
+    };
     Ok(Prompt {
         path: path.clone(),
-        instruction: Some(judgment_instruction(carried)),
         hash: Some(hash.clone()),
-        steps,
-        subschemas: used,
-        violations: Vec::new(),
-        response_schema,
-        next: next_commands.judge(path.as_str()),
+        next,
+        body: PromptBody::Text(texts.judgment_request(&request)?),
     })
-}
-
-/// 判定の依頼の instruction。`carried` は、判定済みで値が変わらず、記録の判定を引き継いでいる組の数。
-/// 引き継いでいる組は steps に入らないので、1 以上のときだけその旨を足す。
-fn judgment_instruction(carried: usize) -> String {
-    let mut text = String::from(
-        "判定の依頼。path のファイルを読み、steps の rule と instanceLocation の組ごとに、keywordLocation で subschemas から引く x-prompt の rules の check に照らして判定する。",
-    );
-    if carried > 0 {
-        text.push_str("判定済みで値が変わっていない組は含めない（引き継いでいる）。");
-    }
-    text.push_str(
-        "hash を写し、組ごとに judgment を 1 つ持つ response を作り、next（判定の記録）を実行する",
-    );
-    text
 }
 
 /// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。

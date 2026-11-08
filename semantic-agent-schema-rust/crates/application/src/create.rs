@@ -9,7 +9,7 @@ use crate::assess::{assess, judgment_event};
 use crate::commit::{commit, violations_failure};
 use crate::event::{Event, WriteResult};
 use crate::next_commands::NextCommands;
-use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
 use crate::prompt::schema_id_of;
 
 /// 作成の入力。
@@ -41,10 +41,11 @@ pub(crate) fn operation_id(kind: OperationKind, sequence: u64) -> Result<Operati
 /// 成功：path に文書が在る。ハッシュは内容から決まる。機械的な検証を通っている。作法を確かめた Write で書く。
 /// 記録に意図と確定が残る。判定を求める組があれば、判定の prompt を持つイベントも返す。
 /// 失敗：path に文書は作られない。通し番号も使わない。path に文書が在れば `file_exists`、検証に通らなければ `schema_violation`。
-pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+pub fn create<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
     documents: &mut D,
     validator: &V,
     schemas: &S,
+    texts: &T,
     records: &mut R,
     clock: &C,
     input: CreateInput,
@@ -64,7 +65,7 @@ pub fn create<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(schemas, &document, &assessment, &input.next_commands)?;
+    let request = judgment_event(texts, &document, &assessment, &input.next_commands)?;
     let conformance = convention::check(document, &[])?;
     // まだ無いファイルの内容として、空の内容のハッシュを期待値にする。
     let write = Write::new(conformance, ContentHash::of(&[]));

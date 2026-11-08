@@ -27,6 +27,7 @@ use crate::inbound::cli::{self, Command, Invocation, ValueSource};
 use crate::inbound::help::help_event;
 use crate::output::Output;
 use crate::patcher::JsonPatcher;
+use crate::prompt_texts::MarkdownTexts;
 use crate::recordstore::RecordStore;
 use crate::rejection::rejection_for;
 use crate::schemacheck::SchemaCheck;
@@ -393,6 +394,7 @@ fn execute<R: Read, W: Write>(
             json,
         } => {
             let check = schemas_of(&workspace, schemas)?;
+            let texts = MarkdownTexts::new()?;
             let content = value_of(json, stdin, "--json")?;
             if let Some(schema_id) = schema_id_of_bytes(content.as_bytes()) {
                 verify_concrete(&workspace, &check, schemas, &schema_id)?;
@@ -402,6 +404,7 @@ fn execute<R: Read, W: Write>(
                 &mut documents.clone(),
                 &check,
                 &check,
+                &texts,
                 &mut records,
                 &SystemClock,
                 CreateInput {
@@ -428,6 +431,7 @@ fn execute<R: Read, W: Write>(
             patch,
         } => {
             let check = schemas_of(&workspace, schemas)?;
+            let texts = MarkdownTexts::new()?;
             let text = value_of(patch, stdin, "--patch")?;
             check_argument(&check, "--patch", &text, ids::PATCH)?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
@@ -440,6 +444,7 @@ fn execute<R: Read, W: Write>(
                 &mut documents.clone(),
                 &check,
                 &check,
+                &texts,
                 &JsonPatcher,
                 &mut records,
                 &SystemClock,
@@ -454,6 +459,7 @@ fn execute<R: Read, W: Write>(
         }
         Command::SemanticUpdate { path, schemas } => {
             let check = schemas_of(&workspace, schemas)?;
+            let texts = MarkdownTexts::new()?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
             let violations = current_violations(&documents, &check, path)?;
             let records = open_records(&workspace)?;
@@ -462,6 +468,7 @@ fn execute<R: Read, W: Write>(
                 &check,
                 &check,
                 &records,
+                &texts,
                 path,
                 &violations,
                 &next_commands(schemas),
@@ -470,6 +477,7 @@ fn execute<R: Read, W: Write>(
         }
         Command::Validate { paths, schemas } => {
             let check = schemas_of(&workspace, schemas)?;
+            let texts = MarkdownTexts::new()?;
             let mut records = open_records(&workspace)?;
             let mut violated = false;
             for path in paths {
@@ -478,6 +486,7 @@ fn execute<R: Read, W: Write>(
                     &documents,
                     &check,
                     &check,
+                    &texts,
                     &mut records,
                     &SystemClock,
                     ValidateInput {
@@ -518,12 +527,14 @@ fn execute<R: Read, W: Write>(
         }
         Command::SemanticValidate { path, schemas, .. } => {
             let check = schemas_of(&workspace, schemas)?;
+            let texts = MarkdownTexts::new()?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
             let mut records = open_records(&workspace)?;
             let events = validate(
                 &documents,
                 &check,
                 &check,
+                &texts,
                 &mut records,
                 &SystemClock,
                 ValidateInput {

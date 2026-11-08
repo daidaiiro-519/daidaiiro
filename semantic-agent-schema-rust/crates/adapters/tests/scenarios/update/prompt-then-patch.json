@@ -24,52 +24,14 @@
           "/event": "update_requested",
           "/prompt/path": "memo.json",
           "/prompt/next": "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'",
-          "/prompt/response/$id": "urn:semantic-agent-schema:patch:v1",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "",
-              "keywordLocation": "#"
-            },
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title"
-            }
-          ],
-          "/prompt/subschemas": [
-            {
-              "keywordLocation": "#",
-              "title": "メモ",
-              "description": "会議のメモ",
-              "x-prompt": {
-                "meaning": "会議のメモ1件",
-                "when": "会議が終わり、メモを残すとき",
-                "rules": []
-              }
-            },
-            {
-              "keywordLocation": "#/properties/title",
-              "title": "題名",
-              "x-prompt": {
-                "meaning": "メモの題名",
-                "when": "メモを書くとき",
-                "rules": [
-                  {
-                    "id": "title-short",
-                    "rule": "20 文字以内で書く",
-                    "why": "一覧で読める長さにする",
-                    "check": "20 文字以内か",
-                    "related_fields": [],
-                    "bad": [],
-                    "good": [
-                      {
-                        "value": "定例会議"
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          ]
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 直す位置\n",
+              "- （空） の欄の意味（meaning）: ",
+              "- `/title` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     },

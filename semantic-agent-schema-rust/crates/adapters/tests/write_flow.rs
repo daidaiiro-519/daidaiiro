@@ -40,6 +40,7 @@ fn create_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         CreateInput {
@@ -58,6 +59,7 @@ fn update_memo(
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &JsonPatcher,
         &mut dir.records(),
         &SystemClock,
@@ -238,6 +240,7 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
             &dir.schemas(),
             &dir.schemas(),
             &dir.records(),
+            &dir.texts(),
             &path(),
             &[violation],
             &next_commands(),
@@ -261,6 +264,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         &dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
+        &dir.texts(),
         &mut dir.records(),
         &SystemClock,
         ValidateInput {

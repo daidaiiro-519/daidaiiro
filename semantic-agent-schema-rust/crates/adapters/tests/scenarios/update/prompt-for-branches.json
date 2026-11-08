@@ -31,36 +31,17 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "",
-              "keywordLocation": "#"
-            },
-            {
-              "instanceLocation": "",
-              "keywordLocation": "#/then"
-            },
-            {
-              "instanceLocation": "/due",
-              "keywordLocation": "#/properties/due"
-            },
-            {
-              "instanceLocation": "/due",
-              "keywordLocation": "#/properties/due/oneOf/0"
-            },
-            {
-              "instanceLocation": "/place",
-              "keywordLocation": "#/properties/place"
-            },
-            {
-              "instanceLocation": "/style",
-              "keywordLocation": "#/properties/style"
-            },
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title"
-            }
-          ]
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 直す位置\n",
+              "- （空） の欄の意味（meaning）: ",
+              "- `/due` の欄の意味（meaning）: ",
+              "- `/place` の欄の意味（meaning）: ",
+              "- `/style` の欄の意味（meaning）: ",
+              "- `/title` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     },
@@ -76,32 +57,16 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "",
-              "keywordLocation": "#"
-            },
-            {
-              "instanceLocation": "",
-              "keywordLocation": "#/else"
-            },
-            {
-              "instanceLocation": "/due",
-              "keywordLocation": "#/properties/due"
-            },
-            {
-              "instanceLocation": "/due",
-              "keywordLocation": "#/properties/due/oneOf/1"
-            },
-            {
-              "instanceLocation": "/style",
-              "keywordLocation": "#/properties/style"
-            },
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title"
-            }
-          ]
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 直す位置\n",
+              "- （空） の欄の意味（meaning）: ",
+              "- `/due` の欄の意味（meaning）: ",
+              "- `/style` の欄の意味（meaning）: ",
+              "- `/title` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     }

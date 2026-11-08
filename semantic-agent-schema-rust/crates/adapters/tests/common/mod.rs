@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use semantic_agent_schema_adapters::documents::FsDocuments;
+use semantic_agent_schema_adapters::prompt_texts::MarkdownTexts;
 use semantic_agent_schema_adapters::recordstore::RecordStore;
 use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 
@@ -41,6 +42,10 @@ impl TestDir {
 
     pub fn schemas(&self) -> SchemaCheck {
         SchemaCheck::from_directory(&self.0.join("schemas")).unwrap()
+    }
+
+    pub fn texts(&self) -> MarkdownTexts {
+        MarkdownTexts::new().unwrap()
     }
 
     pub fn documents(&self) -> FsDocuments {

@@ -9,7 +9,7 @@ use crate::commit::{commit, violations_failure};
 use crate::create::operation_id;
 use crate::event::{Event, WriteResult};
 use crate::next_commands::NextCommands;
-use crate::ports::{Clock, Documents, Patcher, Records, Schemas, Validator};
+use crate::ports::{Clock, Documents, Patcher, PromptTexts, Records, Schemas, Validator};
 use crate::prompt::{not_found, schema_id_of};
 
 /// 更新の入力。
@@ -29,10 +29,23 @@ pub struct UpdateInput {
 /// 成功：文書は差分を適用した内容になる。ハッシュは新しい内容から決まる。変更の 1 件が位置ごとに記録される。
 /// 内容は機械的な検証を通っている。
 /// 失敗：`expected` が現在のハッシュと違えば `hash_mismatch` で、文書は変わらない。
-pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C: Clock>(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "port を generics の引数で受ける規則のため、port が増えると引数が増える"
+)]
+pub fn update<
+    D: Documents,
+    V: Validator,
+    S: Schemas,
+    T: PromptTexts,
+    P: Patcher,
+    R: Records,
+    C: Clock,
+>(
     documents: &mut D,
     validator: &V,
     schemas: &S,
+    texts: &T,
     patcher: &P,
     records: &mut R,
     clock: &C,
@@ -51,7 +64,7 @@ pub fn update<D: Documents, V: Validator, S: Schemas, P: Patcher, R: Records, C:
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(schemas, &document, &assessment, &input.next_commands)?;
+    let request = judgment_event(texts, &document, &assessment, &input.next_commands)?;
     let conformance = convention::check(document, &[])?;
     let write = Write::new(conformance, input.expected.clone());
     // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。

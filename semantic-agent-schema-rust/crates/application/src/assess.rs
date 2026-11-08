@@ -9,7 +9,7 @@ use semantic_agent_schema_domain::{
 
 use crate::event::{Event, VerdictCounts};
 use crate::next_commands::NextCommands;
-use crate::ports::{Records, Schemas, Validator};
+use crate::ports::{PromptTexts, Records, Schemas, Validator};
 use crate::prompt::{Loaded, judgment_prompt};
 use crate::subschema::PromptSubschema;
 
@@ -98,14 +98,14 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
 }
 
 /// 判定を求める組があれば、判定の prompt を持つイベントを返す。
-pub(crate) fn judgment_event<S: Schemas>(
-    schemas: &S,
+pub(crate) fn judgment_event<T: PromptTexts>(
+    texts: &T,
     document: &Document,
     assessment: &Assessment,
     next_commands: &NextCommands,
 ) -> Result<Option<Event>, Failure> {
     judgment_request(
-        schemas,
+        texts,
         document,
         &assessment.subschemas,
         &assessment.unjudged,
@@ -119,8 +119,8 @@ pub(crate) fn judgment_event<S: Schemas>(
 }
 
 /// `unjudged` の組があれば、判定の prompt を持つイベントを返す。`carried` は記録の判定を引き継いでいる組の数、`counts` はイベントに載せる件数。
-pub(crate) fn judgment_request<S: Schemas>(
-    schemas: &S,
+pub(crate) fn judgment_request<T: PromptTexts>(
+    texts: &T,
     document: &Document,
     subschemas: &[PromptSubschema],
     unjudged: &[RulePair],
@@ -132,7 +132,7 @@ pub(crate) fn judgment_request<S: Schemas>(
         return Ok(None);
     }
     let prompt = judgment_prompt(
-        schemas,
+        texts,
         document.path(),
         document.hash(),
         subschemas,

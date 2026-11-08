@@ -47,24 +47,19 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "/end",
-              "keywordLocation": "#/properties/end"
-            }
-          ],
-          "/prompt/violations": [
-            {
-              "rule": "end-after-start",
-              "instanceLocation": "/end",
-              "verdict": "violated",
-              "by": "ai",
-              "reason": "rule の check に照らした",
-              "relatedFields": [
-                "/start"
-              ]
-            }
-          ]
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 違反（1 件）",
+              "### 1. `/end`\n",
+              "- 判定した者: AI の判定\n",
+              "- 違反した rule: `end-after-start`\n",
+              "- 理由（reason）: `rule の check に照らした`\n",
+              "- 関連する欄（この欄の値も読む）:\n  - `/start`\n",
+              "## 直す位置\n",
+              "- `/end` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     }

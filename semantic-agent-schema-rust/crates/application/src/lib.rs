@@ -12,6 +12,7 @@ mod event;
 mod next_commands;
 pub mod ports;
 mod prompt;
+mod request;
 mod semantic_validate;
 mod subschema;
 mod supporting;
@@ -24,8 +25,10 @@ pub use assess::machine_violations;
 pub use create::{CreateInput, create};
 pub use event::{Event, Rejection, VerdictCounts, WriteResult};
 pub use next_commands::NextCommands;
-pub use prompt::{
-    Prompt, PromptStep, PromptViolation, generation_requested, judgment_prompt, update_requested,
+pub use prompt::{Prompt, PromptBody, generation_requested, judgment_prompt, update_requested};
+pub use request::{
+    ExampleText, JudgmentRequest, RelatedValue, RuleSection, UpdateRequest, UpdateStep,
+    ViolationText,
 };
 pub use semantic_validate::{JudgmentResponse, SemanticValidateInput, semantic_validate};
 pub use subschema::PromptSubschema;

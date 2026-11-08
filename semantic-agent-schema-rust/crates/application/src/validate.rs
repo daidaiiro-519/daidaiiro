@@ -6,7 +6,7 @@ use crate::assess::{Assessment, assess, judgment_request, machine_violations};
 use crate::create::operation_id;
 use crate::event::Event;
 use crate::next_commands::NextCommands;
-use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
 use crate::prompt::{not_found, schema_id_of};
 use crate::validation_report::{Identity, build_report};
 
@@ -25,10 +25,11 @@ pub struct ValidateInput {
 /// 判定の prompt を持つ judgment_requested も返す。文書は変わらない。
 /// 失敗：文書は変わらない。文書が無ければ `file_not_found`。
 /// 機械的な違反は失敗でなく結果で、validated の違反と件数に載る。
-pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
     documents: &D,
     validator: &V,
     schemas: &S,
+    texts: &T,
     records: &mut R,
     clock: &C,
     input: ValidateInput,
@@ -77,7 +78,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
         &input.next_commands,
     );
     let request = judgment_request(
-        schemas,
+        texts,
         &document,
         &subschemas,
         &result.unjudged_pairs,

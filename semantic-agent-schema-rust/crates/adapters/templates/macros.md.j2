@@ -1,0 +1,86 @@
+{#- 差し込みの共通のマクロ。スキーマ由来の値（rule の文 ・ 例 ・ reason ・ 文書の値など）は、必ずこのマクロを通して差し込む。
+    Markdown の見出し ・ 表 ・ 一覧 ・ コード枠を、値の中の記号（# | ` 改行 {{）で崩さないため。
+    値を囲む `（バッククォート）の数は、値の中の連続するバッククォートの最長より 1 つ多くする。
+    マクロは minijinja の組み込みだけで書く。関数 ・ フィルターは足さない。 -#}
+
+{%- macro ticks(v, f) -%}
+{%- if f in v -%}{{ ticks(v, f ~ "`") }}{%- else -%}{{ f }}{%- endif -%}
+{%- endmacro -%}
+
+{#- 1 行のインラインコード。改行は空白 1 つにする（行の中や見出しに差し込むとき）。 -#}
+{%- macro code(value) -%}
+{%- set v = value | replace("\r\n", " ") | replace("\n", " ") | replace("\r", " ") -%}
+{%- if v | length == 0 -%}（空）
+{%- else -%}
+{%- set t = ticks(v, "`") -%}
+{%- set pad = " " if (v[0] in ["`", " "] or v[-1] in ["`", " "]) else "" -%}
+{{ t }}{{ pad }}{{ v }}{{ pad }}{{ t }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- 複数行を含む値のコード枠。囲みのバッククォートは 3 つ以上で、値の中の最長より 1 つ多くする。 -#}
+{%- macro fence(v, lang) -%}
+{%- set t = ticks(v, "```") -%}
+{{ t }}{{ lang }}
+{{ v }}
+{{ t }}
+{%- endmacro -%}
+
+{#- ラベルつきの一覧の 1 項目。1 行ならインラインコード、改行を含むなら項目の中のコード枠にする。 -#}
+{%- macro entry(label, v) -%}
+{%- if "\n" in v or "\r" in v -%}
+- {{ label }}:
+
+{{ fence(v, "") | indent(2, true) }}
+{%- else -%}
+- {{ label }}: {{ code(v) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- ラベルの無い一覧の 1 項目。 -#}
+{%- macro bullet(v) -%}
+{%- if "\n" in v or "\r" in v -%}
+-
+
+{{ fence(v, "") | indent(2, true) }}
+{%- else -%}
+- {{ code(v) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- rule の例の一覧。value は JSON の値を 1 行にした文字列で、related は例のときの関連する欄の値。 -#}
+{%- macro examples(label, list) -%}
+- {{ label }}:
+{% for ex in list %}
+  - {{ code(ex.value) }}
+{% for rel in ex.related %}
+    - related: {{ code(rel.pointer) }} = {{ code(rel.value) }}
+{% endfor %}
+{% endfor %}
+{%- endmacro -%}
+
+{#- rule 1 件の説明（rule の文 ・ 理由 ・ 確かめること ・ 欄の意味（with_meaning のとき）・ 位置 ・ 関連する欄 ・ 例）。 -#}
+{%- macro rule_section(r, with_meaning) -%}
+{{ entry("rule", r.rule) }}
+{{ entry("理由（why）", r.why) }}
+{{ entry("確かめること（check）", r.check) }}
+{% if with_meaning %}
+{{ entry("この欄の意味（meaning）", r.meaning) }}
+{% endif %}
+- 対象の位置（{{ r.locations | length }} 件）:
+{% for l in r.locations %}
+  {{ bullet(l) | indent(2) }}
+{% endfor %}
+{% if r.related_fields %}
+- 関連する欄（related_fields。この欄の値も読む）:
+{% for f in r.related_fields %}
+  {{ bullet(f) | indent(2) }}
+{% endfor %}
+{% endif %}
+{% if r.good %}
+{{ examples("満たす例（good）", r.good) | trim }}
+{% endif %}
+{% if r.bad %}
+{{ examples("違反する例（bad）", r.bad) | trim }}
+{% endif %}
+{%- endmacro -%}

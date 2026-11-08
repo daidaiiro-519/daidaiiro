@@ -50,6 +50,7 @@ fn run_validate(world: &mut World) -> Result<Vec<Event>, Failure> {
         &world.documents,
         &world.validator,
         &world.schemas,
+        &world.texts,
         &mut world.records,
         &world.clock,
         ValidateInput {

@@ -10,7 +10,8 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Value, json};
 
-use crate::ports::{Clock, Documents, Patched, Patcher, Records, Schemas, Validator};
+use crate::ports::{Clock, Documents, Patched, Patcher, PromptTexts, Records, Schemas, Validator};
+use crate::{JudgmentRequest, UpdateRequest};
 
 fn injected(what: &str) -> Failure {
     Failure::new(
@@ -388,11 +389,34 @@ pub fn title_target(content: &[u8]) -> JudgmentTarget {
         .clone()
 }
 
+/// 材料を JSON の文字列にして返す PromptTexts。文面でなく、渡された材料を確かめるために使う。
+#[derive(Debug, Default)]
+pub struct JsonTexts;
+
+impl PromptTexts for JsonTexts {
+    fn judgment_request(&self, request: &JudgmentRequest) -> Result<String, Failure> {
+        Ok(serde_json::to_string(request).unwrap_or_default())
+    }
+
+    fn update_request(&self, request: &UpdateRequest) -> Result<String, Failure> {
+        Ok(serde_json::to_string(request).unwrap_or_default())
+    }
+}
+
+/// 材料を text に直した JSON の値。
+pub fn material(prompt_json: &Value) -> Value {
+    prompt_json["text"]
+        .as_str()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or(Value::Null)
+}
+
 /// ユースケースに渡す port の一式。
 pub struct World {
     pub documents: MemDocuments,
     pub validator: StubValidator,
     pub schemas: MemSchemas,
+    pub texts: JsonTexts,
     pub patcher: StubPatcher,
     pub records: MemRecords,
     pub clock: FixedClock,
@@ -424,6 +448,7 @@ impl World {
                 pairs: vec![title_pair()],
             },
             schemas,
+            texts: JsonTexts,
             patcher: StubPatcher(Err(injected("patch を決めていない"))),
             records: MemRecords::default(),
             clock: FixedClock(Timestamp(1_700_000_000)),

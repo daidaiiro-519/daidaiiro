@@ -119,23 +119,16 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "/properties/$schema/const",
-              "keywordLocation": "#"
-            },
-            {
-              "instanceLocation": "/properties/end/x-prompt/rules/0/related_fields",
-              "keywordLocation": "#/$defs/keywords/properties/x-prompt/properties/rules/items"
-            },
-            {
-              "instanceLocation": "/properties/start/x-prompt/rules/0/id",
-              "keywordLocation": "#/$defs/keywords/properties/x-prompt/properties/rules/items"
-            }
-          ],
-          "/prompt/subschemas/0/keywordLocation": "#",
-          "/prompt/subschemas/1/keywordLocation": "#/$defs/keywords/properties/x-prompt/properties/rules/items",
-          "/prompt/violations/1/instanceLocation": "/properties/end/x-prompt/rules/0/related_fields"
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "### 2. `/properties/end/x-prompt/rules/0/related_fields`\n",
+              "## 直す位置\n",
+              "- `/properties/$schema/const` の欄の意味（meaning）: ",
+              "- `/properties/end/x-prompt/rules/0/related_fields` の欄の意味（meaning）: ",
+              "- `/properties/start/x-prompt/rules/0/id` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     }

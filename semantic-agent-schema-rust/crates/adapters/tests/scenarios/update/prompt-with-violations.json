@@ -37,24 +37,18 @@
       "events": [
         {
           "/event": "update_requested",
-          "/prompt/violations": [
-            {
-              "rule": "urn:example:memo:v1#/properties/title/minLength",
-              "instanceLocation": "/title",
-              "verdict": "violated",
-              "by": "machine",
-              "reason": "minLength: got 0, want 1"
-            }
-          ],
-          "/prompt/response/$id": "urn:semantic-agent-schema:patch:v1",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title"
-            }
-          ],
-          "/prompt/subschemas/0/keywordLocation": "#/properties/title",
-          "/prompt/instruction": "直す依頼。path のファイルを読み、violations の reason に従い、relatedFields があればその位置の値も見て、steps の instanceLocation の値を直す。keywordLocation で subschemas から引く x-prompt を満たす JSON Patch を response の形で作り、next（直しの適用）を実行する"
+          "/prompt/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 違反（1 件）",
+              "### 1. `/title`\n",
+              "- 判定した者: 機械的な検証\n",
+              "- 違反したキーワードの位置: `urn:example:memo:v1#/properties/title/minLength`\n",
+              "- 理由（reason）: `minLength: got 0, want 1`\n",
+              "## 直す位置\n",
+              "- `/title` の欄の意味（meaning）: "
+            ]
+          }
         }
       ]
     },

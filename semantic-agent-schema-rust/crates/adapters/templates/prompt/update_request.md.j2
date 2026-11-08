@@ -1,0 +1,47 @@
+{% from "macros.md.j2" import code, fence, entry, bullet, rule_section %}
+# 直す依頼（update request）
+
+読む文書は {{ code(path) }} である。{% if violations %}文書を読み、下の違反を直す。{% else %}文書を読み、下の位置の値を、欄の意味と rule に従って直す。{% endif %}直しは JSON Patch で作って渡す。
+
+{% if violations %}
+## 違反（{{ violations | length }} 件）
+
+{% for v in violations %}
+### {{ loop.index }}. {{ code(v.instance_location) }}
+
+- 判定した者: {{ "AI の判定" if v.by == "ai" else "機械的な検証" }}
+{{ entry("違反した rule" if v.by == "ai" else "違反したキーワードの位置", v.rule) }}
+{{ entry("理由（reason）", v.reason) }}
+{% if v.related_fields %}
+- 関連する欄（この欄の値も読む）:
+{% for f in v.related_fields %}
+  {{ bullet(f) | indent(2) }}
+{% endfor %}
+{% endif %}
+
+{% endfor %}
+{% endif %}
+## 直す位置
+
+{% for s in steps %}
+{{ entry(code(s.instance_location) ~ " の欄の意味（meaning）", s.meaning) }}
+{% endfor %}
+
+{% for r in rules %}
+## 確かめること: {{ code(r.id) }}
+
+{{ rule_section(r, false) | trim }}
+
+{% endfor %}
+## 返し方
+
+1. 直す位置の値を、上の理由 ・ rule の確かめること（check） ・ 例に合わせて直す。
+2. JSON Patch（RFC 6902）の配列を作る。`path` は直す位置の JSON Pointer にする。
+
+JSON Patch の最小の例（先頭の位置を使った 1 件）:
+
+{{ fence(example, "json") }}
+
+実行するコマンド（`<…>` の所に JSON Patch を入れる）:
+
+{{ fence(next, "sh") }}

@@ -2,12 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:semantic-agent-schema:prompt:v1",
   "title": "prompt",
-  "description": "semantic <ユースケース> でコマンドが Concrete の x-prompt から作って AI に返すもの。JSON ドキュメントの内容は貼らず、path で渡す。作成は steps のサブスキーマごとの x-prompt に従って JSON ドキュメントを生成する。更新と判定は、steps の instanceLocation と、keywordLocation で subschemas から引く x-prompt に従う。response の形の JSON Schema に従う response を作り、next を実行する。",
+  "description": "semantic <ユースケース> でコマンドが Concrete の x-prompt から作って AI に返すもの。JSON ドキュメントの内容は貼らず、path で渡す。作成は steps のサブスキーマごとの x-prompt に従って JSON ドキュメントを生成し、response の形の JSON Schema に従う response を作って next を実行する。更新と判定は、AI が読む Markdown の文字列 text に、すること ・ 位置 ・ rule ・ 例 ・ 返し方がすべて書いてあるので、text に従って next を実行する。",
   "type": "object",
-  "required": [
-    "response",
-    "next"
-  ],
   "additionalProperties": false,
   "properties": {
     "path": {
@@ -19,23 +15,23 @@
         "rules": []
       }
     },
-    "instruction": {
-      "description": "更新と判定の prompt で、AI がすること。JSON ドキュメントの内容は貼らないので、path のファイルを読んで直す（更新）か判定する（判定）",
+    "hash": {
+      "description": "判定の prompt で、判定する JSON ドキュメントの内容のハッシュ。text にも書いてあり、judgments の JSON にそのまま写す",
       "type": "string",
-      "minLength": 1,
+      "pattern": "^sha256:[0-9a-f]{64}$",
       "x-prompt": {
-        "meaning": "更新と判定で、AI がすること。JSON ドキュメントの内容は貼らないので、path のファイルを読んで直す（更新）か判定する（判定）",
+        "meaning": "判定する JSON ドキュメントの内容のハッシュ。text にも書いてあり、judgments の JSON にそのまま写す",
         "when": "コマンドが AI に作業を依頼するとき",
         "rules": []
       }
     },
-    "hash": {
-      "description": "判定の prompt で、判定する JSON ドキュメントの内容のハッシュ。judgments の JSON にそのまま写す",
+    "text": {
+      "description": "判定と更新の prompt で、AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（next を含む）が書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "minLength": 1,
       "x-prompt": {
-        "meaning": "判定する JSON ドキュメントの内容のハッシュ。judgments の JSON にそのまま写す",
-        "when": "コマンドが AI に作業を依頼するとき",
+        "meaning": "判定と更新で、AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
+        "when": "判定か更新の prompt を依頼されたとき",
         "rules": []
       }
     },
@@ -45,22 +41,23 @@
         "$ref": "#/$defs/step"
       },
       "x-prompt": {
-        "meaning": "AI が作る ・ 直す ・ 判定する対象の並び。1件がサブスキーマか、instance location と rule の組",
-        "when": "コマンドが AI に作業を依頼するとき",
+        "meaning": "AI が作る対象の並び。1件が x-prompt を持つサブスキーマ",
+        "when": "作成の prompt を依頼されたとき",
         "rules": []
-      }
+      },
+      "description": "作成の prompt で、AI が作る対象の並び。1件が x-prompt を持つサブスキーマ"
     },
     "response": {
-      "description": "response の形。AI が作って渡すものが従う JSON Schema の中身（作成は Concrete、更新は JSON Patch のスキーマ、判定は judgment-response のスキーマ、検索は search-response のスキーマ）",
+      "description": "作成と検索の prompt で、response の形。AI が作って渡すものが従う JSON Schema の中身（作成は Concrete、検索は search-response のスキーマ）",
       "type": "object",
       "x-prompt": {
-        "meaning": "AI が作って渡すものが従う JSON Schema の中身。作成は Concrete、更新は patch、判定は judgment-response、検索は search-response のスキーマ",
+        "meaning": "AI が作って渡すものが従う JSON Schema の中身。作成は Concrete、検索は search-response のスキーマ",
         "when": "コマンドが AI に作業を依頼するとき",
         "rules": []
       }
     },
     "next": {
-      "description": "response を渡すコマンド行。AI が埋める部分だけを <…> で空けておく",
+      "description": "response を渡すコマンド行（判定と更新は、text の返し方で使う）。AI が埋める部分だけを <…> で空けておく",
       "type": "string",
       "minLength": 1,
       "x-prompt": {
@@ -114,136 +111,11 @@
         "when": "問いで探す prompt を依頼されたとき",
         "rules": []
       }
-    },
-    "subschemas": {
-      "description": "更新と判定で、steps が keywordLocation で指すサブスキーマ。x-prompt は、ここにサブスキーマごとに1回だけ置く",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "keywordLocation"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "keywordLocation": {
-            "type": "string",
-            "pattern": "^#(/([^~/]|~[01])*)*$",
-            "x-prompt": {
-              "meaning": "サブスキーマの位置。# から始まる JSON Pointer",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "title": {
-            "type": "string",
-            "x-prompt": {
-              "meaning": "サブスキーマの title",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "description": {
-            "type": "string",
-            "x-prompt": {
-              "meaning": "サブスキーマの description",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "x-prompt": {
-            "$ref": "urn:semantic-agent-schema:vocabulary:v1#/$defs/x-prompt",
-            "x-prompt": {
-              "meaning": "サブスキーマの x-prompt。値を何として読み、どう書くか",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "更新と判定で、steps が keywordLocation で指すサブスキーマ。x-prompt は、ここにサブスキーマごとに1回だけ置く",
-        "when": "更新か判定の prompt を依頼されたとき",
-        "rules": []
-      }
-    },
-    "violations": {
-      "description": "更新で、直す対象の violated の judgment（いまの内容の、機械的な検証の違反と、記録の AI の判定の違反）。あれば steps は、その instanceLocation だけになる。違反していない位置は steps に入らない",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "rule",
-          "instanceLocation",
-          "verdict",
-          "by",
-          "reason"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "rule": {
-            "type": "string",
-            "x-prompt": {
-              "meaning": "違反した rule。機械的な違反は違反したキーワードの位置、AI の判定の違反は x-prompt の rules の id",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "instanceLocation": {
-            "type": "string",
-            "pattern": "^(/([^~/]|~[01])*)*$",
-            "x-prompt": {
-              "meaning": "JSON ドキュメントの中の位置を表す JSON Pointer",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "verdict": {
-            "const": "violated"
-          },
-          "by": {
-            "enum": [
-              "machine",
-              "ai"
-            ],
-            "x-prompt": {
-              "meaning": "違反を判定した者。machine は機械的な検証、ai は AI の判定",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "reason": {
-            "type": "string",
-            "x-prompt": {
-              "meaning": "違反の理由",
-              "when": "コマンドが AI に作業を依頼するとき",
-              "rules": []
-            }
-          },
-          "relatedFields": {
-            "description": "AI の判定の違反で、直すのに見る値の位置。rule の related_fields",
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^(/([^~/]|~[01])*)*$"
-            },
-            "x-prompt": {
-              "meaning": "違反した rule の related_fields。直すときに合わせて見る値の位置",
-              "when": "更新の prompt を、違反を直すために依頼されたとき",
-              "rules": []
-            }
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "更新で直す対象の、violated の judgment。あれば steps は、その instanceLocation になる",
-        "when": "更新の prompt を、違反を直すために依頼されたとき",
-        "rules": []
-      }
     }
   },
   "$defs": {
     "step": {
-      "description": "作成：1つのサブスキーマの keywordLocation ・ title ・ description ・ x-prompt。更新：instanceLocation と、subschemas を指す keywordLocation（violations があれば、violations の instanceLocation と、その位置のサブスキーマの keywordLocation だけ）。判定：それに加えて、判定する rule の id（rule と instance location の組1つ）",
+      "description": "作成：1つのサブスキーマの keywordLocation ・ title ・ description ・ x-prompt",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -252,15 +124,6 @@
           "pattern": "^#(/([^~/]|~[01])*)*$",
           "x-prompt": {
             "meaning": "サブスキーマの位置。# から始まる JSON Pointer",
-            "when": "コマンドが AI に作業を依頼するとき",
-            "rules": []
-          }
-        },
-        "instanceLocation": {
-          "type": "string",
-          "pattern": "^(/([^~/]|~[01])*)*$",
-          "x-prompt": {
-            "meaning": "JSON ドキュメントの中の位置を表す JSON Pointer",
             "when": "コマンドが AI に作業を依頼するとき",
             "rules": []
           }
@@ -288,57 +151,71 @@
             "when": "コマンドが AI に作業を依頼するとき",
             "rules": []
           }
-        },
-        "rule": {
-          "description": "判定の step で、判定する rule の id（x-prompt の rules の1件）",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "判定する rule の id。x-prompt の rules の1件",
-            "when": "コマンドが AI に作業を依頼するとき",
-            "rules": []
-          }
         }
       },
-      "oneOf": [
-        {
-          "required": [
-            "keywordLocation"
-          ],
-          "not": {
-            "required": [
-              "instanceLocation"
-            ]
-          }
-        },
-        {
-          "required": [
-            "instanceLocation",
-            "keywordLocation"
-          ],
-          "properties": {
-            "title": false,
-            "description": false,
-            "x-prompt": false
-          }
-        }
-      ],
       "x-prompt": {
-        "meaning": "作業の対象1件。作成はサブスキーマ、更新と判定は instance location とサブスキーマの位置、判定はそれに rule の id も持つ",
+        "meaning": "作成の対象1件。x-prompt を持つサブスキーマ",
         "when": "コマンドが AI に作業を依頼するとき",
         "rules": []
-      }
+      },
+      "required": [
+        "keywordLocation"
+      ]
     }
   },
   "oneOf": [
     {
-      "description": "作成 ・ 更新 ・ 判定：1つの JSON ドキュメントの steps",
+      "description": "作成：1つの JSON ドキュメントの steps と response",
       "required": [
         "path",
-        "steps"
+        "steps",
+        "response",
+        "next"
       ],
       "not": {
         "anyOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "hash"
+            ]
+          },
+          {
+            "required": [
+              "documents"
+            ]
+          },
+          {
+            "required": [
+              "question"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "description": "判定 ・ 更新：1つの JSON ドキュメントについて、AI が読む text",
+      "required": [
+        "path",
+        "text",
+        "next"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "steps"
+            ]
+          },
+          {
+            "required": [
+              "response"
+            ]
+          },
           {
             "required": [
               "documents"
@@ -356,7 +233,9 @@
       "description": "検索：範囲の documents と問い",
       "required": [
         "documents",
-        "question"
+        "question",
+        "response",
+        "next"
       ],
       "not": {
         "anyOf": [
@@ -369,13 +248,23 @@
             "required": [
               "steps"
             ]
+          },
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "hash"
+            ]
           }
         ]
       }
     }
   ],
   "x-prompt": {
-    "meaning": "コマンドが AI に作業を依頼するときに返す prompt。作る ・ 直す ・ 判定する ・ 探すための steps か documents と、AI が作る response の形と、続けて実行する next を持つ",
+    "meaning": "コマンドが AI に作業を依頼するときに返す prompt。作成は steps と response と next。判定と更新は、AI が読む Markdown の text と next（判定は hash も）。検索は documents と question と response と next",
     "when": "semantic <ユースケース> を実行して、作成 ・ 更新 ・ 判定 ・ 検索を AI に依頼するとき",
     "rules": []
   }

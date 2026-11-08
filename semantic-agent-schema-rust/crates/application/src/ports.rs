@@ -1,5 +1,6 @@
-//! 出ていく側のポート。引数と戻り値は、domain の型か std の型だけにする。
+//! 出ていく側のポート。引数と戻り値は、domain の型か std の型か、依頼の材料（[`JudgmentRequest`] ・ [`UpdateRequest`]。受動的なデータ）だけにする。
 
+use crate::request::{JudgmentRequest, UpdateRequest};
 use semantic_agent_schema_domain::{
     Change, Document, Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path,
     PromptPair, SchemaDefinition, Timestamp, UnconfirmedIntent, Validation, Violation, WriteIntent,
@@ -112,4 +113,14 @@ pub trait Patcher {
 /// 現在時刻。domain と application は現在時刻を読まないので、ここから受け取る。
 pub trait Clock {
     fn now(&self) -> Timestamp;
+}
+
+/// prompt の text（AI が読む Markdown の文字列）を作る。材料は依頼ごとの受動的なデータで、整形は実装が持つ。
+/// 作れなければ `template_invalid`。
+pub trait PromptTexts {
+    /// 判定の依頼の text。
+    fn judgment_request(&self, request: &JudgmentRequest) -> Result<String, Failure>;
+
+    /// 直す依頼の text。
+    fn update_request(&self, request: &UpdateRequest) -> Result<String, Failure>;
 }

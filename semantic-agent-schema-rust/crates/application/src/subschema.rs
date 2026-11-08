@@ -32,6 +32,29 @@ impl PromptSubschema {
             })
     }
 
+    /// x-prompt の meaning。
+    pub(crate) fn meaning(&self) -> &str {
+        self.x_prompt
+            .get("meaning")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    }
+
+    /// x-prompt の rules（順のまま）。
+    pub(crate) fn rules(&self) -> &[Value] {
+        self.x_prompt
+            .get("rules")
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// x-prompt の rules のうち、この id の rule。
+    pub(crate) fn rule(&self, rule_id: &str) -> Option<&Value> {
+        self.rules()
+            .iter()
+            .find(|rule| rule.get("id").and_then(Value::as_str) == Some(rule_id))
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let mut object = Map::new();
         object.insert("keywordLocation".to_owned(), json!(self.keyword_location));

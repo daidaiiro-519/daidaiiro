@@ -7,9 +7,9 @@ use semantic_agent_schema_domain::{
 };
 
 use crate::ports::{Patched, Records};
-use crate::testing::{MEMO, Stage, World, memo, title_target, unmet};
+use crate::testing::{MEMO, Stage, World, material, memo, title_target, unmet};
 use crate::{
-    CreateInput, Event, NextCommands, PromptStep, UpdateInput, create, generation_requested,
+    CreateInput, Event, NextCommands, UpdateInput, create, generation_requested,
     unconfirmed_intent_failures, update, update_requested,
 };
 
@@ -36,6 +36,7 @@ fn run_create(world: &mut World, input: CreateInput) -> Result<Vec<Event>, Failu
         &mut world.documents,
         &world.validator,
         &world.schemas,
+        &world.texts,
         &mut world.records,
         &world.clock,
         input,
@@ -56,6 +57,7 @@ fn run_update(world: &mut World, input: UpdateInput) -> Result<Vec<Event>, Failu
         &mut world.documents,
         &world.validator,
         &world.schemas,
+        &world.texts,
         &world.patcher,
         &mut world.records,
         &world.clock,
@@ -109,19 +111,10 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
     let entry = operation(&world, "create:1");
     let created = events.first().map(Event::to_json);
     let requested = events.get(1);
-    let prompt_steps = requested.map(|event| match event {
-        Event::JudgmentRequested { prompt, .. } => prompt.steps.clone(),
-        Event::GenerationRequested(_)
-        | Event::UpdateRequested(_)
-        | Event::Created(_)
-        | Event::Updated(_)
-        | Event::Validated(_)
-        | Event::Judged(_)
-        | Event::SearchRequested(_)
-        | Event::Found(_)
-        | Event::Listed(_)
-        | Event::Rejected(_) => Vec::new(),
-    });
+    let requested_json = requested.map(Event::to_json);
+    let rules = requested_json
+        .as_ref()
+        .map(|json| material(&json["prompt"])["rules"].clone());
     let problems = unmet(&[
         ("イベントは 2 件", events.len() == 2),
         (
@@ -170,12 +163,11 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
         ),
         (
             "判定を求める組が rule と位置つきで返る",
-            prompt_steps
-                == Some(vec![PromptStep::Judge {
-                    instance_location: Pointer::new("/title").unwrap(),
-                    keyword_location: "#/properties/title".to_owned(),
-                    rule: "title-short".to_owned(),
-                }]),
+            rules.as_ref().is_some_and(|rules| {
+                rules.as_array().is_some_and(|list| list.len() == 1)
+                    && rules[0]["id"] == "title-short"
+                    && rules[0]["locations"] == serde_json::json!(["/title"])
+            }),
         ),
         (
             "判定の数は判定が無い 1 件",
@@ -576,50 +568,58 @@ impl crate::ports::Schemas for ReferencingSchemas {
 }
 
 #[test]
-fn 更新の_prompt_は_x_prompt_が当たった位置を_steps_にして_サブスキーマを_subschemas_に1回ずつ置く()
-{
+fn 更新の_prompt_は_x_prompt_が当たった位置と_欄の_rule_を材料にする() {
     let world = world_with_document();
     let event = update_requested(
         &world.documents,
         &world.validator,
         &world.schemas,
         &world.records,
+        &world.texts,
         &path(),
         &[],
         &next_commands(),
     )
     .unwrap();
     let json = event.to_json();
+    let request = material(&json["prompt"]);
     let problems = unmet(&[
         (
             "event が update_requested",
             json["event"] == "update_requested",
         ),
         (
-            "steps が位置の組",
-            json["prompt"]["steps"]
-                == serde_json::json!([{"instanceLocation": "/title", "keywordLocation": "#/properties/title"}]),
-        ),
-        (
-            "subschemas が 1 件",
-            json["prompt"]["subschemas"].as_array().is_some_and(|list| {
-                list.len() == 1 && list[0]["keywordLocation"] == "#/properties/title"
+            "prompt は path ・ text ・ next だけを持つ",
+            json["prompt"].as_object().is_some_and(|object| {
+                object.keys().map(String::as_str).collect::<Vec<_>>() == ["next", "path", "text"]
             }),
         ),
         (
-            "response が patch のスキーマ",
-            json["prompt"]["response"]["$id"] == semantic_agent_schema_domain::ids::PATCH,
+            "steps が位置と欄の意味",
+            request["steps"]
+                == serde_json::json!([{"instance_location": "/title", "meaning": "メモの題名"}]),
+        ),
+        (
+            "rules が欄の rule と位置",
+            request["rules"][0]["id"] == "title-short"
+                && request["rules"][0]["locations"] == serde_json::json!(["/title"]),
         ),
         (
             "violations は無い",
-            json["prompt"].get("violations").is_none(),
+            request["violations"] == serde_json::json!([]),
+        ),
+        (
+            "next は update のコマンド行",
+            json["prompt"]["next"]
+                .as_str()
+                .is_some_and(|next| next.starts_with("semantic-agent-schema update memo.json")),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }
 
 #[test]
-fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_violations_を持つ() {
+fn 違反がある更新の_prompt_は_違反の位置だけを直す位置にして_違反を材料にする() {
     let world = world_with_document();
     let violation = semantic_agent_schema_domain::Violation::new(
         Pointer::new("/title").unwrap(),
@@ -631,31 +631,39 @@ fn 違反がある更新の_prompt_は_違反の位置だけを_steps_にして_
         &world.validator,
         &world.schemas,
         &world.records,
+        &world.texts,
         &path(),
         &[violation],
         &next_commands(),
     )
     .unwrap();
-    let json = event.to_json();
+    let request = material(&event.to_json()["prompt"]);
     let problems = unmet(&[
         (
-            "violations が 1 件",
-            json["prompt"]["violations"][0]["reason"] == "minLength: got 0, want 1",
-        ),
-        (
-            "verdict は violated",
-            json["prompt"]["violations"][0]["verdict"] == "violated",
+            "violations が機械的な違反 1 件",
+            request["violations"]
+                == serde_json::json!([{
+                    "rule": format!("{MEMO}#/properties/title/minLength"),
+                    "instance_location": "/title",
+                    "by": "machine",
+                    "reason": "minLength: got 0, want 1",
+                    "related_fields": []
+                }]),
         ),
         (
             "steps が違反の位置",
-            json["prompt"]["steps"][0]["instanceLocation"] == "/title",
+            request["steps"][0]["instance_location"] == "/title",
+        ),
+        (
+            "機械的な違反だけなので rule の節は無い",
+            request["rules"] == serde_json::json!([]),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }
 
 #[test]
-fn 記録の_ai_の違反だけを_steps_にし_理由と_related_fields_を_violations_に載せる() {
+fn 記録の_ai_の違反だけを直す位置にし_理由と_rule_の節を材料に載せる() {
     let mut world = world_with_document();
     world.records.judgments.push(
         Judgment::new(
@@ -671,34 +679,37 @@ fn 記録の_ai_の違反だけを_steps_にし_理由と_related_fields_を_vio
         &world.validator,
         &world.schemas,
         &world.records,
+        &world.texts,
         &path(),
         &[],
         &next_commands(),
     )
     .unwrap();
-    let json = event.to_json();
+    let request = material(&event.to_json()["prompt"]);
     let problems = unmet(&[
         (
             "violations は AI の違反 1 件",
-            json["prompt"]["violations"]
+            request["violations"]
                 == serde_json::json!([{
                     "rule": "title-short",
-                    "instanceLocation": "/title",
-                    "verdict": "violated",
+                    "instance_location": "/title",
                     "by": "ai",
-                    "reason": "題名が長すぎる"
+                    "reason": "題名が長すぎる",
+                    "related_fields": []
                 }]),
         ),
         (
             "steps は違反の位置だけ",
-            json["prompt"]["steps"]
-                == serde_json::json!([{"instanceLocation": "/title", "keywordLocation": "#/properties/title"}]),
+            request["steps"]
+                == serde_json::json!([{"instance_location": "/title", "meaning": "メモの題名"}]),
         ),
         (
-            "instruction の先頭が段階",
-            json["prompt"]["instruction"]
-                .as_str()
-                .is_some_and(|text| text.starts_with("直す依頼。")),
+            "rules は違反した rule の節",
+            request["rules"]
+                .as_array()
+                .is_some_and(|list| list.len() == 1)
+                && request["rules"][0]["id"] == "title-short"
+                && request["rules"][0]["locations"] == serde_json::json!(["/title"]),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());

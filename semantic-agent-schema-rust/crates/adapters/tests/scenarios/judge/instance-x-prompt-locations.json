@@ -31,31 +31,18 @@
       "events": [
         {
           "/event": "judgment_requested",
-          "/prompt/steps": [
-            {
-              "instanceLocation": "/tasks/0/name",
-              "keywordLocation": "#/properties/tasks/items/properties/name",
-              "rule": "task-verb"
-            },
-            {
-              "instanceLocation": "/tasks/1/name",
-              "keywordLocation": "#/properties/tasks/items/properties/name",
-              "rule": "task-verb"
-            },
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title",
-              "rule": "title-subject"
-            },
-            {
-              "instanceLocation": "/title",
-              "keywordLocation": "#/properties/title",
-              "rule": "title-no-date"
-            }
-          ],
-          "/prompt/subschemas/0/keywordLocation": "#/properties/tasks/items/properties/name",
-          "/prompt/subschemas/1/keywordLocation": "#/properties/title",
-          "/counts/not-judged": 4
+          "/counts/not-judged": 4,
+          "/prompt/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する組（rule と位置の組）は 4 件ある。",
+              "## `task-verb`\n",
+              "- 対象の位置（2 件）:\n  - `/tasks/0/name`\n  - `/tasks/1/name`\n",
+              "## `title-subject`\n",
+              "- 対象の位置（1 件）:\n  - `/title`\n",
+              "## `title-no-date`\n"
+            ]
+          }
         }
       ]
     }
