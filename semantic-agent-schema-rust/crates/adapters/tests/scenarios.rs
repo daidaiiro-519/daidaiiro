@@ -151,10 +151,12 @@ fn link(at: &Path, target: &str) {
 fn link(at: &Path, target: &str) {
     // Windows は、ディレクトリへのリンクとファイルへのリンクを分ける。リンクの先は、リンクのある場所からの相対
     let destination = at.parent().map(|parent| parent.join(target));
+    // リンクの先は、Windows では `\` 区切りで書かないと解決できない（`/` だと、リンクが壊れる）
+    let native = target.replace('/', "\\");
     if destination.is_some_and(|path| path.is_dir()) {
-        std::os::windows::fs::symlink_dir(target, at).unwrap();
+        std::os::windows::fs::symlink_dir(&native, at).unwrap();
     } else {
-        std::os::windows::fs::symlink_file(target, at).unwrap();
+        std::os::windows::fs::symlink_file(&native, at).unwrap();
     }
 }
 
