@@ -53,7 +53,7 @@ pub struct ToolSpec {
 
 pub const TOOLS: [ToolSpec; 6] = [
     ToolSpec {
-        name: "sas_create",
+        name: "create",
         description: "JSON ドキュメントを作る。json があれば、その内容を検証して書く。json が無く schemaId があれば、作成の依頼（AI が作る JSON ドキュメントの形と手順）を返す",
         params: &[
             param(
@@ -78,7 +78,7 @@ pub const TOOLS: [ToolSpec; 6] = [
         ],
     },
     ToolSpec {
-        name: "sas_update",
+        name: "update",
         description: "JSON ドキュメントを JSON Patch で更新する。patch があれば適用して検証する。patch が無ければ、直す依頼（直す位置 ・ 違反 ・ rule）を返す",
         params: &[
             param(
@@ -97,7 +97,7 @@ pub const TOOLS: [ToolSpec; 6] = [
         ],
     },
     ToolSpec {
-        name: "sas_validate",
+        name: "validate",
         description: "JSON ドキュメントを検証する。judgments があれば、AI の判定を記録する。semantic が true なら、判定の依頼を返す。どちらも無ければ、機械的に検証する",
         params: &[
             param(
@@ -122,7 +122,7 @@ pub const TOOLS: [ToolSpec; 6] = [
         ],
     },
     ToolSpec {
-        name: "sas_search",
+        name: "search",
         description: "JSON ドキュメントを探す。where があれば、条件に合う値を探す。semantic が true なら、question で探す依頼を返す。matches があれば、探した結果を受け取る",
         params: &[
             param(
@@ -153,7 +153,7 @@ pub const TOOLS: [ToolSpec; 6] = [
         ],
     },
     ToolSpec {
-        name: "sas_log",
+        name: "log",
         description: "操作の記録を新しい順に返す。operation があれば、その 1 件を返す",
         params: &[
             param(
@@ -172,7 +172,7 @@ pub const TOOLS: [ToolSpec; 6] = [
         ],
     },
     ToolSpec {
-        name: "sas_render",
+        name: "render",
         description: "JSON ドキュメントを、デザインシステムに従って HTML に描く",
         params: &[
             param("paths", Shape::Texts, true, "描く JSON ドキュメントの path"),
@@ -246,7 +246,7 @@ impl ToolSpec {
     /// 知らない引数は、名前のまま渡す（検査が rejected にする）。
     pub fn arguments(&self, given: &Map<String, Value>) -> Map<String, Value> {
         let mut arguments = Map::new();
-        let command = self.name.strip_prefix("sas_").unwrap_or(self.name);
+        let command = self.name;
         arguments.insert("command".to_owned(), json!(command));
         let mut semantic = false;
         for (key, value) in given {

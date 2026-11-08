@@ -160,7 +160,7 @@ impl Call {
     }
 
     fn mcp(&self) -> String {
-        let tool = format!("sas_{}", self.command);
+        let tool = self.command.to_string();
         if let Some(free) = &self.free {
             return format!("呼ぶツール: {tool} ／ 引数: {free}");
         }
@@ -323,7 +323,7 @@ mod tests {
     fn mcp_の入口では_判定の返し方はツール名と引数() {
         assert_eq!(
             next(Surface::Mcp).judge("schedule.json"),
-            r#"呼ぶツール: sas_validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas","more"],"judgments": <response の形に従う JSON>}"#
+            r#"呼ぶツール: validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas","more"],"judgments": <response の形に従う JSON>}"#
         );
     }
 
@@ -339,15 +339,15 @@ mod tests {
     fn mcp_の入口では_作成の返し方は_path_を持つ引数() {
         assert_eq!(
             next(Surface::Mcp).create("a.json"),
-            r#"呼ぶツール: sas_create ／ 引数: {"path":"a.json","schemas":["schemas","more"],"json": <response の形に従う JSON ドキュメント>}"#
+            r#"呼ぶツール: create ／ 引数: {"path":"a.json","schemas":["schemas","more"],"json": <response の形に従う JSON ドキュメント>}"#
         );
     }
 
     #[test]
-    fn mcp_の入口では_直す依頼は_patch_を持たない_sas_update() {
+    fn mcp_の入口では_直す依頼は_patch_を持たない_update() {
         assert_eq!(
             next(Surface::Mcp).semantic_update("a.json"),
-            r#"呼ぶツール: sas_update ／ 引数: {"path":"a.json","schemas":["schemas","more"]}"#
+            r#"呼ぶツール: update ／ 引数: {"path":"a.json","schemas":["schemas","more"]}"#
         );
     }
 
@@ -360,19 +360,19 @@ mod tests {
     }
 
     #[test]
-    fn mcp_の入口では_判定の依頼は_semantic_が真の_sas_validate() {
+    fn mcp_の入口では_判定の依頼は_semantic_が真の_validate() {
         assert_eq!(
             next(Surface::Mcp).semantic_validate("a.json"),
-            r#"呼ぶツール: sas_validate ／ 引数: {"paths":["a.json"],"schemas":["schemas","more"],"semantic":true}"#
+            r#"呼ぶツール: validate ／ 引数: {"paths":["a.json"],"schemas":["schemas","more"],"semantic":true}"#
         );
     }
 
     #[test]
-    fn mcp_の入口では_検索の返し方は_matches_を持つ_sas_search() {
+    fn mcp_の入口では_検索の返し方は_matches_を持つ_search() {
         let paths = [Path::new("a.json").unwrap(), Path::new("b.json").unwrap()];
         assert_eq!(
             next(Surface::Mcp).search_matches(&paths),
-            r#"呼ぶツール: sas_search ／ 引数: {"paths":["a.json","b.json"],"matches": <response の形に従う JSON>}"#
+            r#"呼ぶツール: search ／ 引数: {"paths":["a.json","b.json"],"matches": <response の形に従う JSON>}"#
         );
     }
 }

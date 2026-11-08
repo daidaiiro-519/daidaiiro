@@ -36,7 +36,7 @@ semantic-agent-schema validate schedule.json \
         ## 返し方\n…実行するコマンド:\n
         semantic-agent-schema validate schedule.json …"}</pre></div>
 <div class="af"><div class="lab">MCP（設計案）</div><pre>AI が呼ぶ:
-ツール sas_validate
+ツール validate
 引数 { "paths":["schedule.json"], "schemas":["schemas"],
        "judgments": {"hash":"sha256:…","judgments":[…]} }
 
@@ -47,7 +47,7 @@ semantic-agent-schema validate schedule.json \
     ## `task-verb`
     - rule: …
     ## 返し方
-    …呼ぶツール: sas_validate
+    …呼ぶツール: validate
        引数: { "paths": […], "judgments": … }</pre></div></div>
 <p class="soft">Markdown の本文（<code>text</code>）の「返し方」の節は、入口ごとに作る。CLI はコマンド行、MCP はツール名と引数。本文のほかの部分（rule ・ 位置 ・ 例）は、同じテンプレートから作る。</p>
 <div class="tw"><table><thead><tr><th>決めたこと（案）</th><th>内容</th></tr></thead><tbody>
@@ -73,7 +73,7 @@ semantic-agent-schema validate schedule.json \
 <tr><td>2. 公式 SDK <code>rmcp</code> を使い、<code>ServerHandler</code> を手で実装する（既存の Skill と同じ方式）</td><td>承認する。自作は、仕様の追従の費用が勝つ</td></tr>
 <tr><td>3. 結果は <code>content</code> の text だけ（JSON、Markdown の 2 つ）。<code>structuredContent</code> は付けない</td><td>承認する。Claude Code での動きは、実装後に実機で確かめる</td></tr>
 <tr><td>4. 次にすることを、入口ごとに作る。判定の依頼と直す依頼の <code>text</code> は、「返し方」の節だけを入口ごとに差し替える（テンプレートに入口の名前を渡す）。<code>next</code> は、MCP ではツール名と引数の雛形</td><td>承認する</td></tr>
-<tr><td>5. ツールの粒度：操作ごとに 1 つ（<code>create</code>・<code>update</code>・<code>validate</code>・<code>search</code>・<code>log</code>・<code>render</code>）。判定の依頼と記録は、<code>validate</code> などの引数で分ける。名前は、前置詞つき（例：<code>sas_validate</code>）</td><td>承認する。Anthropic のガイド："Consolidate related operations into fewer tools" と "Use meaningful namespacing in tool names"</td></tr></tbody></table></div></section>
+<tr><td>5. ツールの粒度：操作ごとに 1 つ（<code>create</code>・<code>update</code>・<code>validate</code>・<code>search</code>・<code>log</code>・<code>render</code>）。判定の依頼と記録は、<code>validate</code> などの引数で分ける。名前は、前置詞つき（例：<code>validate</code>）</td><td>承認する。Anthropic のガイド："Consolidate related operations into fewer tools" と "Use meaningful namespacing in tool names"</td></tr></tbody></table></div></section>
 
 <section class="card"><details><summary>計画の R8d（読まなくてよい）</summary>
 <div class="tw"><table><thead><tr><th>項目</th><th>内容</th></tr></thead><tbody>

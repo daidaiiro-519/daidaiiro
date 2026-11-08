@@ -129,7 +129,7 @@ jobs:
             | ./semantic-agent-schema-mcp > mcp-out.txt
           cat mcp-out.txt | head -c 600
           grep -q '"serverInfo"' mcp-out.txt || { echo "initialize に答えない"; exit 1; }
-          for tool in sas_create sas_update sas_validate sas_search sas_log sas_render; do
+          for tool in create update validate search log render; do
             grep -q "\"$tool\"" mcp-out.txt || { echo "$tool が無い"; exit 1; }
           done
 

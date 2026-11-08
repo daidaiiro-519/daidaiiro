@@ -125,13 +125,13 @@ const PLAN: &str = r#"{"$schema":"urn:example:schedule:v1","title":"設計を見
 
 fn create_plan(session: &mut Session) -> Value {
     session.call(
-        "sas_create",
+        "create",
         json!({"path": "schedule.json", "schemas": ["schemas"], "json": parsed(PLAN)}),
     )
 }
 
 #[test]
-fn ツールの一覧は_6_つで_名前は_sas_から始まる() {
+fn ツールの一覧は_6_つで_名前は_コマンド名と同じ() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let listed = session.request("tools/list", json!({}));
@@ -144,12 +144,12 @@ fn ツールの一覧は_6_つで_名前は_sas_から始まる() {
     assert_eq!(
         names,
         [
-            "sas_create",
-            "sas_update",
-            "sas_validate",
-            "sas_search",
-            "sas_log",
-            "sas_render"
+            "create",
+            "update",
+            "validate",
+            "search",
+            "log",
+            "render"
         ]
     );
 }
@@ -274,7 +274,7 @@ fn 本文の返し方は_ツールの呼び出しの形で_コマンド行を含
     let blocks = texts(&create_plan(&mut session));
     let body = &blocks[2];
     assert!(
-        body.contains(r#"呼ぶツール: sas_validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas"],"judgments": <response の形に従う JSON>}"#)
+        body.contains(r#"呼ぶツール: validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas"],"judgments": <response の形に従う JSON>}"#)
             && !body.contains("semantic-agent-schema "),
         "{body}"
     );
@@ -302,7 +302,7 @@ fn 判定を記録した結果は_violated_を含んでも_iserror_が偽() {
         .unwrap()
         .to_owned();
     let result = session.call(
-        "sas_validate",
+        "validate",
         json!({"paths": ["schedule.json"], "schemas": ["schemas"], "judgments": judgments(&hash)}),
     );
     let first = parsed(&texts(&result)[0]);
@@ -325,7 +325,7 @@ fn 判定の記録の次にすることも_ツールの呼び出しの形にな�
         .unwrap()
         .to_owned();
     let result = session.call(
-        "sas_validate",
+        "validate",
         json!({"paths": ["schedule.json"], "schemas": ["schemas"], "judgments": judgments(&hash)}),
     );
     let next = parsed(&texts(&result)[0])["next"]
@@ -334,7 +334,7 @@ fn 判定の記録の次にすることも_ツールの呼び出しの形にな�
         .to_owned();
     assert_eq!(
         next,
-        r#"呼ぶツール: sas_update ／ 引数: {"path":"schedule.json","schemas":["schemas"]}"#
+        r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"]}"#
     );
 }
 
@@ -344,7 +344,7 @@ fn 機械的な検証の結果は_validated_で_iserror_が偽() {
     let mut session = Session::start(&repository);
     create_plan(&mut session);
     let result = session.call(
-        "sas_validate",
+        "validate",
         json!({"paths": ["schedule.json"], "schemas": ["schemas"]}),
     );
     assert_eq!(
@@ -362,12 +362,12 @@ fn 直す依頼の返し方も_ツールの呼び出しの形になる() {
     let mut session = Session::start(&repository);
     create_plan(&mut session);
     let result = session.call(
-        "sas_update",
+        "update",
         json!({"path": "schedule.json", "schemas": ["schemas"]}),
     );
     let blocks = texts(&result);
     assert!(
-        blocks[1].contains(r#"呼ぶツール: sas_update ／ 引数: {"path":"schedule.json","schemas":["schemas"],"patch": <response の形に従う JSON Patch>}"#),
+        blocks[1].contains(r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"],"patch": <response の形に従う JSON Patch>}"#),
         "{}",
         blocks[1]
     );
@@ -378,7 +378,7 @@ fn 作成の依頼は_json_が無く_schemaid_があるときに返る() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let result = session.call(
-        "sas_create",
+        "create",
         json!({"path": "new.json", "schemas": ["schemas"], "schemaId": "urn:example:schedule:v1"}),
     );
     let event = parsed(&texts(&result)[0]);
@@ -387,7 +387,7 @@ fn 作成の依頼は_json_が無く_schemaid_があるときに返る() {
         (
             json!("generation_requested"),
             json!(
-                r#"呼ぶツール: sas_create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>}"#
+                r#"呼ぶツール: create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>}"#
             )
         )
     );
@@ -398,7 +398,7 @@ fn path_が無い引数の違反は_iserror_で_rejected_の_json_を返す() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let result = session.call(
-        "sas_create",
+        "create",
         json!({"schemas": ["schemas"], "json": {"a": 1}}),
     );
     let event = parsed(&texts(&result)[0]);
@@ -417,7 +417,7 @@ fn 知らない引数は_iserror_で_引数の名前を含む_rejected_になる
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let result = session.call(
-        "sas_validate",
+        "validate",
         json!({"paths": ["schedule.json"], "schemas": ["schemas"], "unknown": 1}),
     );
     let event = parsed(&texts(&result)[0]);
@@ -439,7 +439,7 @@ fn 照合の拒否も_iserror_で_次にすることはツールの呼び出し�
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let result = session.call(
-        "sas_validate",
+        "validate",
         json!({"paths": ["nothing.json"], "schemas": ["schemas"]}),
     );
     let event = parsed(&texts(&result)[0]);
@@ -452,7 +452,7 @@ fn 照合の拒否も_iserror_で_次にすることはツールの呼び出し�
         (
             json!("file_not_found"),
             json!(
-                r#"呼ぶツール: sas_create ／ 引数: {"path":"nothing.json","schemas":["schemas"],"schemaId": <Concrete の $id>}"#
+                r#"呼ぶツール: create ／ 引数: {"path":"nothing.json","schemas":["schemas"],"schemaId": <Concrete の $id>}"#
             ),
             json!(true)
         )
@@ -465,7 +465,7 @@ fn 知らないツールは_プロトコルの誤りで返す() {
     let mut session = Session::start(&repository);
     let result = session.request(
         "tools/call",
-        json!({"name": "sas_nothing", "arguments": {}}),
+        json!({"name": "nothing", "arguments": {}}),
     );
     assert!(result.is_null());
 }

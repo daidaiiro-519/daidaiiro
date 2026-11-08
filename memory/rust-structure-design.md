@@ -15,7 +15,7 @@ metadata:
 - 規則：`DESIGN-MODELING.md`（ドメインモデル）・ `CODING.md` / `coding-rules.json`（20件）。
 
 **Codex での確認（2026-11-08 済み）**
-- Codex 0.166.0 で、MCP の sas_create → sas_validate → 判定 → `judged`（verified）まで完走した。本文は改行つきで届いた。
+- Codex 0.166.0 で、MCP の create → validate → 判定 → `judged`（verified）まで完走した。本文は改行つきで届いた。
 - MCP ツールは、承認が必要になる。`approval_policy=never` だけでは `MCP tool call requires approval` で拒否される。サーバーごとに `mcp_servers.<名前>.default_tools_approval_mode = "approve"` を設定すると通る。
 - 設定は ~/.codex/config.toml にはまだ入れていない（確認は `-c` の上書きだけで行った）。
 
