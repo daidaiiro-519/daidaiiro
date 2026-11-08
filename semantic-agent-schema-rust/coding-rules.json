@@ -10,7 +10,7 @@
           "application"
         ]
       },
-      "failure": "中核が外の技術に触ると、中核の試験にファイルや時刻が要り、中核だけで試験できなくなる",
+      "failure": "中核が外の技術に触ると、中核の試験にファイルや時刻が必要になり、中核だけで試験できなくなる",
       "failure_class": "primary",
       "grounds": [
         {
@@ -78,6 +78,55 @@
       "check": {
         "kind": "machine",
         "text": "試験（crates/adapters/tests/architecture.rs が dyn を探す）"
+      }
+    },
+    {
+      "rule": "domain の src は、aggregates/（集約ごとのディレクトリ）・ values/（値オブジェクト）・ services/（ドメインサービス）・ support/（概念ではない補助）に分ける。src 直下には lib.rs と、横断の failure.rs だけを置く",
+      "applies_to": {
+        "part": "アーキテクチャ",
+        "crates": [
+          "domain"
+        ]
+      },
+      "failure": "domain の src 直下に24ファイルが並び、設計文書の集約2つが、ディレクトリの構成から読めなかった",
+      "failure_class": "observed",
+      "grounds": [
+        {
+          "kind": "primary",
+          "quote": "We’ll place the file for hosting in a new directory that will be named for its ancestors in the module tree, in this case src/front_of_house. … The compiler’s rules for which files to check for which modules’ code mean the directories and files more closely match the module tree.",
+          "origin": "Rust の公式",
+          "source": "https://doc.rust-lang.org/book/ch07-05-separating-modules-into-different-files.html"
+        },
+        {
+          "kind": "decision",
+          "text": "利用者の決定：ドメインモデルは、ディレクトリ構成から構造的に分かるようにする（承認のページ「ドメインモデルが、ディレクトリの構成から読めるようにする」。2026-11-08）"
+        }
+      ],
+      "check": {
+        "kind": "machine",
+        "text": "試験（crates/adapters/tests/architecture.rs が、domain/src の直下のファイルとサブディレクトリの名前を確かめる）"
+      }
+    },
+    {
+      "rule": "補完（描画 ・ 検索）は application の rendering/ と search/ に置く。出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査）は adapters の outbound/ に置く",
+      "applies_to": {
+        "part": "アーキテクチャ",
+        "crates": [
+          "application",
+          "adapters"
+        ]
+      },
+      "failure": "承認した構成と違う置き方（supporting/ ・ adapters 直下の clock.rs など）のまま気づかずに進み、補完と出ていく側の実装が、構成から区別できなくなった",
+      "failure_class": "observed",
+      "grounds": [
+        {
+          "kind": "decision",
+          "text": "利用者の決定：承認した構成（構成のページ「Rust で作るときの構成」）に従う。補完は rendering/ と search/、出ていく側は outbound/（2026-11-08 に、構成の整理として再承認）"
+        }
+      ],
+      "check": {
+        "kind": "machine",
+        "text": "試験（crates/adapters/tests/architecture.rs が、application/src と adapters/src の直下のサブディレクトリの名前を確かめる）"
       }
     },
     {
