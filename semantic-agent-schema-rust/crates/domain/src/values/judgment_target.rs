@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::aggregates::document::document::Document;
@@ -200,14 +199,7 @@ fn value_hashes(
     pairs: &[RulePair],
     related: &[&[Pointer]],
 ) -> Result<Vec<[u8; 32]>, Failure> {
-    let root: Value = serde_json::from_slice(document.content()).map_err(|error| {
-        Failure::new(
-            ErrorCode::InvalidJson,
-            document.path().as_str(),
-            format!("{} が JSON として読めない（{error}）", document.path()),
-            "文書の JSON の文法を直す",
-        )
-    })?;
+    let root = document.json()?;
     let wanted = pairs
         .iter()
         .zip(related)

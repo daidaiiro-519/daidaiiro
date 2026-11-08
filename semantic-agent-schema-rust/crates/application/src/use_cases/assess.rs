@@ -69,11 +69,10 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     let concrete = Concrete::new(loaded.root(), &loaded.definitions)?;
     let prompt_pairs = validator.evaluate(schema_id, document)?;
     let entries = judgment_targets(&concrete, document, concrete.pairs(&prompt_pairs))?;
+    let targets: Vec<&JudgmentTarget> = entries.iter().map(|(_, target)| target).collect();
     let mut found: HashMap<JudgmentTarget, Judgment> = HashMap::new();
-    for (_, target) in &entries {
-        if let Some(judgment) = records.find_judgment(target)? {
-            found.insert(target.clone(), judgment);
-        }
+    for (index, judgment) in records.find_judgments(&targets)? {
+        found.insert(targets[index].clone(), judgment);
     }
     let state = require_coverage(&entries, |target| found.get(target));
     let counted = |verdict: Verdict| {

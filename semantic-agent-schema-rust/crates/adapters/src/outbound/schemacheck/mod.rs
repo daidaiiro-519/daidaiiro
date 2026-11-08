@@ -179,21 +179,14 @@ fn insert(schemas: &mut BTreeMap<String, Value>, name: &str, text: &str) -> Resu
     Ok(())
 }
 
-fn parse_instance(document: &Document) -> Result<Value, Failure> {
-    serde_json::from_slice(document.content()).map_err(|error| {
-        Failure::new(
-            ErrorCode::InvalidJson,
-            document.path().as_str(),
-            format!("{} が JSON として読めない（{error}）", document.path()),
-            "JSON の文法を直す",
-        )
-    })
-}
-
 impl Validator for SchemaCheck {
     fn check(&self, schema_id: &str, document: &Document) -> Result<Vec<Violation>, Failure> {
         let validator = self.validator(schema_id)?;
-        let instance = parse_instance(document)?;
+        let instance = document.json()?;
+        // 適合する文書は違反が無い。違反の位置と文面を作る評価は、違反があるときだけ行う。
+        if validator.is_valid(&instance) {
+            return Ok(Vec::new());
+        }
         let evaluation = validator.evaluate(&instance);
         let mut violations: Vec<Violation> = Vec::new();
         for entry in evaluation.iter_errors() {
@@ -223,10 +216,11 @@ impl Validator for SchemaCheck {
 
     fn evaluate(&self, schema_id: &str, document: &Document) -> Result<Vec<PromptPair>, Failure> {
         let validator = self.validator(schema_id)?;
-        let instance = parse_instance(document)?;
+        let instance = document.json()?;
         let evaluation = validator.evaluate(&instance);
-        // 組を作る前に値を捨てる。評価の結果は値を借りないので、最大メモリが下がる。
+        // 評価の結果は値を借りない。組を取り出す間は、値の木を持たない。
         drop(instance);
+        document.release_json();
         let mut seen: HashSet<(&str, &str)> = HashSet::new();
         let mut pairs = Vec::new();
         for entry in evaluation.iter_annotations() {

@@ -346,6 +346,26 @@ fn 検証の判定の並びは_機械の違反_判定が在る組_判定が無�
     );
 }
 
+#[test]
+fn 同じ位置の組が重なっても_判定の依頼の位置は_rule_ごとに1度だけ_件数は組の数() {
+    let mut world = world_with_document();
+    world.validator.pairs = vec![
+        crate::ports::testing::title_pair(),
+        crate::ports::testing::title_pair(),
+    ];
+    let events = run_validate(&mut world).unwrap();
+    let shown = json_of(&events);
+    let request = crate::ports::testing::material(&shown[1]["prompt"]);
+    assert_eq!(
+        (
+            request["pair_count"].clone(),
+            request["rules"][0]["locations"].clone(),
+            request["rules"].as_array().map(Vec::len),
+        ),
+        (json!(2), json!(["/title"]), Some(1))
+    );
+}
+
 // ---- 意味的な検証 ----
 
 #[test]

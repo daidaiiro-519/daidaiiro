@@ -32,6 +32,22 @@ pub trait Records {
     /// 判定を対象で引く。同じ対象の判定が複数あれば、後に追記したものを返す。
     fn find_judgment(&self, target: &JudgmentTarget) -> Result<Option<Judgment>, Failure>;
 
+    /// 判定を対象で、まとめて引く。見つかった判定を、`targets` の何番目の対象のものかといっしょに返す
+    /// （判定が無い対象は返さない。並びは番号の昇順）。`find_judgment` を 1 件ずつ呼んだ結果と同じになる。
+    /// 組が多いときに、実装が個別の問い合わせを避けられるようにある。
+    fn find_judgments(
+        &self,
+        targets: &[&JudgmentTarget],
+    ) -> Result<Vec<(usize, Judgment)>, Failure> {
+        let mut found = Vec::new();
+        for (index, target) in targets.iter().enumerate() {
+            if let Some(judgment) = self.find_judgment(target)? {
+                found.push((index, judgment));
+            }
+        }
+        Ok(found)
+    }
+
     /// 操作を id で引く。無ければ `operation_not_found`。
     fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure>;
 

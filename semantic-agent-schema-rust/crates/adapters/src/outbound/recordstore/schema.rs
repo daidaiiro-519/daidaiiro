@@ -113,6 +113,11 @@ pub(super) const FIND_JUDGMENT: &str = "SELECT rule, verdict, judged_by, reason 
     WHERE query = ?1 AND path = ?2 AND location = ?3 AND value = ?4 AND version = ?5 \
     ORDER BY seq DESC LIMIT 1";
 
+/// ある問い（query）と path の判定を、まとめて引く。対象の列の索引（judgments_by_subject）の先頭 2 列で範囲を引く。
+/// 同じ対象の判定のうち、どれを使うかは seq で呼び出し側が決める。
+pub(super) const FIND_JUDGMENTS_OF_PATH: &str = "SELECT seq, location, value, version, rule, verdict, judged_by, reason FROM judgments \
+    WHERE query = ?1 AND path = ?2";
+
 /// 既存の判定を id で引くための索引。既存の判定を参照する検証を初めて書くときに作る
 /// （新しい判定だけを大量に書く間は、索引の更新の費用を払わない）。
 pub(super) const CREATE_JUDGMENT_ID_INDEX: &str =

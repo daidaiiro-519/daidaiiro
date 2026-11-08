@@ -2,12 +2,13 @@
 //! 形は published-language/event.schema.json が決める。ここには、全ユースケースのイベントを置く。
 
 use semantic_agent_schema_domain::{ContentHash, Failure, Path};
+use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 
 use crate::events::prompt::Prompt;
 use crate::use_cases::rendering::Rendered;
 use crate::use_cases::search::{ListedOperation, SearchPrompt, SearchResult};
-use crate::use_cases::validation_report::ValidationReport;
+use crate::use_cases::validation_report::{ReportEvent, ValidationReport};
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +27,18 @@ impl VerdictCounts {
             "unverified": self.unverified,
             "not-judged": self.unjudged,
         })
+    }
+}
+
+/// キーは名前の順に並べる。
+impl Serialize for VerdictCounts {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(4))?;
+        map.serialize_entry("not-judged", &self.unjudged)?;
+        map.serialize_entry("unverified", &self.unverified)?;
+        map.serialize_entry("verified", &self.verified)?;
+        map.serialize_entry("violated", &self.violated)?;
+        map.end()
     }
 }
 
@@ -137,6 +150,24 @@ pub enum Event {
 }
 
 impl Event {
+    /// 検証と意味的な検証の結果なら、書き出し用の形で返す。判定の一覧が大きいので、値の木にせず書き出すために使う。
+    pub fn as_report(&self) -> Option<ReportEvent<'_>> {
+        match self {
+            Event::Validated(report) => Some(report.as_event("validated")),
+            Event::Judged(report) => Some(report.as_event("judged")),
+            _ => None,
+        }
+    }
+
+    /// 終了コード 1 にする違反があるか。結果の報告（validated ・ judged）で、violated の件数が 1 以上のときだけ true。
+    /// 判定の依頼（judgment_requested）は結果の報告ではないので、violated の件数を持っていても数えない。
+    pub fn reports_violation(&self) -> bool {
+        match self {
+            Event::Validated(report) | Event::Judged(report) => report.counts.violated > 0,
+            _ => false,
+        }
+    }
+
     /// event.schema.json に通る JSON の値にする。
     pub fn to_json(&self) -> Value {
         match self {

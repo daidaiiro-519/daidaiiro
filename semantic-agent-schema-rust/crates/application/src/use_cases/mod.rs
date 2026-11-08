@@ -34,4 +34,4 @@ pub use subschema::PromptSubschema;
 pub use unconfirmed::unconfirmed_intent_failures;
 pub use update::{UpdateInput, update};
 pub use validate::{ValidateInput, validate};
-pub use validation_report::{NextAction, ReportedJudgment, ValidationReport};
+pub use validation_report::{NextAction, ReportEvent, ReportedJudgment, ValidationReport};

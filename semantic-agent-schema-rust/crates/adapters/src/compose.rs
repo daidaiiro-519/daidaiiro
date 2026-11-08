@@ -248,9 +248,9 @@ fn schema_id_in(documents: &FsDocuments, path: &Path) -> Result<Option<String>, 
 }
 
 fn schema_id_of_bytes(content: &[u8]) -> Option<String> {
-    serde_json::from_slice::<serde_json::Value>(content)
+    semantic_agent_schema_application::schema_id_in_json(content)
         .ok()
-        .and_then(|value| value["$schema"].as_str().map(str::to_owned))
+        .flatten()
 }
 
 /// 文書が従う具体スキーマを、使う前に確かめる。
@@ -368,10 +368,8 @@ fn current_violations(
 fn emit<W: Write>(output: &mut Output<W>, events: &[Event]) -> Result<bool, Stop> {
     let mut violated = false;
     for event in events {
-        let json = event.to_json();
-        let reports_result = matches!(json["event"].as_str(), Some("validated" | "judged"));
-        violated |= reports_result && json["counts"]["violated"].as_u64().is_some_and(|n| n > 0);
-        output.line(&json)?;
+        violated |= event.reports_violation();
+        output.event(event)?;
     }
     Ok(violated)
 }

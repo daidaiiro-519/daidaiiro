@@ -69,7 +69,11 @@
 {% endif %}
 - 対象の位置（{{ r.locations | length }} 件）:
 {% for l in r.locations %}
+{% if l and "\n" not in l and "\r" not in l and "`" not in l and l[0] != " " and l[-1] != " " %}
+  - `{{ l }}`
+{% else %}
   {{ bullet(l) | indent(2) }}
+{% endif %}
 {% endfor %}
 {% if r.related_fields %}
 - 関連する欄（related_fields。この欄の値も読む）:

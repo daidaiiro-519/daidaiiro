@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::aggregates::document::document::Document;
 use crate::aggregates::validation::violation::Violation;
-use crate::failure::{ErrorCode, Failure};
+use crate::failure::Failure;
 use crate::values::concrete::{Concrete, Problem, rule_problems};
 use crate::values::pointer::Pointer;
 use crate::values::schema_definition::SchemaDefinition;
@@ -114,19 +114,13 @@ fn problems(
     document: &Document,
     definitions: &[SchemaDefinition],
 ) -> Result<Vec<Problem>, Failure> {
-    let value: Value = serde_json::from_slice(document.content()).map_err(|error| {
-        Failure::new(
-            ErrorCode::InvalidJson,
-            document.path().as_str(),
-            format!("{} が JSON として読めない（{error}）", document.path()),
-            "JSON の文法を直す",
-        )
-    })?;
-    if !Concrete::is_concrete(&value) {
+    let value = document.json()?;
+    let value = &*value;
+    if !Concrete::is_concrete(value) {
         return Ok(Vec::new());
     }
-    let mut found: Vec<Problem> = schema_const_problem(&value).into_iter().collect();
-    found.extend(rule_problems(&value, definitions)?);
+    let mut found: Vec<Problem> = schema_const_problem(value).into_iter().collect();
+    found.extend(rule_problems(value, definitions)?);
     Ok(found)
 }
 

@@ -1,10 +1,16 @@
 //! prompt の作成。具体スキーマの x-prompt（意味 ・ いつ ・ 規則）から、AI に渡す prompt を作る。
 //! 形は published-language/prompt.schema.json が決める。文書の内容は貼らず、path で渡す。
 
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, JudgedBy, Path, Pointer, PromptPair, RulePair,
     SchemaDefinition, Verdict, Violation, convention,
 };
+use serde::Deserialize;
+use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 use crate::events::event::Event;
@@ -111,7 +117,7 @@ impl Loaded {
 
 /// 文書の `$schema`（従う具体スキーマの `$id`）。無ければ `schema_not_found`。
 pub(crate) fn schema_id_of(path: &Path, content: &[u8]) -> Result<String, Failure> {
-    let value: Value = serde_json::from_slice(content).map_err(|error| {
+    let found = schema_id_in_json(content).map_err(|error| {
         Failure::new(
             ErrorCode::InvalidJson,
             path.as_str(),
@@ -119,19 +125,85 @@ pub(crate) fn schema_id_of(path: &Path, content: &[u8]) -> Result<String, Failur
             "JSON の文法を直す",
         )
     })?;
-    value
-        .get("$schema")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            Failure::new(
-                ErrorCode::SchemaNotFound,
-                path.as_str(),
-                format!("{path} に文字列の $schema が無く、従う具体スキーマが分からない"),
-                "文書の $schema に、従う具体スキーマの $id を書く",
-            )
-            .with_instance_location(Pointer::from_tokens(["$schema"]))
-        })
+    found.ok_or_else(|| {
+        Failure::new(
+            ErrorCode::SchemaNotFound,
+            path.as_str(),
+            format!("{path} に文字列の $schema が無く、従う具体スキーマが分からない"),
+            "文書の $schema に、従う具体スキーマの $id を書く",
+        )
+        .with_instance_location(Pointer::from_tokens(["$schema"]))
+    })
+}
+
+/// JSON の文書のルートにある、文字列の `$schema`。文書全体を木に読まず、`$schema` の値だけを取る
+/// （大きい文書でも、メモリは文書の大きさに依らない）。JSON として読めなければ読み取りの失敗、
+/// ルートがオブジェクトでない ・ `$schema` が無い ・ 文字列でないときは `None`。
+pub fn schema_id_in_json(content: &[u8]) -> Result<Option<String>, serde_json::Error> {
+    let SchemaIdOnly(found) = serde_json::from_slice(content)?;
+    Ok(found)
+}
+
+/// ルートの `$schema` だけを取り、残りは文法だけを確かめて読み捨てる。
+struct SchemaIdOnly(Option<String>);
+
+impl<'de> Deserialize<'de> for SchemaIdOnly {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Root;
+        impl<'de> Visitor<'de> for Root {
+            type Value = SchemaIdOnly;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("JSON の値")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut found = None;
+                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                    if key == "$schema" {
+                        // 同じキーが重なれば、後のものが勝つ。
+                        found = match map.next_value::<Value>()? {
+                            Value::String(text) => Some(text),
+                            _ => None,
+                        };
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(SchemaIdOnly(found))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(SchemaIdOnly(None))
+            }
+        }
+        deserializer.deserialize_any(Root)
+    }
 }
 
 /// 作成の prompt を返すイベント。response は具体スキーマで、参照先の定義を `$defs` に取り込む。
@@ -399,34 +471,48 @@ pub fn judgment_prompt<T: PromptTexts>(
     next_commands: &NextCommands,
 ) -> Result<Prompt, Failure> {
     let mut rules: Vec<RuleSection> = Vec::new();
+    // rule の id から節の位置。組ごとに節と rule を探し直さない。
+    let mut index_of: HashMap<&str, usize> = HashMap::new();
+    // 節ごとに、足した位置。同じ位置を 1 度だけにする判定を、位置の数に依らず一定の時間で行う。
+    let mut added: HashSet<(usize, &str)> = HashSet::with_capacity(unjudged.len());
     for pair in unjudged {
-        let found = subschemas.iter().find_map(|subschema| {
-            subschema
-                .rule(pair.rule_id())
-                .map(|rule| (subschema.meaning(), rule))
-        });
-        let (meaning, rule) = found.ok_or_else(|| {
-            Failure::new(
-                ErrorCode::ConventionViolation,
-                pair.rule_id(),
-                format!(
-                    "rule {} を持つサブスキーマが、具体スキーマに見つからない",
-                    pair.rule_id()
-                ),
-                "具体スキーマの x-prompt の rules に、その id の rule を書く",
-            )
-        })?;
-        let index = match rules
-            .iter()
-            .position(|section| section.id == pair.rule_id())
-        {
-            Some(index) => index,
+        let index = match index_of.get(pair.rule_id()) {
+            Some(index) => *index,
             None => {
-                rules.push(RuleSection::from_rule(rule, meaning));
-                rules.len() - 1
+                let found = subschemas.iter().find_map(|subschema| {
+                    subschema
+                        .rule(pair.rule_id())
+                        .map(|rule| (subschema.meaning(), rule))
+                });
+                let (meaning, rule) = found.ok_or_else(|| {
+                    Failure::new(
+                        ErrorCode::ConventionViolation,
+                        pair.rule_id(),
+                        format!(
+                            "rule {} を持つサブスキーマが、具体スキーマに見つからない",
+                            pair.rule_id()
+                        ),
+                        "具体スキーマの x-prompt の rules に、その id の rule を書く",
+                    )
+                })?;
+                let index = match rules
+                    .iter()
+                    .position(|section| section.id == pair.rule_id())
+                {
+                    Some(index) => index,
+                    None => {
+                        rules.push(RuleSection::from_rule(rule, meaning));
+                        rules.len() - 1
+                    }
+                };
+                index_of.insert(pair.rule_id(), index);
+                index
             }
         };
-        rules[index].add_location(pair.instance_location());
+        let location = pair.instance_location().as_str();
+        if added.insert((index, location)) {
+            rules[index].locations.push(location.to_owned());
+        }
     }
     let next = next_commands.judge(path.as_str());
     let example = unjudged.first().map_or_else(String::new, |pair| {
@@ -481,4 +567,66 @@ pub(crate) fn not_found(path: &Path) -> Failure {
         format!("{path} の文書が無い"),
         "作成済みの文書の path を指定する。無ければ create で作る",
     )
+}
+
+#[cfg(test)]
+mod schema_id_tests {
+    use super::schema_id_in_json;
+
+    fn scanned(text: &str) -> Option<String> {
+        schema_id_in_json(text.as_bytes()).unwrap()
+    }
+
+    /// 全体を木に読む方法の答え。
+    fn parsed(text: &str) -> Option<String> {
+        let value: serde_json::Value = serde_json::from_str(text).unwrap();
+        value
+            .get("$schema")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    }
+
+    #[test]
+    fn 文書を木に読んだ答えと同じになる() {
+        let cases = [
+            r#"{"$schema": "urn:a", "items": [1, {"x": [null, true, 1.5]}]}"#,
+            r#"{"items": [], "$schema": "urn:b"}"#,
+            r#"{"$schema": 1}"#,
+            r#"{"$schema": {"a": "urn:c"}}"#,
+            r#"{"$schema": "urn:first", "$schema": "urn:last"}"#,
+            r#"{"$schema": "urn:d", "$schema": null}"#,
+            r#"{"\u0024schema": "urn:escaped"}"#,
+            r#"{"nested": {"$schema": "urn:inner"}}"#,
+            r#"["$schema"]"#,
+            r#""urn:string""#,
+            "42",
+            "true",
+            "null",
+            "{}",
+            "[]",
+        ];
+        let differing: Vec<&str> = cases
+            .into_iter()
+            .filter(|case| scanned(case) != parsed(case))
+            .collect();
+        assert_eq!(differing, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn json_として読めなければ_読み取りの失敗を返し_文法の誤りは木に読んだときと同じ文面() {
+        let broken = [r#"{"$schema": "urn:a""#, r#"{"a": 1,}"#, "", "{} {}", "[1,"];
+        let differing: Vec<&str> = broken
+            .into_iter()
+            .filter(|text| {
+                let scanned = schema_id_in_json(text.as_bytes())
+                    .err()
+                    .map(|e| e.to_string());
+                let parsed = serde_json::from_str::<serde_json::Value>(text)
+                    .err()
+                    .map(|e| e.to_string());
+                scanned.is_none() || scanned != parsed
+            })
+            .collect();
+        assert_eq!(differing, Vec::<&str>::new());
+    }
 }

@@ -3,7 +3,7 @@
 
 mod schema;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path as FsPath;
 use std::time::Duration;
 
@@ -175,6 +175,24 @@ fn violations_from_json(text: &str) -> Result<Vec<Violation>, Failure> {
             Ok(Violation::new(location, keyword, message))
         })
         .collect()
+}
+
+/// 判定の 1 行（まとめて引くときに、対象ごとに覚える最後の行）。
+struct StoredRow {
+    seq: i64,
+    rule: String,
+    verdict: String,
+    judged_by: String,
+    reason: String,
+}
+
+/// 対象のうち、同じ (query, path) の中で判定を区別する値。
+fn key_of(target: &JudgmentTarget) -> (&str, &[u8; 32], u32) {
+    (
+        target.instance_location().as_str(),
+        target.value_digest(),
+        target.version(),
+    )
 }
 
 fn judgment_from(
@@ -442,6 +460,101 @@ impl Records for RecordStore {
         .transpose()
     }
 
+    /// 判定をまとめて引く。rule の問い（query）と path ごとに、索引（judgments_by_subject）の範囲を 1 回の問い合わせで読み、
+    /// 欲しい対象に合う行だけを覚える。同じ対象の行が複数あれば、後に追記した（seq が大きい）ものを使う。
+    fn find_judgments(
+        &self,
+        targets: &[&JudgmentTarget],
+    ) -> Result<Vec<(usize, Judgment)>, Failure> {
+        let doing = "判定をまとめて引く";
+        // (query, path) ごとの、対象の番号。
+        let mut groups: HashMap<(&[u8; 32], &str), Vec<usize>> = HashMap::new();
+        for (index, target) in targets.iter().enumerate() {
+            groups
+                .entry((target.query_digest(), target.path().as_str()))
+                .or_default()
+                .push(index);
+        }
+        let mut statement = self
+            .connection
+            .prepare(schema::FIND_JUDGMENTS_OF_PATH)
+            .map_err(|error| failure(&error, doing))?;
+        let mut found: Vec<(usize, Judgment)> = Vec::new();
+        for ((query, path), indexes) in groups {
+            // 欲しい (位置, 値, 版)。
+            let wanted: HashSet<(&str, &[u8; 32], u32)> = indexes
+                .iter()
+                .map(|&index| key_of(targets[index]))
+                .collect();
+            // 欲しい対象に合う行のうち、seq が最後のもの。
+            let mut latest: HashMap<(String, [u8; 32], u32), StoredRow> = HashMap::new();
+            let mut rows = statement
+                .query(params![query, path])
+                .map_err(|error| failure(&error, doing))?;
+            while let Some(row) = rows.next().map_err(|error| failure(&error, doing))? {
+                let location = row
+                    .get_ref(1)
+                    .and_then(|value| value.as_str().map_err(Into::into))
+                    .map_err(|error| failure(&error, doing))?;
+                let value: [u8; 32] = match row
+                    .get_ref(2)
+                    .and_then(|value| value.as_blob().map_err(Into::into))
+                    .map_err(|error| failure(&error, doing))?
+                    .try_into()
+                {
+                    Ok(value) => value,
+                    // 32 バイトでない値は、どの対象とも合わない。
+                    Err(_) => continue,
+                };
+                let version: u32 = row.get(3).map_err(|error| failure(&error, doing))?;
+                if !wanted.contains(&(location, &value, version)) {
+                    continue;
+                }
+                let seq: i64 = row.get(0).map_err(|error| failure(&error, doing))?;
+                let key = (location.to_owned(), value, version);
+                if latest.get(&key).is_some_and(|kept| kept.seq > seq) {
+                    continue;
+                }
+                latest.insert(
+                    key,
+                    StoredRow {
+                        seq,
+                        rule: row.get(4).map_err(|error| failure(&error, doing))?,
+                        verdict: row.get(5).map_err(|error| failure(&error, doing))?,
+                        judged_by: row.get(6).map_err(|error| failure(&error, doing))?,
+                        reason: row.get(7).map_err(|error| failure(&error, doing))?,
+                    },
+                );
+            }
+            for index in indexes {
+                let target = targets[index];
+                let (location, value, version) = key_of(target);
+                let Some(stored) = latest.get(&(location.to_owned(), *value, version)) else {
+                    continue;
+                };
+                // rule の id は、記録に書かれた値を読む。
+                let stored_target = JudgmentTarget::new(
+                    target.query_hash(),
+                    &stored.rule,
+                    target.path().clone(),
+                    target.instance_location().clone(),
+                    target.value_hash(),
+                );
+                found.push((
+                    index,
+                    judgment_from(
+                        stored_target,
+                        &stored.verdict,
+                        &stored.judged_by,
+                        &stored.reason,
+                    )?,
+                ));
+            }
+        }
+        found.sort_by_key(|(index, _)| *index);
+        Ok(found)
+    }
+
     fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure> {
         let doing = "操作を読む";
         let connection = &self.connection;
@@ -592,6 +705,21 @@ impl RecordStore {
             .query_map(params!["q", "p", "l", "v", IDENTITY_VERSION], |row| {
                 row.get::<_, String>(3)
             })
+            .map_err(|error| failure(&error, doing))?;
+        rows.map(|row| row.map_err(|error| failure(&error, doing)))
+            .collect()
+    }
+
+    /// 検査用：まとめて引く問い合わせの実行計画。索引が使われることを、時間でなく計画で確かめるために公開する。
+    pub fn find_judgments_plan(&self) -> Result<Vec<String>, Failure> {
+        let doing = "実行計画を読む";
+        let sql = format!("EXPLAIN QUERY PLAN {}", schema::FIND_JUDGMENTS_OF_PATH);
+        let mut statement = self
+            .connection
+            .prepare(&sql)
+            .map_err(|error| failure(&error, doing))?;
+        let rows = statement
+            .query_map(params!["q", "p"], |row| row.get::<_, String>(3))
             .map_err(|error| failure(&error, doing))?;
         rows.map(|row| row.map_err(|error| failure(&error, doing)))
             .collect()

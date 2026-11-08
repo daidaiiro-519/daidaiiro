@@ -624,6 +624,96 @@ fn find_は_対象の列の索引を使う() {
     assert!(plan.contains("judgments_by_subject"), "{plan}");
 }
 
+#[test]
+fn まとめて引く問い合わせも_対象の列の索引を使う() {
+    let dir = TestDir::new();
+    let plan = dir.store().find_judgments_plan().unwrap().join("\n");
+    assert!(plan.contains("judgments_by_subject"), "{plan}");
+}
+
+/// 問い（query）・ path ・ 位置 ・ 値を変えた対象。`count` 件で、同じ対象も混ぜる。
+fn many_targets(count: usize) -> Vec<JudgmentTarget> {
+    (0..count)
+        .map(|index| {
+            target(
+                ["q", "q2", "q3"][index % 3],
+                ["a.json", "b.json"][index % 2],
+                &format!("/items/{}", index % 40),
+                &format!("v{}", index % 7),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn まとめて引いた結果は_1件ずつ引いた結果と一致する() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let targets = many_targets(600);
+    // 3 つに 1 つの対象だけ判定を書く。同じ対象は 3 回書き、最後のものが使われる。
+    let mut written = 0;
+    for round in 0..3 {
+        let verdict = [Verdict::Verified, Verdict::Unverified, Verdict::Violated][round];
+        let judgments: Vec<Judgment> = targets
+            .iter()
+            .step_by(3)
+            .map(|target| judgment(target.clone(), verdict, &format!("round {round}")))
+            .collect();
+        // 同じ対象の判定は、1 回の追記に 1 つだけにする。
+        let mut seen = std::collections::HashSet::new();
+        let unique: Vec<Judgment> = judgments
+            .into_iter()
+            .filter(|judgment| seen.insert(judgment.target().clone()))
+            .collect();
+        written += unique.len();
+        append(&mut store, &format!("op-{round}"), &unique);
+    }
+    assert!(written > 0);
+    let refs: Vec<&JudgmentTarget> = targets.iter().collect();
+    let batched = store.find_judgments(&refs).unwrap();
+    let individual: Vec<(usize, Judgment)> = targets
+        .iter()
+        .enumerate()
+        .filter_map(|(index, target)| {
+            store
+                .find_judgment(target)
+                .unwrap()
+                .map(|judgment| (index, judgment))
+        })
+        .collect();
+    assert!(!individual.is_empty() && individual.len() < targets.len());
+    assert_eq!(batched, individual);
+}
+
+#[test]
+fn まとめて引くとき_記録が空なら何も返さず_対象が無ければ空を返す() {
+    let dir = TestDir::new();
+    let store = dir.store();
+    let targets = many_targets(10);
+    let refs: Vec<&JudgmentTarget> = targets.iter().collect();
+    assert_eq!(store.find_judgments(&refs).unwrap(), Vec::new());
+    assert_eq!(store.find_judgments(&[]).unwrap(), Vec::new());
+}
+
+#[test]
+fn まとめて引くとき_同じ対象が複数あれば_後に追記したものを全部の同じ対象に返す() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    append(
+        &mut store,
+        "op-1",
+        &[judgment(base(), Verdict::Verified, "前")],
+    );
+    let later = judgment(base(), Verdict::Violated, "後");
+    append(&mut store, "op-2", std::slice::from_ref(&later));
+    let first = base();
+    let second = base();
+    assert_eq!(
+        store.find_judgments(&[&first, &second]).unwrap(),
+        vec![(0, later.clone()), (1, later)]
+    );
+}
+
 /// 文書の内容だけが違う検証を、`dir` の記録へ書く。
 fn validate_with_content(dir: &TestDir, content: Vec<u8>) {
     let doc = Document::new(path("a.json"), content);

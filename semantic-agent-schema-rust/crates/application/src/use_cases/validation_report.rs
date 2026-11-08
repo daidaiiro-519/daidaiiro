@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use semantic_agent_schema_domain::{
     ContentHash, Judgment, JudgmentTarget, Path, RulePair, Verdict, Violation,
 };
-use serde_json::{Value, json};
+use serde::{Serialize, Serializer, ser::SerializeMap};
+use serde_json::Value;
 
 use crate::events::event::VerdictCounts;
 use crate::events::next_commands::NextCommands;
@@ -39,15 +40,16 @@ pub struct ReportedJudgment<'a> {
     pub reason: &'a str,
 }
 
-impl ReportedJudgment<'_> {
-    pub(crate) fn to_json(self) -> Value {
-        json!({
-            "rule": self.rule,
-            "instanceLocation": self.instance_location,
-            "verdict": self.verdict,
-            "by": self.by,
-            "reason": self.reason,
-        })
+/// キーは名前の順に並べる。
+impl Serialize for ReportedJudgment<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(5))?;
+        map.serialize_entry("by", self.by)?;
+        map.serialize_entry("instanceLocation", self.instance_location)?;
+        map.serialize_entry("reason", self.reason)?;
+        map.serialize_entry("rule", self.rule)?;
+        map.serialize_entry("verdict", self.verdict)?;
+        map.end()
     }
 }
 
@@ -104,22 +106,52 @@ impl ValidationReport {
 
     /// event.schema.json の validated と judged に通る JSON の値にする。
     pub(crate) fn to_json(&self, event: &str) -> Value {
-        let mut object = json!({
-            "event": event,
-            "id": self.sequence,
-            "path": self.path.as_str(),
-            "schemaId": self.schema_id,
-            "contentHash": self.content_hash.as_str(),
-            "counts": self.counts.to_json(),
-            "judgments": self.judgments().map(ReportedJudgment::to_json).collect::<Vec<Value>>(),
-        });
-        if let (Some(next_action), Some(map)) = (&self.next_action, object.as_object_mut()) {
-            map.insert("instruction".to_owned(), json!(next_action.instruction));
-            if let Some(next) = &next_action.next {
-                map.insert("next".to_owned(), json!(next));
-            }
+        // 値の木を作る道具として、書き出しと同じ `Serialize` を使う。
+        serde_json::to_value(self.as_event(event)).unwrap_or(Value::Null)
+    }
+
+    /// 書き出し用の借りた形。判定の一覧を値の木にせず、そのまま書き出せる。
+    pub fn as_event<'a>(&'a self, event: &'a str) -> ReportEvent<'a> {
+        ReportEvent {
+            report: self,
+            event,
         }
-        object
+    }
+}
+
+/// イベント validated と judged を、値の木にせず書き出すための形。キーは名前の順に並べる。
+pub struct ReportEvent<'a> {
+    report: &'a ValidationReport,
+    event: &'a str,
+}
+
+/// 判定の一覧を、持っている組と判定から借りた行のイテレータで書く。
+struct Judgments<'a>(&'a ValidationReport);
+
+impl Serialize for Judgments<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.judgments())
+    }
+}
+
+impl Serialize for ReportEvent<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let report = self.report;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("contentHash", report.content_hash.as_str())?;
+        map.serialize_entry("counts", &report.counts)?;
+        map.serialize_entry("event", self.event)?;
+        map.serialize_entry("id", &report.sequence)?;
+        if let Some(next_action) = &report.next_action {
+            map.serialize_entry("instruction", &next_action.instruction)?;
+        }
+        map.serialize_entry("judgments", &Judgments(report))?;
+        if let Some(next) = report.next_action.as_ref().and_then(|a| a.next.as_ref()) {
+            map.serialize_entry("next", next)?;
+        }
+        map.serialize_entry("path", report.path.as_str())?;
+        map.serialize_entry("schemaId", &report.schema_id)?;
+        map.end()
     }
 }
 
@@ -232,4 +264,86 @@ fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Optio
         });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use semantic_agent_schema_domain::{
+        ContentHash, JudgedBy, Judgment, JudgmentTarget, Pointer, RulePair,
+    };
+
+    use super::*;
+
+    fn report(next_action: Option<NextAction>) -> ValidationReport {
+        let pointer = |text: &str| Pointer::new(text).unwrap();
+        let target = JudgmentTarget::new(
+            ContentHash::of(b"q"),
+            "r1",
+            Path::new("a.json").unwrap(),
+            pointer("/a"),
+            ContentHash::of(b"v"),
+        );
+        ValidationReport {
+            sequence: 7,
+            path: Path::new("a.json").unwrap(),
+            schema_id: "urn:test:c:v1".to_owned(),
+            content_hash: ContentHash::of(b"{}"),
+            counts: VerdictCounts {
+                verified: 1,
+                violated: 2,
+                unverified: 3,
+                unjudged: 4,
+            },
+            violations: vec![Violation::new(
+                pointer("/b"),
+                "urn:test:c:v1#/properties/b".to_owned(),
+                "\"引用\" と 改行\n".to_owned(),
+            )],
+            judged_pairs: vec![(
+                RulePair::new("r1".to_owned(), pointer("/a")),
+                Judgment::new(target, Verdict::Violated, JudgedBy::Ai, "理由 `x`").unwrap(),
+            )],
+            unjudged_pairs: vec![RulePair::new("r2".to_owned(), pointer("/c"))],
+            next_action,
+        }
+    }
+
+    #[test]
+    fn 値の木を作らず書き出した文字列は_値の木を書き出した文字列と同じ() {
+        let cases = [
+            report(None),
+            report(Some(NextAction {
+                instruction: "直す".to_owned(),
+                next: None,
+            })),
+            report(Some(NextAction {
+                instruction: "直す".to_owned(),
+                next: Some("semantic-agent-schema update a.json".to_owned()),
+            })),
+        ];
+        let differing: Vec<usize> = cases
+            .iter()
+            .enumerate()
+            .filter(|(_, report)| {
+                let written = serde_json::to_string(&report.as_event("validated")).unwrap();
+                written != serde_json::to_string(&report.to_json("validated")).unwrap()
+            })
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(differing, Vec::<usize>::new());
+    }
+
+    #[test]
+    fn 書き出した判定の行は_判定の並びと同じ数で_機械の違反_判定が在る組_判定が無い組の順() {
+        let report = report(None);
+        let written: Value = serde_json::to_value(report.as_event("judged")).unwrap();
+        let verdicts: Vec<&str> = written["judgments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["verdict"].as_str().unwrap())
+            .collect();
+        assert_eq!(verdicts, ["violated", "violated", "not-judged"]);
+        assert_eq!(written["event"], "judged");
+    }
 }
