@@ -19,9 +19,15 @@ metadata:
 - MCP ツールは、承認が必要になる。`approval_policy=never` だけでは `MCP tool call requires approval` で拒否される。サーバーごとに `mcp_servers.<名前>.default_tools_approval_mode = "approve"` を設定すると通る。
 - 設定は ~/.codex/config.toml にはまだ入れていない（確認は `-c` の上書きだけで行った）。
 
+**配布（2026-11-08 に進行中）**
+- ソースのリポジトリ daidaiiro-519/daidaiiro は非公開にした。配布は、公開リポジトリ daidaiiro-519/agents-skills（第一弾が semantic-agent-schema。導入スクリプト ・ README ・ LICENSE の下書き）の Releases に、実行ファイルだけを載せる。
+- 公開の仕組み：タグ `semantic-agent-schema-v<版>` の push で、workflow の release ジョブが 3 OS のアーカイブと SHA256SUMS を作り、agents-skills の Releases に載せる。タグの版と Cargo.toml の版が違えば止まる。
+- 未了：(1) agents-skills に書き込めるトークン（細かく権限を絞った PAT）を、ソースのリポジトリの secret `AGENTS_SKILLS_TOKEN` に入れる（利用者の作業）。(2) LICENSE の確定（いまは下書き）。Cargo.toml の license は MIT のまま（非公開の配布と食い違う）。(3) Cargo.toml の版を 1.0.0 にして、タグ semantic-agent-schema-v1.0.0 を push し、実際の導入を確かめる。
+- 手元で、偽のリリースを使った install.sh の確認は済み（導入 ・ 改ざんの検出 ・ Claude Code と Codex への登録 ・ 再実行）。install.ps1 は Windows で未確認。
+- 非公開にしたので、既存の brainstorming ・ skills-creator の Releases は外から取れない。GitHub Actions の分（macOS は 10 倍、Windows は 2 倍）の消費に注意する。
+
 **残っている作業**
 1. `agents-skills-creator` の呼び方の更新は、別のセッションで行う（利用者の判断）。
 
 **メモリの係数（2026-11-08 に決着）**
-- いまは 34.4。基準は必須の 45 だけで、努力目標 30 は取り下げた（根拠のない自己設定で、届かせるには jsonschema の内部に手を入れる必要がある）。
-- 本当に困る大きさの文書が出たら、案 A（要素ごとの評価。約 33.5）を採る。
+- いまは 34.4。基準は必須の 45 だけで、努力目標 30 は取り下げた。本当に困る大きさの文書が出たら、案 A（要素ごとの評価。約 33.5）を採る。
