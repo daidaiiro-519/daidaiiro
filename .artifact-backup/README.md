@@ -161,3 +161,18 @@ claude.ai の Artifact の件数が上限（1000件）に達したため、最�
 | 2026-10-06 | [meta-thinking-advisor の回答（XFcc）](2026-10-06-meta-thinking-advisor-の回答（XFcc）/index.html) | https://claude.ai/artifact/XFcchnYag32nfHvLfcyUZq | 削除する |
 | 2026-10-06 | [platform-advisor 判断基準](2026-10-06-platform-advisor-判断基準/index.html) | https://claude.ai/artifact/NDuGRFNzGEhrzhGzzqF8xo | 削除する |
 | 2026-10-06 | [platform-advisor の判断基準を、原典の頁の索引で照らして直す](2026-10-06-platform-advisor-の判断基準を、原典の頁の索引で照らして直す/index.html) | https://claude.ai/artifact/VJWb1gjCGTMwbGnjGmqfX9 | 削除する |
+
+## 2026-11-08 の追加（上限に当たったため、一覧の末尾から10件を写して削除）
+
+| 更新日 | 題名 | URL | 扱い |
+|---|---|---|---|
+| 2026-10-25 | [基盤の核の全容](kiban-kaku-zenyou-20261025/index.html) | https://claude.ai/artifact/4fh7NtGf8wXyca29S1FeGi | 削除した |
+| 2026-10-25 | [ポートの置き場所](port-okiba-20261025/index.html) | https://claude.ai/artifact/7hZXTxh89Ce8Cs4uJnHQAu | 削除した |
+| 2026-10-25 | [基盤のテスト計画](kiban-test-keikaku-20261025/index.html) | https://claude.ai/artifact/3SeEdiiBwRmYLbrZAa699T | 削除した |
+| 2026-10-25 | [依存の向きの検査ツール](dependency-direction-lint-tool-20261025/index.html) | https://claude.ai/artifact/T14FitHUWgt2oeJAYpD9NS | 削除した |
+| 2026-10-25 | [依存の向きの検査ツールを内作する](dependency-direction-lint-build-20261025/index.html) | https://claude.ai/artifact/ARtxyA2ev2Uo7Qr14c4kLU | 削除した |
+| 2026-10-24 | [依存の向きの検査ツールの名前を architecture-lint にする](architecture-lint-name-20261024/index.html) | https://claude.ai/artifact/PYFjdKyGYcatEdBuSFy9ET | 削除した |
+| 2026-10-26 | [基盤のアーキテクチャ](kiban-architecture-20261026/index.html) | https://claude.ai/artifact/YcHWX4NkaJCXPCgZR5iQaN | 削除した |
+| 2026-10-25 | [ドメインサービスの分け直し](domain-service-split-20261025/index.html) | https://claude.ai/artifact/LD2wfboxHLbFP6KvybezwE | 削除した |
+| 2026-10-25 | [search の完成イメージ](search-kansei-image-20261025/index.html) | https://claude.ai/artifact/QtFMd4TFHwsksNqYAeWNg6 | 削除した |
+| 2026-10-20 | [Q8 の変更差分](q8-diff-20261020/index.html) | https://claude.ai/artifact/9kN1GGPKDBdZjYwwuZUHqU | 削除した |
