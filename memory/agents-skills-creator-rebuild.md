@@ -6,7 +6,9 @@ metadata:
   type: project
 ---
 
-2026-11-07 時点の現在地。
+**2026-11-08：`agents-skills-creator/` のディレクトリは古いので、使わない・触らない（利用者の指示）。新しい作業の場所は未確認。**
+
+以下は、そのディレクトリでの 2026-11-07 時点の記録（古い）。
 
 **いまどこに居るか**
 - 作業の場所：`agents-skills-creator/`（本質 `docs/essence/essence.json`、進み具合 `docs/progress.json`）。ステップ1・2は完了、ステップ3（ユースケースの探索）は承認待ち。
