@@ -345,8 +345,8 @@
         }
       ],
       "check": {
-        "kind": "machine",
-        "text": "測定（メモリの上限つきで、7 MB の文書を8本同時に動かす）"
+        "kind": "review",
+        "text": "手元の測定（crates/adapters/tests/memory_limit.rs。#[ignore]。1 GB の上限で 7 MB の文書を 8 本同時に動かし、OOM kill が 0 件であること。20 MB は読む前に断られること）。systemd-run を必要とするので、CI では動かさない。予算の計算と予約の合計は、通常の試験（budget.rs）で確かめる"
       }
     },
     {
@@ -421,7 +421,7 @@
         }
       ],
       "check": {
-        "kind": "machine",
+        "kind": "review",
         "text": "試験の書き方のレビュー"
       }
     },
