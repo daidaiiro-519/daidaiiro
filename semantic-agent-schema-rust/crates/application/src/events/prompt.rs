@@ -7,12 +7,14 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::assess::assess;
-use crate::event::Event;
-use crate::next_commands::NextCommands;
+use crate::events::event::Event;
+use crate::events::next_commands::NextCommands;
+use crate::events::request::{
+    JudgmentRequest, RuleSection, UpdateRequest, UpdateStep, ViolationText,
+};
 use crate::ports::{Documents, PromptTexts, Records, Schemas, Validator};
-use crate::request::{JudgmentRequest, RuleSection, UpdateRequest, UpdateStep, ViolationText};
-use crate::subschema::{PromptSubschema, Resource, collect, keyword_location};
+use crate::use_cases::assess::assess;
+use crate::use_cases::subschema::{PromptSubschema, Resource, collect, keyword_location};
 
 /// 更新の prompt が、直す対象として持つ違反 1 件。
 #[derive(Debug, Clone, PartialEq, Eq)]

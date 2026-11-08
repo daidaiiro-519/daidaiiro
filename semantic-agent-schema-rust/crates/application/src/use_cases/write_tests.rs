@@ -6,8 +6,8 @@ use semantic_agent_schema_domain::{
     Timestamp, Verdict,
 };
 
+use crate::ports::testing::{MEMO, Stage, World, material, memo, title_target, unmet};
 use crate::ports::{Patched, Records};
-use crate::testing::{MEMO, Stage, World, material, memo, title_target, unmet};
 use crate::{
     CreateInput, Event, NextCommands, UpdateInput, create, generation_requested,
     unconfirmed_intent_failures, update, update_requested,
@@ -87,7 +87,7 @@ fn world_with_document() -> World {
     world
 }
 
-fn operation(world: &World, id: &str) -> Option<crate::testing::Entry> {
+fn operation(world: &World, id: &str) -> Option<crate::ports::testing::Entry> {
     world
         .records
         .entries
@@ -545,7 +545,7 @@ fn 参照先の定義は_作成の_prompt_の_response_に_defs_として取り�
 
 /// どのスキーマも `reference` を参照するとする Schemas。
 struct ReferencingSchemas {
-    inner: crate::testing::MemSchemas,
+    inner: crate::ports::testing::MemSchemas,
     reference: &'static str,
 }
 

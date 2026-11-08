@@ -2,13 +2,13 @@
 
 use semantic_agent_schema_domain::{Document, Failure, OperationKind, Path, Validation};
 
-use crate::assess::{Assessment, assess, judgment_request, machine_violations};
-use crate::create::operation_id;
-use crate::event::Event;
-use crate::next_commands::NextCommands;
+use crate::events::event::Event;
+use crate::events::next_commands::NextCommands;
+use crate::events::prompt::{not_found, schema_id_of};
 use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
-use crate::prompt::{not_found, schema_id_of};
-use crate::validation_report::{Identity, build_report};
+use crate::use_cases::assess::{Assessment, assess, judgment_request, machine_violations};
+use crate::use_cases::create::operation_id;
+use crate::use_cases::validation_report::{Identity, build_report};
 
 /// 検証の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]

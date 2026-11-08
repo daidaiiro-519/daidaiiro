@@ -163,13 +163,22 @@ fn domain_layout_problems() -> Vec<String> {
     problems
 }
 
-/// application/src の直下のサブディレクトリは、rendering と search だけ。
+/// application/src の直下は lib.rs だけのファイルと、ports ・ use_cases ・ events の 3 つのサブディレクトリ。
+/// use_cases の直下のサブディレクトリは、rendering と search だけ。
 fn application_layout_problems() -> Vec<String> {
-    unexpected(
+    let src = src_of("application");
+    let mut problems = unexpected("application/src のファイル", &file_names(&src), &["lib.rs"]);
+    problems.extend(unexpected(
         "application/src のサブディレクトリ",
-        &directory_names(&src_of("application")),
+        &directory_names(&src),
+        &["ports", "use_cases", "events"],
+    ));
+    problems.extend(unexpected(
+        "application/src/use_cases のサブディレクトリ",
+        &directory_names(&src.join("use_cases")),
         &["rendering", "search"],
-    )
+    ));
+    problems
 }
 
 /// adapters/src の直下のサブディレクトリは、inbound ・ outbound ・ budget ・ bin だけ。
@@ -197,7 +206,7 @@ fn domain_src_has_only_the_decided_layout() {
 }
 
 #[test]
-fn application_src_has_rendering_and_search_only() {
+fn application_src_has_only_the_decided_layout() {
     assert_eq!(application_layout_problems(), Vec::<String>::new());
 }
 

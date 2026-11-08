@@ -108,7 +108,7 @@
       }
     },
     {
-      "rule": "補完（描画 ・ 検索）は application の rendering/ と search/ に置く。出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査）は adapters の outbound/ に置く",
+      "rule": "application の src は、ports/（出ていく側のポート。1ポート1ファイル）・ use_cases/（ユースケース。補完は use_cases/rendering/ と use_cases/search/）・ events/（返す値）に分ける。src 直下には lib.rs だけを置く。出ていく側の実装は adapters の outbound/ に置く",
       "applies_to": {
         "part": "アーキテクチャ",
         "crates": [
@@ -122,11 +122,15 @@
         {
           "kind": "decision",
           "text": "利用者の決定：承認した構成（構成のページ「Rust で作るときの構成」）に従う。補完は rendering/ と search/、出ていく側は outbound/（2026-11-08 に、構成の整理として再承認）"
+        },
+        {
+          "kind": "decision",
+          "text": "利用者の決定：application は、ユースケースとポートでディレクトリを分ける（2026-11-08）"
         }
       ],
       "check": {
         "kind": "machine",
-        "text": "試験（crates/adapters/tests/architecture.rs が、application/src と adapters/src の直下のサブディレクトリの名前を確かめる）"
+        "text": "試験（crates/adapters/tests/architecture.rs が、application/src の直下のファイルとサブディレクトリ、adapters/src の直下のサブディレクトリの名前を確かめる）"
       }
     },
     {

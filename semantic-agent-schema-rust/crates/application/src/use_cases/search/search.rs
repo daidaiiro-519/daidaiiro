@@ -7,11 +7,11 @@
 use semantic_agent_schema_domain::{ContentHash, Document, ErrorCode, Failure, Path, Pointer, ids};
 use serde_json::{Value, json};
 
-use crate::event::Event;
-use crate::next_commands::NextCommands;
+use crate::events::event::Event;
+use crate::events::next_commands::NextCommands;
+use crate::events::prompt::not_found;
 use crate::ports::{Documents, Schemas};
-use crate::prompt::not_found;
-use crate::subschema::Resource;
+use crate::use_cases::subschema::Resource;
 
 /// 検索の prompt。範囲の文書の path とハッシュだけを渡し、内容は貼らない。
 #[derive(Debug, Clone, PartialEq)]

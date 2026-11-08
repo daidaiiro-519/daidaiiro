@@ -4,10 +4,10 @@
 use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde_json::{Value, json};
 
-use crate::prompt::Prompt;
-use crate::rendering::Rendered;
-use crate::search::{ListedOperation, SearchPrompt, SearchResult};
-use crate::validation_report::ValidationReport;
+use crate::events::prompt::Prompt;
+use crate::use_cases::rendering::Rendered;
+use crate::use_cases::search::{ListedOperation, SearchPrompt, SearchResult};
+use crate::use_cases::validation_report::ValidationReport;
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

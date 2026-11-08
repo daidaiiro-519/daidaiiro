@@ -8,7 +8,7 @@ use semantic_agent_schema_domain::{
 use serde_json::{Value, json};
 
 use crate::ports::Records;
-use crate::testing::{MEMO, World, memo, title_target, unmet};
+use crate::ports::testing::{MEMO, World, memo, title_target, unmet};
 use crate::{
     Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
     SemanticValidateInput, ValidateInput, log, receive_matches, search_by_conditions,
@@ -335,7 +335,10 @@ fn 文書が無ければ_file_not_found_で_記録に何も書かない() {
 fn 検証の判定の並びは_機械の違反_判定が在る組_判定が無い組の順に借りた行を出す() {
     let mut world = world_with_document();
     world.validator.violations = vec![title_violation()];
-    world.validator.pairs = vec![crate::testing::title_pair(), crate::testing::title_pair()];
+    world.validator.pairs = vec![
+        crate::ports::testing::title_pair(),
+        crate::ports::testing::title_pair(),
+    ];
     let events = run_validate(&mut world).unwrap();
     assert_eq!(
         verdict_lines(&events),

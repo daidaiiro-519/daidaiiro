@@ -1,0 +1,22 @@
+//! 出ていく側のポート。引数と戻り値は、domain の型か std の型か、依頼の材料（[`JudgmentRequest`] ・ [`UpdateRequest`]。受動的なデータ）だけにする。
+
+mod clock;
+mod documents;
+mod page_templates;
+mod patcher;
+mod prompt_texts;
+mod records;
+mod schemas;
+mod validator;
+
+pub use clock::Clock;
+pub use documents::Documents;
+pub use page_templates::PageTemplates;
+pub use patcher::{Patched, Patcher};
+pub use prompt_texts::PromptTexts;
+pub use records::Records;
+pub use schemas::Schemas;
+pub use validator::Validator;
+
+#[cfg(test)]
+pub(crate) mod testing;

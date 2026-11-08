@@ -5,12 +5,12 @@ use semantic_agent_schema_domain::{
     WriteIntent, convention,
 };
 
-use crate::assess::{assess, judgment_event};
-use crate::commit::{commit, violations_failure};
-use crate::event::{Event, WriteResult};
-use crate::next_commands::NextCommands;
+use crate::events::event::{Event, WriteResult};
+use crate::events::next_commands::NextCommands;
+use crate::events::prompt::schema_id_of;
 use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
-use crate::prompt::schema_id_of;
+use crate::use_cases::assess::{assess, judgment_event};
+use crate::use_cases::commit::{commit, violations_failure};
 
 /// 作成の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,7 +95,7 @@ pub fn create<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records
             format!(
                 "{} を書いた。判定していない組がある。{}",
                 input.path,
-                crate::validation_report::FOLLOWED_BY_JUDGMENT_REQUEST
+                crate::use_cases::validation_report::FOLLOWED_BY_JUDGMENT_REQUEST
             )
         }),
     })];

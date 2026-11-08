@@ -176,7 +176,7 @@ fn rules_of(field: &str, prompt: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rendering::tokens::resolve_tokens;
+    use crate::use_cases::rendering::tokens::resolve_tokens;
 
     const SCHEMA: &str = r#"{
   "x-prompt": {"meaning": "デザインシステムとは", "when": "いつ", "rules": [{"id": "r1", "rule": "規則", "why": "理由", "check": "確認", "good": [{"value": "良"}], "bad": []}]},

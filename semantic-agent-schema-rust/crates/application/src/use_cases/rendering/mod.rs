@@ -19,8 +19,8 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Value, json};
 
+use crate::events::prompt::not_found;
 use crate::ports::{Documents, PageTemplates, Schemas, Validator};
-use crate::prompt::not_found;
 
 pub use template::{Injection, Reference, Root, Step, TemplateAnalysis, TemplateSource};
 

@@ -6,9 +6,9 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Value, json};
 
-use crate::event::Event;
+use crate::events::event::Event;
 use crate::ports::Records;
-use crate::unconfirmed::unconfirmed_intent_failures;
+use crate::use_cases::unconfirmed::unconfirmed_intent_failures;
 
 /// 何を見るか。
 #[derive(Debug, Clone, PartialEq, Eq)]

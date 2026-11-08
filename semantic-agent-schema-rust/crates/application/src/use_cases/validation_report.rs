@@ -8,8 +8,8 @@ use semantic_agent_schema_domain::{
 };
 use serde_json::{Value, json};
 
-use crate::event::VerdictCounts;
-use crate::next_commands::NextCommands;
+use crate::events::event::VerdictCounts;
+use crate::events::next_commands::NextCommands;
 
 /// 判定が無い組の理由。event.schema.json の judgment の `reason` に入れる。
 const NOT_JUDGED_REASON: &str = "意味的な検証で、まだ判定していない";

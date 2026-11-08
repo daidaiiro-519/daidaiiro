@@ -7,11 +7,11 @@ use semantic_agent_schema_domain::{
     convention, judgment_targets, require_coverage,
 };
 
-use crate::event::{Event, VerdictCounts};
-use crate::next_commands::NextCommands;
+use crate::events::event::{Event, VerdictCounts};
+use crate::events::next_commands::NextCommands;
+use crate::events::prompt::{Loaded, judgment_prompt};
 use crate::ports::{PromptTexts, Records, Schemas, Validator};
-use crate::prompt::{Loaded, judgment_prompt};
-use crate::subschema::PromptSubschema;
+use crate::use_cases::subschema::PromptSubschema;
 
 /// 文書の機械的な違反。スキーマの検査の違反に、具体スキーマ（Abstract に従う文書）の作法の違反を足す。
 /// 作法の違反は、rule `convention` の違反として返る。
