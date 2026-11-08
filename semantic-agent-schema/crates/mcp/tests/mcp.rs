@@ -456,3 +456,23 @@ fn 知らないツールは_プロトコルの誤りで返す() {
     let result = session.request("tools/call", json!({"name": "nothing", "arguments": {}}));
     assert!(result.is_null());
 }
+
+#[test]
+fn version_を指定すると_名前と版の_json_を1行で出して_終了コード_0() {
+    let output = Command::new(env!("CARGO_BIN_EXE_semantic-agent-schema-mcp"))
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .expect("MCP サーバーを起動できない");
+    assert_eq!(output.status.code(), Some(0));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.lines().count(), 1);
+    assert_eq!(
+        parsed(&text),
+        json!({
+            "event": "version",
+            "name": "semantic-agent-schema-mcp",
+            "version": env!("CARGO_PKG_VERSION")
+        })
+    );
+}

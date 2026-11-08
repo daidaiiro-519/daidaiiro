@@ -1,0 +1,32 @@
+{
+  "title": "--version と -V は、実行ファイルの名前と版を version のログイベントで返す",
+  "files": {
+    "a.json": {}
+  },
+  "steps": [
+    {
+      "args": [
+        "--version"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "version",
+          "/name": "semantic-agent-schema"
+        }
+      ]
+    },
+    {
+      "args": [
+        "render",
+        "-V"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "version"
+        }
+      ]
+    }
+  ]
+}

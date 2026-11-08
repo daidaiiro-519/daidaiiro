@@ -24,7 +24,7 @@ pub use semantic_agent_schema_application::Surface;
 
 use crate::budget::{self, Budget};
 use crate::inbound::cli::{self, Command, Invocation, ValueSource};
-use crate::inbound::help::help_event;
+use crate::inbound::help::{help_event, version_event};
 use crate::outbound::clock::SystemClock;
 use crate::outbound::documents::FsDocuments;
 use crate::outbound::html_templates::HtmlTemplates;
@@ -96,6 +96,10 @@ pub fn run<R: Read, W: Write>(
         Err(error) => finish(output, Err(Stop::Rejected(error.failure)), &error.next),
         Ok(Invocation::Help(filter)) => {
             let written = output.line(&help_event(&filter));
+            finish(output, written.map_err(Stop::from), "")
+        }
+        Ok(Invocation::Version) => {
+            let written = output.line(&version_event());
             finish(output, written.map_err(Stop::from), "")
         }
         Ok(Invocation::Run(command)) => run_command(&command, Surface::Cli, cwd, stdin, output),

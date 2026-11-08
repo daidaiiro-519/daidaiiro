@@ -109,3 +109,8 @@ pub fn help_event(filter: &str) -> Value {
         .collect();
     json!({"event": "help", "commands": commands})
 }
+
+/// version イベント。名前は実行ファイルの名前、版は Cargo のワークスペースの version。
+pub fn version_event() -> Value {
+    json!({"event": "version", "name": "semantic-agent-schema", "version": env!("CARGO_PKG_VERSION")})
+}

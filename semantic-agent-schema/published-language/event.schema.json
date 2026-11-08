@@ -41,6 +41,9 @@
       "$ref": "#/$defs/help"
     },
     {
+      "$ref": "#/$defs/version"
+    },
+    {
       "$ref": "#/$defs/rejected"
     }
   ],
@@ -1224,6 +1227,42 @@
       "x-prompt": {
         "meaning": "コマンドと引数の一覧を返したことを表すイベント。説明は arguments のスキーマの description から作る",
         "when": "コマンドと引数の一覧を返すとき",
+        "rules": []
+      }
+    },
+    "version": {
+      "description": "実行ファイルの名前と版を返した",
+      "type": "object",
+      "required": [
+        "event",
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "version"
+        },
+        "name": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "実行ファイルの名前",
+            "when": "実行ファイルの版を返すとき",
+            "rules": []
+          }
+        },
+        "version": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "実行ファイルの版。Cargo のワークスペースの version",
+            "when": "実行ファイルの版を返すとき",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "実行ファイルの名前と版を返したことを表すイベント",
+        "when": "実行ファイルの版を返すとき",
         "rules": []
       }
     },

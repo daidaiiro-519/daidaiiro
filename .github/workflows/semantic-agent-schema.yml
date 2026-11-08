@@ -3,6 +3,9 @@ name: semantic-agent-schema
 
 on:
   push:
+    # タグの push では paths を見ない。branches を書かないと、ブランチの push で動かなくなる
+    branches: ["**"]
+    tags: ["semantic-agent-schema-v*"]
     paths:
       - "semantic-agent-schema/**"
       - "architecture-lint/**"
@@ -80,6 +83,8 @@ jobs:
           # Windows は、C の実行時ライブラリを実行ファイルに取り込む（VCRUNTIME の DLL に依存しない）
           RUSTFLAGS: ${{ matrix.target == 'x86_64-pc-windows-msvc' && '-C target-feature=+crt-static' || '' }}
         run: |
+          # 配る実行ファイルに、ビルドした環境のパスを残さない
+          export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$GITHUB_WORKSPACE=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
           case "${{ matrix.target }}" in
             universal2-apple-darwin)
               cargo build --release -p semantic-agent-schema-adapters -p semantic-agent-schema-mcp --target aarch64-apple-darwin
@@ -133,6 +138,13 @@ jobs:
             grep -q "\"$tool\"" mcp-out.txt || { echo "$tool が無い"; exit 1; }
           done
 
+      - name: 実行ファイルを残す（公開の job が使う）
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: semantic-agent-schema/dist/*
+          if-no-files-found: error
+
   # 計画の予算の表（7 MB の validate の時間とメモリ）を、release ビルドで測る。Linux だけ（/usr/bin/time を使う）。
   # 1 GB の上限での並列の測定（memory_limit.rs）は、systemd-run が要るので、ここでは動かさない。
   budget:
@@ -153,3 +165,41 @@ jobs:
           # 共有のランナーは遅く、ばらつくので、時間の上限は 3 秒にする（手元の予算は 1 秒）。メモリの係数は、手元と同じ 45 以下
           SAS_SCALE_SECONDS_LIMIT: "3.0"
         run: cargo test --release -p semantic-agent-schema-adapters --test scale_measure -- --ignored --nocapture --test-threads=1
+
+  # タグ semantic-agent-schema-v<版> の push で、実行ファイルを公開の配布リポジトリの Releases に載せる。
+  # ソースのリポジトリは非公開なので、配布リポジトリへの書き込みには、専用のトークン（secret）を使う。
+  release:
+    if: startsWith(github.ref, 'refs/tags/semantic-agent-schema-v')
+    needs: [check, binary, budget]
+    runs-on: ubuntu-24.04
+    env:
+      DISTRIBUTION_REPO: daidaiiro-519/agents-skills
+      GH_TOKEN: ${{ secrets.AGENTS_SKILLS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: タグの版が、Cargo.toml の版と一致する
+        run: |
+          version="${GITHUB_REF_NAME#semantic-agent-schema-v}"
+          cargo_version="$(grep -m1 '^version' semantic-agent-schema/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
+          [ "$version" = "$cargo_version" ] || { echo "タグ $version と Cargo.toml $cargo_version が違う"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: 配布のトークンがある
+        run: '[ -n "$GH_TOKEN" ] || { echo "secret AGENTS_SKILLS_TOKEN が無い"; exit 1; }'
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: アーカイブと SHA256SUMS を作る
+        run: |
+          mkdir out
+          for t in x86_64-unknown-linux-musl universal2-apple-darwin; do
+            chmod +x dist/dist-$t/*
+            tar -czf "out/semantic-agent-schema-$VERSION-$t.tar.gz" -C "dist/dist-$t" semantic-agent-schema semantic-agent-schema-mcp
+          done
+          t=x86_64-pc-windows-msvc
+          (cd "dist/dist-$t" && zip -q "../../out/semantic-agent-schema-$VERSION-$t.zip" semantic-agent-schema.exe semantic-agent-schema-mcp.exe)
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: 配布リポジトリの Releases に載せる
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* -R "$DISTRIBUTION_REPO" \
+            --title "semantic-agent-schema $VERSION" \
+            --notes "semantic-agent-schema $VERSION。導入は README の 1 行。"

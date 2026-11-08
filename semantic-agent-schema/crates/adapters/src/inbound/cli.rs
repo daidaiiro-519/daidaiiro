@@ -93,6 +93,8 @@ pub enum Command {
 pub enum Invocation {
     /// コマンドと引数の一覧を返す。値は、絞り込みのコマンド名（空ならすべて）。
     Help(String),
+    /// 実行ファイルの名前と版を返す。
+    Version,
     Run(Command),
 }
 
@@ -146,6 +148,9 @@ fn invalid(location: &str, message: String) -> Failure {
 pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
     if let Some(at) = argv.iter().position(|a| a == "--help" || a == "-h") {
         return Ok(Invocation::Help(argv[..at].join(" ")));
+    }
+    if argv.iter().any(|a| a == "--version" || a == "-V") {
+        return Ok(Invocation::Version);
     }
     let (semantic, rest) = match argv.split_first() {
         Some((first, rest)) if first == "semantic" => (true, rest),

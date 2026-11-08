@@ -11,6 +11,16 @@ use rmcp::ServiceExt;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args()
+        .skip(1)
+        .any(|a| a == "--version" || a == "-V")
+    {
+        println!(
+            "{{\"event\":\"version\",\"name\":\"semantic-agent-schema-mcp\",\"version\":\"{}\"}}",
+            env!("CARGO_PKG_VERSION")
+        );
+        return Ok(());
+    }
     let service = server::Handler.serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
