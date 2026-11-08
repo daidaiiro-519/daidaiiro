@@ -14,8 +14,11 @@ metadata:
 - workflow は `.github/workflows/semantic-agent-schema.yml`。
 - 規則：`DESIGN-MODELING.md`（ドメインモデル）・ `CODING.md` / `coding-rules.json`（20件）。
 
+**Codex での確認（2026-11-08 済み）**
+- Codex 0.166.0 で、MCP の sas_create → sas_validate → 判定 → `judged`（verified）まで完走した。本文は改行つきで届いた。
+- MCP ツールは、承認が必要になる。`approval_policy=never` だけでは `MCP tool call requires approval` で拒否される。サーバーごとに `mcp_servers.<名前>.default_tools_approval_mode = "approve"` を設定すると通る。
+- 設定は ~/.codex/config.toml にはまだ入れていない（確認は `-c` の上書きだけで行った）。
+
 **残っている作業**
-1. `agents-skills-creator` のアダプターが古い CLI の形（`create --concrete --semantic` ・ `update --semantic --task` ・ `validate <skill.json>` ・ `log --operation`）で呼んでいる。新しい CLI か MCP に直す（別の作業）。
-2. Codex の実機で MCP の呼び出しを確かめる（承認の設定を利用者が入れる必要がある）。
-3. メモリの係数は 34.4（努力目標 30。必須の 45 は満たす）。案 A（要素ごとの評価）で約 33.5。
-4. ほかの workflow（schema-driven.yml など）が `macos-14` のまま。失敗するなら `macos-15` に直す。
+1. メモリの係数は 34.4（努力目標 30。必須の 45 は満たす）。案 A（要素ごとの評価）で約 33.5。
+2. `agents-skills-creator` の呼び方の更新は、別のセッションで行う（利用者の判断）。

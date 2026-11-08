@@ -5,7 +5,7 @@
 
 - [基盤を巡るユースケース駆動の探索の経緯](ucdm-sas-foundation-process.md) ── 2026-11-07。ユースケースから不変条件 ・ 担保 ・ 文脈 ・ 集約を導いた道筋と、進め方で分かったこと。`$ref` の承認待ち。ユースケース駆動ドメインモデリングの事例
 - [ddd-advisor の回答を図と差分の形式にする](ddd-advisor-figure-format.md) ── 利用者の希望。基盤の作り直しのときに計画する。見本の artifact 2つ
-- [Rust 版の現在地](rust-structure-design.md) ── R0〜R12 完了。semantic-agent-schema が Rust 版、Go 版は -go に残す。残りは agents-skills-creator の呼び方の更新 ・ Codex の MCP の実機確認 ・ macos-14 の workflow
+- [Rust 版の現在地](rust-structure-design.md) ── R0〜R12 完了。semantic-agent-schema が Rust 版、Go 版は -go に残す。Codex の MCP も確認済み。残りは agents-skills-creator の呼び方の更新（別セッション）・ メモリの係数
 - [中核の言語の選び方（Go か Rust か）](core-language-choice.md) ── 利用者が Rust で1から作ると決定（メモリ ・ CPU を考えたくないため）。決定前の Go 案は覆った
 - [Agent Skills Creator の作り直し](agents-skills-creator-rebuild.md) ── 8ステップの3まで。持ち物（Agent は agent.json だけ ・ assets は静的な資源）とデザインシステムの契約（b5d4f08b）が決まった。次は持ち物のページへ反映し、Skill と Agent の未決を出す。公開のスキーマ6つへの x-prompt は続ける（AI がインターフェースなら x-prompt を必要とする）
 - [Agents の抽象の全体像](agents-abstraction.md) ── 全体像は承認済み（契約 ・ 段取り ・ 統合 ・ 境界）。次は製品の定義の見直し案（変更前と変更後）と、承認の主体の判断。他の6ツールの調査と、人だけの判定の穴の実測は完了
