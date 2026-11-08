@@ -109,10 +109,10 @@ jobs:
             x86_64-pc-windows-msvc)
               if grep -qai "vcruntime140" semantic-agent-schema.exe; then echo "semantic-agent-schema.exe が VCRUNTIME に依存する"; exit 1; fi ;;
           esac
-      - name: 試験 ── 実行ファイルが動く（help が JSON のイベントを返し、終了コードが 0）
+      - name: 試験 ── 実行ファイルが動く（--help が JSON のイベントを返し、終了コードが 0）
         working-directory: semantic-agent-schema-rust/dist
         run: |
-          out="$(./semantic-agent-schema help)"
+          out="$(./semantic-agent-schema --help)"
           echo "$out" | head -c 300
           echo "$out" | grep -q '"event":"help"' || { echo "help のイベントが返らない"; exit 1; }
 
