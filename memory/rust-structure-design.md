@@ -1,30 +1,21 @@
 ---
 name: rust-structure-design
-description: 基盤を Rust で1から作る場合の crate とディレクトリの構成の設計。2026-11-07 に3 crate で承認。一次情報の原文を根拠にし、既存の実装は根拠にしない
+description: 基盤（Semantic Agent Schema）の Rust 版の現在地。2026-11-08 に R0〜R12 が完了し、semantic-agent-schema が Rust 版になった。残りの作業だけを書く
 metadata:
   node_type: memory
   type: project
 ---
 
-2026-11-07。基盤（Semantic Agent Schema）を Rust で作るときの構成を設計し、利用者が承認した。ページ：artifact `BCJ2PCfXTMByLbveQ3QFjX`。一次情報の原文：scratchpad の `rust-src/quotes.json`（85件。セッションが変わると消える。必要なら取り直す）。
+2026-11-08。Rust 版の作り直しが完了した（計画のステップ R0〜R12、進捗 14/14）。`semantic-agent-schema/` が Rust 版で、Go 版は `semantic-agent-schema-go/` に残している。CI は 3 OS（check ・ binary ・ budget）で通っている。
 
-**承認した構成**
-- crate は3つ：domain ・ application ・ adapters ＋ xtask。依存の向きは domain ← application ← adapters。
-- ポートとアダプター：出ていく側の port だけを trait にする。ユースケースは関数で、port は `impl Port` の引数で受ける。入る側（CLI）は trait にしない。
-- domain の依存は serde_json ・ sha2 だけ。ファイル ・ 通信 ・ プロセス ・ 時刻に触らない（clippy の disallowed-methods）。
-- adapters に、スキーマの JSON ・ cli ・ outbound（files ・ schemacheck ・ recordstore ・ patching ・ templates）・ budget（メモリの予約）・ compose を置く。
+**置き場所**
+- 構成：crate は domain ・ application ・ adapters ・ mcp の4つ。実行ファイルは semantic-agent-schema（CLI）と semantic-agent-schema-mcp。
+- 設計の記録の HTML：`semantic-agent-schema/docs/rust/`（README.md が一覧）。Go 版の docs（essence ・ abstract-modeling ・ concrete-modeling ・ design-modeling）は `semantic-agent-schema/docs/` に移した。
+- workflow は `.github/workflows/semantic-agent-schema.yml`。
+- 規則：`DESIGN-MODELING.md`（ドメインモデル）・ `CODING.md` / `coding-rules.json`（20件）。
 
-**進め方で決めたこと**
-- 構成や規則の根拠は、一次情報の原文にする。既存の実装（このリポジトリの Rust 版の CODING.md や ctxtrace）は、根拠にしない。決まりごとに「一次情報で決まる／私の設計判断／未確定」の区分を付ける。
-
-**一次情報で確かめたこと**
-- Rust の公式（The Book ・ Cargo Book ・ Reference ・ API Guidelines ・ Clippy ・ rustup）に、ポートとアダプターの指針は無い（検索して0件）。crate の数も、公式は決めていない（成長したら切り出す、までが一次情報）。
-- Rust の `jsonschema` crate（0.60.2）で、サブスキーマと値の位置の組を、通ったものだけ取れる。別ファイルの `$ref` も、resource つきの位置で取れる。Abstract のコンパイルと検証も、Go と同じ結果。
-
-**次にすること**
-1. 期限つきの試作（1〜2日分）：`validate` を端から端まで、この構成で作る。合格の基準は、シナリオ82件のうち validate に関わるものが、決めた文面で通ること、7 MB の文書で最大メモリと時間が予算に収まること。描画（`minijinja`）は、その後。
-2. 試作が通れば、Rust で新しい設計を直接実装する。Go を段階的に直す計画（19ステップ）は、描き直す。通らなければ、Go のまま。
-3. 実装の前に、外部 crate の選定を試作で確かめる。
-
-**未決のまま持ち越すこと**
-- エラーの文面は、Go のライブラリの文面と違う。シナリオの文面の比べ方（自分の文面を決める）。
+**残っている作業**
+1. `agents-skills-creator` のアダプターが古い CLI の形（`create --concrete --semantic` ・ `update --semantic --task` ・ `validate <skill.json>` ・ `log --operation`）で呼んでいる。新しい CLI か MCP に直す（別の作業）。
+2. Codex の実機で MCP の呼び出しを確かめる（承認の設定を利用者が入れる必要がある）。
+3. メモリの係数は 34.4（努力目標 30。必須の 45 は満たす）。案 A（要素ごとの評価）で約 33.5。
+4. ほかの workflow（schema-driven.yml など）が `macos-14` のまま。失敗するなら `macos-15` に直す。
