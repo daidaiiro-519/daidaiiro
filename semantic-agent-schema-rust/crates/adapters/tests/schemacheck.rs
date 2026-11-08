@@ -1,6 +1,7 @@
 //! schemacheck（スキーマの検査）の試験。入力と期待値は試験の中か fixtures/ に置く。
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -8,7 +9,7 @@ use std::time::Instant;
 use semantic_agent_schema_adapters::outbound::published_language;
 use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Schemas, Validator};
-use semantic_agent_schema_domain::{Document, ErrorCode, Path as DocumentPath};
+use semantic_agent_schema_domain::{Document, ErrorCode, Path as DocumentPath, PromptPair};
 
 const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v1";
 const MEMO_SCHEMA: &str = include_str!("scenarios/fixtures/memo.schema.json");
@@ -810,4 +811,17 @@ fn 規模の文書でも_組は_項目ごとに_4_つと_固定の_2_つ() {
         .unwrap();
     eprintln!("1000 件の evaluate: {:?}", started.elapsed());
     assert_eq!(found.len(), 2 + 4 * 1000);
+}
+
+#[test]
+fn 組のスキーマの位置は_同じ位置の組で_1_つの文字列を共有する() {
+    let found = checker("scale")
+        .evaluate("urn:example:scale:v1", &scale_document(100))
+        .unwrap();
+    let texts: HashSet<&str> = found.iter().map(PromptPair::schema_location).collect();
+    let allocations: HashSet<*const u8> = found
+        .iter()
+        .map(|pair| pair.schema_location().as_ptr())
+        .collect();
+    assert_eq!(allocations.len(), texts.len());
 }

@@ -5,9 +5,10 @@
 mod messages;
 mod walk;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path as FsPath;
+use std::sync::Arc;
 
 use jsonschema::{Registry, Resource, uri};
 use semantic_agent_schema_application::ports::{Schemas, Validator};
@@ -222,6 +223,8 @@ impl Validator for SchemaCheck {
         drop(instance);
         document.release_json();
         let mut seen: HashSet<(&str, &str)> = HashSet::new();
+        // x-prompt の位置は、数が少なく、同じ位置の組が大量にある。文字列を 1 つにして共有する。
+        let mut locations: HashMap<&str, Arc<str>> = HashMap::new();
         let mut pairs = Vec::new();
         for entry in evaluation.iter_annotations() {
             if entry.annotations.value().get("x-prompt").is_none() {
@@ -229,8 +232,11 @@ impl Validator for SchemaCheck {
             }
             let instance_location = entry.instance_location.as_str();
             if seen.insert((entry.schema_location, instance_location)) {
+                let schema_location = locations
+                    .entry(entry.schema_location)
+                    .or_insert_with(|| Arc::from(entry.schema_location));
                 pairs.push(PromptPair::new(
-                    entry.schema_location.to_owned(),
+                    Arc::clone(schema_location),
                     Pointer::new(instance_location)?,
                 ));
             }

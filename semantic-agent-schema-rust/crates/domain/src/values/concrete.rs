@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -25,14 +26,15 @@ const NAME_MAPS: [&str; 4] = [
 /// 判定する組。rule の id と、その rule が当たる値の位置。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RulePair {
-    rule_id: String,
+    rule_id: Arc<str>,
     instance_location: Pointer,
 }
 
 impl RulePair {
-    pub fn new(rule_id: String, instance_location: Pointer) -> Self {
+    /// `rule_id` は文字列でも共有の文字列でもよい。同じ rule の組を大量に作るときは、共有の文字列を渡して複製を避ける。
+    pub fn new(rule_id: impl Into<Arc<str>>, instance_location: Pointer) -> Self {
         Self {
-            rule_id,
+            rule_id: rule_id.into(),
             instance_location,
         }
     }
@@ -43,6 +45,10 @@ impl RulePair {
 
     pub fn instance_location(&self) -> &Pointer {
         &self.instance_location
+    }
+
+    pub(crate) fn shared_rule_id(&self) -> &Arc<str> {
+        &self.rule_id
     }
 }
 
@@ -128,18 +134,22 @@ impl Concrete {
     /// 持たない位置の組（参照先の定義を渡していないもの）は、rule が無いので何も作らない。
     /// 組は、値の位置の文字列の昇順に並べる（同じ位置の組は、評価の順のまま）。評価の順に依らず、同じ文書から同じ並びになる。
     pub fn pairs(&self, prompt_pairs: &[PromptPair]) -> Vec<RulePair> {
-        let mut pairs: Vec<RulePair> = prompt_pairs
-            .iter()
-            .flat_map(|pair| {
+        // 位置の文字列の戻しと rule の引き当ては、同じ位置を持つ組が大量にあるので、位置ごとに 1 回だけ行う。
+        let mut rules_at: HashMap<&str, &[Rule]> = HashMap::new();
+        let mut pairs: Vec<RulePair> = Vec::with_capacity(prompt_pairs.len());
+        for pair in prompt_pairs {
+            let rules = *rules_at.entry(pair.schema_location()).or_insert_with(|| {
                 self.sites
                     .get(&decode_location(pair.schema_location()))
-                    .into_iter()
-                    .flatten()
-                    .map(|rule| {
-                        RulePair::new(rule.id().to_owned(), pair.instance_location().clone())
-                    })
-            })
-            .collect();
+                    .map_or(&[][..], Vec::as_slice)
+            });
+            pairs.extend(rules.iter().map(|rule| {
+                RulePair::new(
+                    Arc::clone(rule.shared_id()),
+                    pair.instance_location().clone(),
+                )
+            }));
+        }
         pairs.sort_by(|a, b| {
             a.instance_location()
                 .as_str()
@@ -702,6 +712,50 @@ mod tests {
         assert_eq!(
             rule_pairs(&c, &pairs),
             owned(&[("a", ""), ("a2", ""), ("b", "/p")])
+        );
+    }
+
+    #[test]
+    fn 共有の位置の文字列で作った組は_文字列で作った組と同じ組を作る() {
+        let c = Concrete::new(
+            &concrete(ID, vec![rule("a", &[], &[])], vec![rule("b", &[], &[])]),
+            &[],
+        )
+        .unwrap();
+        let shared: Arc<str> = Arc::from("urn:test:c:v1#/properties/p");
+        let from_shared = [
+            PromptPair::new(Arc::clone(&shared), Pointer::new("/p/0").unwrap()),
+            PromptPair::new(shared, Pointer::new("/p/1").unwrap()),
+        ];
+        let from_text = [
+            prompt_pair("urn:test:c:v1#/properties/p", "/p/0"),
+            prompt_pair("urn:test:c:v1#/properties/p", "/p/1"),
+        ];
+        assert_eq!(c.pairs(&from_shared), c.pairs(&from_text));
+        assert_eq!(c.pairs(&from_shared).len(), 2);
+    }
+
+    #[test]
+    fn 同じ_rule_の組は_rule_の_id_の文字列を共有する() {
+        let c = Concrete::new(&concrete(ID, vec![rule("a", &[], &[])], vec![]), &[]).unwrap();
+        let pairs = c.pairs(&[
+            prompt_pair("urn:test:c:v1#", "/0"),
+            prompt_pair("urn:test:c:v1#", "/1"),
+        ]);
+        assert_eq!(pairs.len(), 2);
+        assert!(std::ptr::eq(
+            pairs[0].rule_id().as_ptr(),
+            pairs[1].rule_id().as_ptr()
+        ));
+    }
+
+    #[test]
+    fn 文字列で作った組と共有の文字列で作った組は_等しい() {
+        let shared: Arc<str> = Arc::from("a");
+        let location = Pointer::new("/p").unwrap();
+        assert_eq!(
+            RulePair::new("a".to_owned(), location.clone()),
+            RulePair::new(shared, location)
         );
     }
 

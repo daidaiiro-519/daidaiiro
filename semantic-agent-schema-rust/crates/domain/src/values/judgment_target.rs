@@ -166,20 +166,15 @@ pub fn judgment_targets(
         related.push(rule.related_fields());
     }
     let values = value_hashes(document, &pairs, &related)?;
-    let mut queries: HashMap<String, ([u8; 32], Arc<str>)> = HashMap::new();
+    let mut queries: HashMap<Arc<str>, [u8; 32]> = HashMap::new();
     let made: Vec<(RulePair, JudgmentTarget)> = pairs
         .into_iter()
         .zip(values)
         .map(|(pair, value)| {
-            let (query, rule_id) = match queries.get(pair.rule_id()) {
-                Some((query, rule_id)) => (*query, Arc::clone(rule_id)),
-                None => {
-                    let query = query_hash(concrete, pair.rule_id());
-                    let rule_id: Arc<str> = Arc::from(pair.rule_id());
-                    queries.insert(pair.rule_id().to_owned(), (query, Arc::clone(&rule_id)));
-                    (query, rule_id)
-                }
-            };
+            let rule_id = Arc::clone(pair.shared_rule_id());
+            let query = *queries
+                .entry(Arc::clone(&rule_id))
+                .or_insert_with(|| query_hash(concrete, &rule_id));
             let target = JudgmentTarget::from_digests(
                 query,
                 rule_id,

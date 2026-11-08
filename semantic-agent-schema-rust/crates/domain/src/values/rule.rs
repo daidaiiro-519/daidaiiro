@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::failure::{ErrorCode, Failure};
 use crate::values::pointer::Pointer;
 
@@ -7,7 +9,7 @@ use crate::values::pointer::Pointer;
 /// rule の id が Concrete の中で重ならないことは、複数の Rule を持つ Concrete が守る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
-    id: String,
+    id: Arc<str>,
     related_fields: Vec<Pointer>,
 }
 
@@ -41,12 +43,17 @@ impl Rule {
             ));
         }
         Ok(Self {
-            id: id.to_owned(),
+            id: Arc::from(id),
             related_fields,
         })
     }
 
     pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// rule の id の共有の文字列。組が大量に同じ id を持つので、複製せずに共有する。
+    pub(crate) fn shared_id(&self) -> &Arc<str> {
         &self.id
     }
 
