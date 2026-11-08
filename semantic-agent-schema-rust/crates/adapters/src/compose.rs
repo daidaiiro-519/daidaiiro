@@ -11,10 +11,10 @@ use std::process::{self, ExitCode};
 
 use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
-    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
-    SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
-    machine_violations, receive_matches, search_by_conditions, search_requested, semantic_validate,
-    update, update_requested, validate,
+    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, RenderInput, SearchCondition,
+    SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
+    generation_requested, log, machine_violations, receive_matches, render, search_by_conditions,
+    search_requested, semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
@@ -23,6 +23,7 @@ use semantic_agent_schema_domain::{
 use crate::budget::{self, Budget};
 use crate::clock::SystemClock;
 use crate::documents::FsDocuments;
+use crate::html_templates::HtmlTemplates;
 use crate::inbound::cli::{self, Command, Invocation, ValueSource};
 use crate::inbound::help::help_event;
 use crate::output::Output;
@@ -46,12 +47,12 @@ pub struct Workspace {
 enum Stop {
     /// 失敗。rejected にして書く。
     Rejected(Failure),
+    /// 失敗を複数見つけた。1 件ずつ rejected にして書く。
+    RejectedAll(Vec<Failure>),
     /// rejected をすでに書いた。
     Reported,
     /// 出力先に書けない。
     Output,
-    /// まだ作っていないコマンド。
-    Unsupported(&'static str),
 }
 
 impl From<Failure> for Stop {
@@ -102,6 +103,7 @@ pub fn run<R: Read, W: Write>(
                     let next = command.next(&failure);
                     finish(output, Err(Stop::Rejected(failure)), &next)
                 }
+                Err(Stop::RejectedAll(failures)) => reject_all(output, &command, failures),
                 other => finish(output, other, ""),
             }
         }
@@ -113,10 +115,8 @@ fn finish<W: Write>(output: &mut Output<W>, result: Result<(), Stop>, next: &str
         Ok(()) => 0,
         Err(Stop::Reported) => 1,
         Err(Stop::Output) => 2,
-        Err(Stop::Unsupported(what)) => {
-            let _ = writeln!(io::stderr(), "{what} は、まだ作っていない");
-            2
-        }
+        // 複数の失敗は、呼び出し側が `reject_all` で 1 件ずつ書く
+        Err(Stop::RejectedAll(_)) => 1,
         Err(Stop::Rejected(failure)) => {
             let event = Event::Rejected(rejection_for(failure, next.to_owned())).to_json();
             match output.line(&event) {
@@ -124,6 +124,19 @@ fn finish<W: Write>(output: &mut Output<W>, result: Result<(), Stop>, next: &str
                 Err(_) => 2,
             }
         }
+    }
+}
+
+/// 失敗を、1 件ずつ rejected にして書く。1 件も書けなければ 2、書けたら 1。
+fn reject_all<W: Write>(output: &mut Output<W>, command: &Command, failures: Vec<Failure>) -> u8 {
+    let written = failures.into_iter().try_for_each(|failure| {
+        let next = command.next(&failure);
+        let event = Event::Rejected(rejection_for(failure, next)).to_json();
+        output.line(&event)
+    });
+    match written {
+        Ok(()) => 1,
+        Err(_) => 2,
     }
 }
 
@@ -377,9 +390,6 @@ fn execute<R: Read, W: Write>(
     stdin: &mut R,
     output: &mut Output<W>,
 ) -> Result<(), Stop> {
-    if let Command::Render { .. } = command {
-        return Err(Stop::Unsupported("render"));
-    }
     let workspace = locate(cwd)?;
     // 文書を読む前に、メモリを予約する。コマンドが終わるまで持つ。取れなければ、文書を読まずに断る。
     let _reservation = match document_paths(command) {
@@ -595,7 +605,31 @@ fn execute<R: Read, W: Write>(
             emit(output, &result.events)?;
             report_unconfirmed(output, result.unconfirmed)
         }
-        Command::Render { .. } => Err(Stop::Unsupported("render")),
+        Command::Render {
+            paths,
+            schemas,
+            design_system,
+            out,
+        } => {
+            let check = schemas_of(&workspace, schemas)?;
+            for path in paths {
+                verify_used(&workspace, &documents, &check, schemas, path)?;
+            }
+            let rendered = render(
+                &mut documents.clone(),
+                &check,
+                &check,
+                &HtmlTemplates,
+                &RenderInput {
+                    paths: paths.clone(),
+                    design_system: design_system.clone(),
+                    out: out.clone(),
+                },
+            )
+            .map_err(Stop::RejectedAll)?;
+            let events: Vec<Event> = rendered.into_iter().map(Event::Rendered).collect();
+            finish_events(emit(output, &events))
+        }
     }
 }
 
@@ -607,6 +641,7 @@ fn document_paths(command: &Command) -> &[Path] {
         | Command::Judge { path, .. }
         | Command::SemanticValidate { path, .. } => std::slice::from_ref(path),
         Command::Validate { paths, .. }
+        | Command::Render { paths, .. }
         | Command::Search { paths, .. }
         | Command::ReceiveMatches { paths, .. }
         | Command::SemanticSearch { paths, .. } => paths,

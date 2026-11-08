@@ -5,7 +5,7 @@ use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde_json::{Value, json};
 
 use crate::prompt::Prompt;
-use crate::supporting::{ListedOperation, SearchPrompt, SearchResult};
+use crate::supporting::{ListedOperation, Rendered, SearchPrompt, SearchResult};
 use crate::validation_report::ValidationReport;
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
@@ -96,6 +96,9 @@ impl Rejection {
         if let Some(location) = self.failure.keyword_location() {
             event["absoluteKeywordLocation"] = json!(location);
         }
+        if let Some(line) = self.failure.line() {
+            event["line"] = json!(line);
+        }
         event
     }
 }
@@ -126,6 +129,8 @@ pub enum Event {
     Found(SearchResult),
     /// 操作の記録の 1 件を返した。
     Listed(ListedOperation),
+    /// インスタンス 1 つを HTML にして書き出した。
+    Rendered(Rendered),
     /// 拒否した。
     Rejected(Rejection),
 }
@@ -154,6 +159,7 @@ impl Event {
             }
             Event::Found(found) => found.to_json(),
             Event::Listed(listed) => listed.to_json(),
+            Event::Rendered(rendered) => rendered.to_json(),
             Event::Rejected(rejection) => rejection.to_json(),
         }
     }

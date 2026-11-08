@@ -1,7 +1,7 @@
 //! ユースケースと、出ていく側の port。
 //!
 //! ユースケースは関数で、port を generics の引数（trait bound）で受ける。
-//! 中核のユースケース（作成 ・ 更新 ・ 検証 ・ 意味的な検証）と、補完のユースケース（検索 ・ 記録の参照）は、
+//! 中核のユースケース（作成 ・ 更新 ・ 検証 ・ 意味的な検証）と、補完のユースケース（検索 ・ 記録の参照 ・ 描画）は、
 //! イベント（[`Event`]）の並びか、失敗（Failure）を返す。
 //! 失敗をイベント rejected に直すのは、出力の層の仕事である。
 
@@ -33,8 +33,9 @@ pub use request::{
 pub use semantic_validate::{JudgmentResponse, SemanticValidateInput, semantic_validate};
 pub use subschema::PromptSubschema;
 pub use supporting::{
-    ListedOperation, LogQuery, LogResult, MatchedLocation, OperationDetail, ResponseMatch,
-    SearchCondition, SearchPrompt, SearchResponse, SearchResult, log, receive_matches,
+    Injection, ListedOperation, LogQuery, LogResult, MatchedLocation, OperationDetail, Reference,
+    RenderInput, Rendered, ResponseMatch, Root, SearchCondition, SearchPrompt, SearchResponse,
+    SearchResult, Step, TemplateAnalysis, TemplateSource, log, receive_matches, render,
     search_by_conditions, search_requested,
 };
 pub use unconfirmed::unconfirmed_intent_failures;

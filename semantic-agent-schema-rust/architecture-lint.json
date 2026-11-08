@@ -11,6 +11,11 @@
     {"name": "sha2", "nodes": ["sha2"]},
     {"name": "rusqlite", "nodes": ["rusqlite"]},
     {"name": "minijinja", "nodes": ["minijinja"]},
+    {"name": "oxc_allocator", "nodes": ["oxc_allocator"]},
+    {"name": "oxc_ast", "nodes": ["oxc_ast"]},
+    {"name": "oxc_ast_visit", "nodes": ["oxc_ast_visit"]},
+    {"name": "oxc_parser", "nodes": ["oxc_parser"]},
+    {"name": "oxc_span", "nodes": ["oxc_span"]},
     {"name": "serde", "nodes": ["serde"]},
     {"name": "windows-sys", "nodes": ["windows-sys"]}
   ],
@@ -20,7 +25,8 @@
     {"from": "application", "to": ["serde_json"], "description": "イベントと prompt を、event と prompt のスキーマに通る JSON の値にする。x-prompt を具体スキーマの JSON から読む"},
     {"from": "adapters", "to": ["application", "domain"]},
     {"from": "adapters", "to": ["serde_json", "jsonschema"], "description": "スキーマの検査（schemacheck）と、シナリオ JSON を読む試験"},
-    {"from": "adapters", "to": ["minijinja"], "description": "テンプレートの描画（templates）。prompt の text を Markdown にする。描画（render）も同じ処理系を使う"},
+    {"from": "adapters", "to": ["minijinja"], "description": "テンプレートの処理（templates ・ html_templates）。prompt の text を Markdown にし、描画（render）のテンプレートを HTML にする。構文木（unstable_machinery）を読んで、描く前に欄を照らす"},
+    {"from": "adapters", "to": ["oxc_allocator", "oxc_ast", "oxc_ast_visit", "oxc_parser", "oxc_span"], "description": "描画のテンプレートの <script> の JS を読む（html_templates）。構文の誤りの位置と、JSON.parse で読んだデータから始まるメンバーの参照を取る。型の検査や lint には使わない"},
     {"from": "adapters", "to": ["serde"], "description": "テンプレートに渡す値（Serialize）を受ける（templates）"},
     {"from": "adapters", "to": ["rusqlite"], "description": "操作の記録（recordstore）を SQLite に保存する"},
     {"from": "adapters", "to": ["windows-sys"], "description": "Windows の空きメモリを GlobalMemoryStatusEx で取る（budget）。Windows のときだけ入る依存"}

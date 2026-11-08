@@ -4,6 +4,7 @@ pub mod budget;
 pub mod clock;
 pub mod compose;
 pub mod documents;
+pub mod html_templates;
 pub mod inbound;
 pub mod output;
 pub mod patcher;

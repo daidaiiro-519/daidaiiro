@@ -8,8 +8,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "memo": "templates/system-memo.html"
@@ -74,6 +74,6 @@
     }
   ],
   "raw": {
-    "design/templates/system-memo.html": "<h1 data-space=\"{{.Tokens.space.small.value}}{{.Tokens.space.small.unit}}\">{{.Value.title}}</h1>"
+    "design/templates/system-memo.html": "<h1 data-space=\"{{ tokens.space.small.value }}{{ tokens.space.small.unit }}\">{{ value.title }}</h1>"
   }
 }

@@ -10,7 +10,7 @@
     "rules": [
       {
         "id": "values-in-tokens",
-        "rule": "テンプレートに色 ・ 寸法 ・ 書体の値を直接書かず、.Tokens から引く",
+        "rule": "テンプレートに色 ・ 寸法 ・ 書体の値を直接書かず、tokens から引く",
         "why": "値がテンプレートに散ると、見た目を変えるときに全テンプレートを直すことになり、明暗の切り替えも効かなくなるため",
         "check": "このテンプレートに、色 ・ 寸法 ・ 書体の値を直接書いた所は無いか",
         "related_fields": [],
@@ -21,7 +21,27 @@
         ],
         "good": [
           {
-            "value": "color:{{.Tokens.color.light.ink.css}}"
+            "value": "color:{{ tokens.color.light.ink.css }}"
+          }
+        ]
+      },
+      {
+        "id": "no-value-in-script-style",
+        "rule": "<script> と <style> の中に、インスタンスの値（value）を差し込まない。<script>（JS）の中には何も差し込まず、<style> の中に差し込めるのは tokens だけにする。データは tojson で <script type=\"application/json\"> に入れ、JS は JSON.parse で読む",
+        "why": "HTML のエスケープは、<script> と <style> の中では値を守れず、値の中の文字列で JS や CSS を書き換えられてしまうため",
+        "check": "このテンプレートの <script> と <style> の中に、{{ }} で value を差し込んだ所は無いか。<script> の中に {{ }} は無いか",
+        "related_fields": [],
+        "bad": [
+          {
+            "value": "<script>const doc = {{ value | tojson }};</script>"
+          },
+          {
+            "value": "<style>h1::after{content:\"{{ value.title }}\"}</style>"
+          }
+        ],
+        "good": [
+          {
+            "value": "<script type=\"application/json\" id=\"doc\">{{ value | tojson }}</script> と、JS の const doc = JSON.parse(document.getElementById(\"doc\").textContent);"
           }
         ]
       },

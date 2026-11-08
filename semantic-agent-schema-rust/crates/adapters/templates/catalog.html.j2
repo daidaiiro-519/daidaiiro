@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ value.name }}</title>
+<style>
+/* カタログの外枠は Semantic Agent Schema 自身の値（中立の灰色）で描く。使う側のトークンは、見本の中だけで使う */
+:root{--bg:#f5f5f5;--panel:#ffffff;--ink:#1f1f1f;--muted:#595959;--line:#d4d4d4;--chip:#ebebeb;--strong:#1f1f1f;--on-strong:#ffffff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#161616;--panel:#1f1f1f;--ink:#ececec;--muted:#a6a6a6;--line:#363636;--chip:#2b2b2b;--strong:#ececec;--on-strong:#161616}}
+:root[data-theme="dark"]{--bg:#161616;--panel:#1f1f1f;--ink:#ececec;--muted:#a6a6a6;--line:#363636;--chip:#2b2b2b;--strong:#ececec;--on-strong:#161616}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.7}
+main{max-width:960px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:32px}
+header{display:grid;gap:12px}
+h1{margin:0;font-size:1.75rem;line-height:1.3}
+h2{margin:0;font-size:1.15rem;padding-bottom:6px;border-bottom:2px solid var(--line)}
+h3{margin:0;font-size:1rem}
+p{margin:0}
+section{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.lead{max-width:44em}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{display:inline-flex;gap:6px;align-items:baseline;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:0 12px;font-size:.85rem}
+.tag b{font-weight:700}
+.note{color:var(--muted);font-size:.9rem}
+.scroll .note,.card .note,.pair .note,.space-row .note,.rule .note{color:var(--ink);opacity:.8}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85em;background:var(--chip);color:var(--ink);border-radius:4px;padding:0 6px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+td:first-child code{white-space:nowrap;overflow-wrap:normal}
+th{font-weight:700;font-size:.85rem;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.chip{display:flex;gap:8px;align-items:center}
+.sw{flex:none;width:36px;height:36px;border-radius:6px;border:1px solid var(--line)}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.pair{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:10px;min-width:0}
+.pair-head{display:grid;gap:2px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode{display:grid;gap:6px;min-width:0}
+.mode-label{font-size:.8rem;font-weight:700}
+.sample{border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-height:64px;overflow-wrap:anywhere}
+.sample b{display:block;font-size:1.1rem}
+.verdict{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+.badge{display:inline-block;border-radius:4px;padding:0 8px;font-size:.8rem;font-weight:700}
+.pass{background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.fail{background:var(--strong);color:var(--on-strong)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:6px;min-width:0;align-content:start}
+.type-sample{font-size:1.25rem;overflow-wrap:anywhere}
+.rows{display:grid;gap:8px}
+.space-row{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) auto;gap:12px;align-items:center}
+.space-row>div{min-width:0}
+.space-name{display:grid;gap:2px;min-width:0}
+.bar{height:14px;max-width:100%;background:var(--strong);border-radius:3px}
+.rules{display:grid;gap:16px}
+.rule{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:10px;min-width:0}
+.rule-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.rule-text{font-size:1.05rem;font-weight:700}
+.rule dl{margin:0;display:grid;grid-template-columns:5em minmax(0,1fr);gap:4px 12px}
+.rule dt{font-size:.85rem;font-weight:700;color:var(--muted)}
+.rule dd{margin:0;min-width:0}
+.examples{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ex{border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-width:0}
+.ex h4{margin:0 0 4px;font-size:.85rem}
+.ex ul{margin:0;padding-left:1.2em}
+.ex li{overflow-wrap:anywhere}
+.ex-bad{border-style:dashed}
+@media (max-width:640px){.space-row{grid-template-columns:minmax(0,1fr)}.modes{grid-template-columns:1fr}.examples{grid-template-columns:1fr}.rule dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>{{ value.name }}</h1>
+<p class="lead">{{ value.definition }}</p>
+<div class="tags">
+<span class="tag"><b>記法</b> <span>{{ value.notation }}</span></span>
+<span class="tag"><b>トークンのファイル</b> <span>{{ value.tokensFile }}</span></span>
+<span class="tag"><b>テンプレート</b> <span>{{ value.templateCount }} 件</span></span>
+</div>
+</header>
+
+<section>
+<h2>色</h2>
+<p class="note">明と暗を横に並べる。トークンの名前は color.light ・ color.dark の下の名前。</p>
+<div class="scroll">
+<table>
+<thead><tr><th>トークン</th><th>明</th><th>暗</th><th>用途（$description）</th></tr></thead>
+<tbody>
+{% for c in value.colors %}<tr>
+<td><code>{{ c.name }}</code></td>
+<td>{% if c.hasLight %}<div class="chip"><span class="sw" style="background:{{ c.light }}"></span><span>{{ c.light }}</span></div>{% else %}<span class="note">なし</span>{% endif %}</td>
+<td>{% if c.hasDark %}<div class="chip"><span class="sw" style="background:{{ c.dark }}"></span><span>{{ c.dark }}</span></div>{% else %}<span class="note">なし</span>{% endif %}</td>
+<td>{{ c.description }}</td>
+</tr>
+{% endfor %}</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>文字と地の組</h2>
+<p class="note">contrast の組ごとに、その地の上にその色の文字を置いた見本と、比を示す。基準は WCAG 2.2 の 1.4.3（4.5:1 以上）。</p>
+<div class="pairs">
+{% for p in value.contrast %}<div class="pair">
+<div class="pair-head"><h3><code>{{ p.text }}</code> の文字を <code>{{ p.background }}</code> の地に</h3><span class="note">{{ p.use }}</span></div>
+<div class="modes">
+<div class="mode"><span class="mode-label">明</span>
+<div class="sample" style="background:{{ p.light.background }};color:{{ p.light.text }}"><b>見本の文字</b>Aa あいうえお 123</div>
+<div class="verdict"><span>{{ p.light.ratio }}:1</span>{% if p.light.pass %}<span class="badge pass">合格</span>{% else %}<span class="badge fail">不合格</span>{% endif %}</div></div>
+<div class="mode"><span class="mode-label">暗</span>
+<div class="sample" style="background:{{ p.dark.background }};color:{{ p.dark.text }}"><b>見本の文字</b>Aa あいうえお 123</div>
+<div class="verdict"><span>{{ p.dark.ratio }}:1</span>{% if p.dark.pass %}<span class="badge pass">合格</span>{% else %}<span class="badge fail">不合格</span>{% endif %}</div></div>
+</div>
+</div>
+{% else %}<p class="note">contrast に組が無い。</p>
+{% endfor %}</div>
+</section>
+
+<section>
+<h2>書体と文字</h2>
+<div class="cards">
+{% for t in value.typography %}<div class="card">
+<h3><code>{{ t.name }}</code></h3>
+<span class="note">{{ t.description }}</span>
+<span>{{ t.css }}</span>
+{% if t.family %}<p class="type-sample" style="font-family:{{ t.css }}">Aa 123 あいうえお 日本語の見本</p>{% endif %}
+{% if t.weight %}<p class="type-sample" style="font-weight:{{ t.css }}">Aa 123 あいうえお 日本語の見本</p>{% endif %}
+</div>
+{% endfor %}</div>
+</section>
+
+<section>
+<h2>余白と形</h2>
+<p class="note">dimension のトークンを、値の実寸の棒で描く（行の幅を超えるときは行の幅まで）。</p>
+<div class="rows">
+{% for s in value.spaces %}<div class="space-row">
+<div class="space-name"><h3><code>{{ s.name }}</code></h3><span class="note">{{ s.description }}</span></div>
+<div><div class="bar" style="width:{{ s.css }}"></div></div>
+<div><span>{{ s.css }}</span></div>
+</div>
+{% endfor %}</div>
+</section>
+
+<section>
+<h2>テンプレートの対応</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>x-view（出力の形）</th><th>テンプレートのファイル</th></tr></thead>
+<tbody>
+{% for t in value.templates %}<tr><td><code>{{ t.view }}</code></td><td>{{ t.file }}</td></tr>
+{% endfor %}</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>決まり</h2>
+<p class="note">契約（design-system.schema.json）が、全体と各欄に置く決まり。</p>
+<div class="scroll">
+<table>
+<thead><tr><th>欄</th><th>意味</th></tr></thead>
+<tbody>
+{% for f in value.fields %}<tr><td><code>{{ f.field }}</code></td><td>{{ f.meaning }}</td></tr>
+{% endfor %}</tbody>
+</table>
+</div>
+<div class="rules">
+{% for r in value.rules %}<article class="rule">
+<div class="rule-head"><code>{{ r.field }}</code><code>{{ r.id }}</code></div>
+<p class="rule-text">{{ r.rule }}</p>
+<dl>
+<dt>なぜ</dt><dd>{{ r.why }}</dd>
+<dt>確かめ方</dt><dd>{{ r.check }}</dd>
+</dl>
+<div class="examples">
+<div class="ex"><h4>良い例</h4><ul>{% for g in r.good %}<li>{{ g }}</li>{% endfor %}</ul></div>
+<div class="ex ex-bad"><h4>悪い例</h4><ul>{% for b in r.bad %}<li>{{ b }}</li>{% endfor %}</ul></div>
+</div>
+</article>
+{% endfor %}</div>
+</section>
+
+</main>
+</body>
+</html>

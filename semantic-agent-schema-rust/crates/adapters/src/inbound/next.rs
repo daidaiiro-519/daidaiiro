@@ -28,6 +28,19 @@ impl Command {
         let code = failure.code();
         match (self, code) {
             (_, ErrorCode::PathOutside) => self.line(Some(PATH_PLACEHOLDER), None),
+            (
+                Self::Render {
+                    paths,
+                    schemas,
+                    design_system,
+                    ..
+                },
+                ErrorCode::OutOverlap,
+            ) => format!(
+                "{PROGRAM} render {} {} --design-system {design_system} --out <入力と重ならないディレクトリ>",
+                joined(paths),
+                flags(schemas)
+            ),
             (Self::Create { path, schemas, .. }, ErrorCode::FileExists) => {
                 format!("{PROGRAM} semantic update {path} {}", flags(schemas))
             }

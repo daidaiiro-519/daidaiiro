@@ -11,7 +11,7 @@ use semantic_agent_schema_adapters::rejection::rejection_for;
 use semantic_agent_schema_adapters::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Records, Validator};
 use semantic_agent_schema_application::{
-    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition,
+    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, Rendered, SearchCondition,
     SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
     search_by_conditions, search_requested, semantic_validate, unconfirmed_intent_failures, update,
     update_requested, validate,
@@ -186,7 +186,7 @@ fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文
 // ---- イベントを event.schema.json に通す ----
 
 /// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
-const ALL_EVENTS: [&str; 11] = [
+const ALL_EVENTS: [&str; 12] = [
     "generation_requested",
     "update_requested",
     "created",
@@ -197,6 +197,7 @@ const ALL_EVENTS: [&str; 11] = [
     "search_requested",
     "found",
     "listed",
+    "rendered",
     "rejected",
 ];
 
@@ -212,6 +213,7 @@ fn name_of(event: &Event) -> &'static str {
         Event::SearchRequested(_) => "search_requested",
         Event::Found(_) => "found",
         Event::Listed(_) => "listed",
+        Event::Rendered(_) => "rendered",
         Event::Rejected(_) => "rejected",
     }
 }
@@ -248,6 +250,10 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
         .unwrap(),
     );
     events.extend(read_events(dir));
+    events.push(Event::Rendered(Rendered {
+        path: path(),
+        out: Path::new("site/memo.html").unwrap(),
+    }));
     let failure = update_memo(dir, CONTENT).unwrap_err();
     events.push(Event::Rejected(rejection_for(
         failure,

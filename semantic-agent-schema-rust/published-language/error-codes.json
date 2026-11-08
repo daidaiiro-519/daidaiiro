@@ -163,7 +163,7 @@
       "next_action": "prompt をもう一度読み、求められた組だけに答える response を作って、同じコマンドをもう一度実行する"
     },
     "template_invalid": {
-      "meaning": "デザインシステムのテンプレートが、読み込めない ・ 描画できない（記法の誤り ・ 渡していない値の参照 ・ ファイルが無い）",
+      "meaning": "デザインシステムのテンプレートが、描画できない（記法の誤り ・ <script> の JS の構文の誤り ・ <script> と <style> の中への値の差し込み ・ 描く途中の失敗）",
       "use_cases": [
         "render"
       ],
@@ -182,6 +182,34 @@
         "render"
       ],
       "next_action": "文字の色か地の色のトークンの値を直して、比が 4.5:1 以上になるようにしてから、同じコマンドをもう一度実行する"
+    },
+    "template_missing": {
+      "meaning": "描くインスタンスの Concrete の x-view に当たるテンプレートが、デザインシステムの templates に無い",
+      "use_cases": [
+        "render"
+      ],
+      "next_action": "デザインシステムの templates に、Concrete の x-view と同じキーでテンプレートの path を足して、同じコマンドをもう一度実行する"
+    },
+    "template_reference_missing": {
+      "meaning": "テンプレートが読む名前が、渡していない名前である ・ Concrete にもデザイントークンにも無い欄である（テンプレートの中の <script> の JS が読む欄を含む）",
+      "use_cases": [
+        "render"
+      ],
+      "next_action": "message が示すテンプレートのファイルと行で、読む名前を Concrete の欄かデザイントークンの名前に直して、同じコマンドをもう一度実行する"
+    },
+    "light_dark_mismatch": {
+      "meaning": "デザイントークンの color.light と color.dark で、トークンの名前がそろっていない",
+      "use_cases": [
+        "render"
+      ],
+      "next_action": "color.light と color.dark の両方に同じ名前のトークンを置いて、同じコマンドをもう一度実行する"
+    },
+    "out_overlap": {
+      "meaning": "書き出す先が、入力のファイル（インスタンス ・ デザインシステム ・ テンプレート ・ デザイントークン）と重なる、または書き出す先どうしが重なる",
+      "use_cases": [
+        "render"
+      ],
+      "next_action": "入力と重ならないディレクトリを --out に指定して、同じコマンドをもう一度実行する"
     },
     "operation_not_found": {
       "meaning": "--operation で指した操作が、記録に無い",

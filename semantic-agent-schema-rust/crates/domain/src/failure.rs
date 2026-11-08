@@ -37,12 +37,20 @@ pub enum ErrorCode {
     PatchNotApplicable,
     /// AI が返した response（judgments または matches）が、prompt の求めと合わない（組の過不足 ・ prompt に無い path や instance location）。
     ResponseMismatch,
-    /// デザインシステムのテンプレートが、読み込めない ・ 描画できない（記法の誤り ・ 渡していない値の参照 ・ ファイルが無い）。
+    /// デザインシステムのテンプレートが、描画できない（記法の誤り ・ `<script>` の JS の構文の誤り ・ `<script>` と `<style>` の中への値の差し込み ・ 描く途中の失敗）。
     TemplateInvalid,
+    /// 描くインスタンスの Concrete の x-view に当たるテンプレートが、デザインシステムの templates に無い。
+    TemplateMissing,
+    /// テンプレートが読む名前が、渡していない名前である ・ Concrete にもデザイントークンにも無い欄である。
+    TemplateReferenceMissing,
     /// デザイントークンの別名が、先が無い ・ 輪になっている ・ 型が合わない。
     TokenAliasInvalid,
     /// 文字と地の色の組の比が、4.5:1 に満たない。
     ContrastInsufficient,
+    /// デザイントークンの color.light と color.dark で、トークンの名前がそろっていない。
+    LightDarkMismatch,
+    /// 書き出す先が、入力のファイルと重なる、または書き出す先どうしが重なる。
+    OutOverlap,
     /// --operation で指した操作が、記録に無い。
     OperationNotFound,
     /// 操作の記録を開けない ・ 読めない。
@@ -61,7 +69,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// 全値。
-    pub const ALL: [ErrorCode; 25] = [
+    pub const ALL: [ErrorCode; 29] = [
         ErrorCode::ArgumentsInvalid,
         ErrorCode::InvalidJson,
         ErrorCode::PathOutside,
@@ -78,8 +86,12 @@ impl ErrorCode {
         ErrorCode::PatchNotApplicable,
         ErrorCode::ResponseMismatch,
         ErrorCode::TemplateInvalid,
+        ErrorCode::TemplateMissing,
+        ErrorCode::TemplateReferenceMissing,
         ErrorCode::TokenAliasInvalid,
         ErrorCode::ContrastInsufficient,
+        ErrorCode::LightDarkMismatch,
+        ErrorCode::OutOverlap,
         ErrorCode::OperationNotFound,
         ErrorCode::RecordUnavailable,
         ErrorCode::RecordLocked,
@@ -107,8 +119,12 @@ impl ErrorCode {
             ErrorCode::PatchNotApplicable => "patch_not_applicable",
             ErrorCode::ResponseMismatch => "response_mismatch",
             ErrorCode::TemplateInvalid => "template_invalid",
+            ErrorCode::TemplateMissing => "template_missing",
+            ErrorCode::TemplateReferenceMissing => "template_reference_missing",
             ErrorCode::TokenAliasInvalid => "token_alias_invalid",
             ErrorCode::ContrastInsufficient => "contrast_insufficient",
+            ErrorCode::LightDarkMismatch => "light_dark_mismatch",
+            ErrorCode::OutOverlap => "out_overlap",
             ErrorCode::OperationNotFound => "operation_not_found",
             ErrorCode::RecordUnavailable => "record_unavailable",
             ErrorCode::RecordLocked => "record_locked",
@@ -135,7 +151,8 @@ pub struct Failure {
     message: String,
     next_action: String,
     instance_location: Option<Pointer>,
-    keyword_location: Option<String>,
+    keyword_location: Option<Box<str>>,
+    line: Option<u32>,
 }
 
 impl Failure {
@@ -147,6 +164,7 @@ impl Failure {
             next_action: next_action.to_owned(),
             instance_location: None,
             keyword_location: None,
+            line: None,
         }
     }
 
@@ -178,7 +196,14 @@ impl Failure {
     /// 違反したキーワードの位置を持たせる。
     #[must_use]
     pub fn with_keyword_location(mut self, location: String) -> Self {
-        self.keyword_location = Some(location);
+        self.keyword_location = Some(location.into_boxed_str());
+        self
+    }
+
+    /// 違反したテンプレートのファイルの中の行（1 から）を持たせる。
+    #[must_use]
+    pub fn with_line(mut self, line: u32) -> Self {
+        self.line = Some(line);
         self
     }
 
@@ -208,6 +233,11 @@ impl Failure {
     /// 違反したキーワードの位置。分からなければ `None`。
     pub fn keyword_location(&self) -> Option<&str> {
         self.keyword_location.as_deref()
+    }
+
+    /// 違反したテンプレートのファイルの中の行（1 から）。分からなければ `None`。
+    pub fn line(&self) -> Option<u32> {
+        self.line
     }
 }
 
@@ -274,6 +304,13 @@ mod tests {
             ),
             (Some("/a/0"), Some("urn:x#/required"))
         );
+    }
+
+    #[test]
+    fn 行を足すと_getter_で返り_足さなければ無い() {
+        let plain = Failure::new(ErrorCode::TemplateInvalid, "t.html", "x".to_owned(), "y");
+        let lined = plain.clone().with_line(3);
+        assert_eq!((plain.line(), lined.line()), (None, Some(3)));
     }
 
     #[test]

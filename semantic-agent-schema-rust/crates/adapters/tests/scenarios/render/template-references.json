@@ -1,5 +1,5 @@
 {
-  "title": "描く前に、テンプレートと <script> の JS が読む欄を Concrete とデザイントークンに照らす。無い欄は rejected（テンプレートのファイルの path と行）で、1つも書き出さない。JS の構文の誤りも rejected。正しい参照は描く",
+  "title": "描く前に、テンプレートと <script> の JS が読む欄を Concrete とデザイントークンに照らす。無い欄は rejected（テンプレートのファイルの path と行）で、1つも書き出さない。JS の構文の誤りも rejected。<script> の中への差し込みと、<style> の中への value の差し込みも rejected。正しい参照は描く",
   "files": {
     "schemas/minutes.json": {
       "$fixture": "minutes.schema.json"
@@ -17,8 +17,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "minutes": "templates/good.html"
@@ -29,8 +29,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "minutes": "templates/tplbad.html"
@@ -41,8 +41,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "minutes": "templates/jsbad.html"
@@ -53,8 +53,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "minutes": "templates/jssyntax.html"
@@ -108,13 +108,39 @@
           }
         }
       }
+    },
+    "design/injscript.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "minijinja",
+        "version": "3.0.5"
+      },
+      "templates": {
+        "minutes": "templates/injscript.html"
+      },
+      "tokens": "good.tokens.json"
+    },
+    "design/injstyle.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v1",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "minijinja",
+        "version": "3.0.5"
+      },
+      "templates": {
+        "minutes": "templates/injstyle.html"
+      },
+      "tokens": "good.tokens.json"
     }
   },
   "raw": {
-    "design/templates/good.html": "<h1 data-space=\"{{.Tokens.space.small.value}}{{.Tokens.space.small.unit}}\">{{.Value.title}}</h1>\n<ul>{{range .Value.decisions}}<li>{{.text}}</li>{{end}}</ul>\n<script>\nconst doc = {{.Value}};\nfor (const d of doc.decisions) { console.log(d.text, d.owner, doc.decisions.length); }\n</script>\n",
-    "design/templates/tplbad.html": "<h1 class=\"{{.Tokens.color}}\">{{.Value.titel}}</h1>\n<ul>{{range .Value.decisions}}<li>{{.txt}}</li>{{end}}</ul>\n",
-    "design/templates/jsbad.html": "<h1>{{.Value.title}}</h1>\n<script>\nconst doc = {{.Value}};\nfor (const d of doc.decision) { console.log(d.text); }\n</script>\n",
-    "design/templates/jssyntax.html": "<h1>{{.Value.title}}</h1>\n<script>\nconst doc = {{.Value}};\nfor (const d of doc.decisions { console.log(d.text); }\n</script>\n"
+    "design/templates/good.html": "<style>h1{padding:{{ tokens.space.small.css }}}</style>\n<h1 data-space=\"{{ tokens.space.small.value }}{{ tokens.space.small.unit }}\">{{ value.title }}</h1>\n<ul>{% for d in value.decisions %}<li>{{ d.text }}</li>{% endfor %}</ul>\n<script type=\"application/json\" id=\"doc\">{{ value | tojson }}</script>\n<script>\nconst doc = JSON.parse(document.getElementById(\"doc\").textContent);\nfor (const d of doc.decisions) { console.log(d.text, d.owner, doc.decisions.length); }\n</script>\n",
+    "design/templates/tplbad.html": "<h1 class=\"{{ tokens.color }}\">{{ value.titel }}</h1>\n<ul>{% for d in value.decisions %}<li>{{ d.txt }}</li>{% endfor %}</ul>\n",
+    "design/templates/jsbad.html": "<h1>{{ value.title }}</h1>\n<script type=\"application/json\" id=\"doc\">{{ value | tojson }}</script>\n<script>\nconst doc = JSON.parse(document.getElementById(\"doc\").textContent);\nfor (const d of doc.decision) { console.log(d.text); }\n</script>\n",
+    "design/templates/jssyntax.html": "<h1>{{ value.title }}</h1>\n<script type=\"application/json\" id=\"doc\">{{ value | tojson }}</script>\n<script>\nconst doc = JSON.parse(document.getElementById(\"doc\").textContent);\nfor (const d of doc.decisions { console.log(d.text); }\n</script>\n",
+    "design/templates/injscript.html": "<h1>{{ value.title }}</h1>\n<script>\nconst title = {{ value.title | tojson }};\n</script>\n",
+    "design/templates/injstyle.html": "<h1>{{ value.title }}</h1>\n<style>\nh1::after { content: \"{{ value.title }}\"; }\n</style>\n"
   },
   "steps": [
     {
@@ -167,7 +193,7 @@
         {
           "/event": "rejected",
           "/code": "template_reference_missing",
-          "/line": 4
+          "/line": 5
         }
       ],
       "files": {
@@ -189,7 +215,54 @@
       "events": [
         {
           "/event": "rejected",
-          "/code": "template_invalid"
+          "/code": "template_invalid",
+          "/line": 5
+        }
+      ],
+      "files": {
+        "site/minutes.html": null
+      }
+    },
+    {
+      "args": [
+        "render",
+        "minutes.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/injscript.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "template_invalid",
+          "/line": 3
+        }
+      ],
+      "files": {
+        "site/minutes.html": null
+      }
+    },
+    {
+      "args": [
+        "render",
+        "minutes.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/injstyle.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "template_invalid",
+          "/line": 3
         }
       ],
       "files": {

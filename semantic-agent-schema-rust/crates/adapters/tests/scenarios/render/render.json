@@ -1,5 +1,5 @@
 {
-  "title": "インスタンスを Concrete で検証し、x-view で選んだテンプレートに .Value と .Tokens を渡して描き、--out の下に書き出して rendered を返す。値は HTML の場所に合わせてエスケープする",
+  "title": "インスタンスを Concrete で検証し、x-view で選んだテンプレートに value と tokens を渡して描き、--out の下に書き出して rendered を返す。値は HTML としてエスケープする",
   "files": {
     "schemas/memo.json": {
       "$fixture": "memo.schema.json"
@@ -8,8 +8,8 @@
       "$schema": "urn:semantic-agent-schema:design-system:v1",
       "name": "試験用のデザインシステム",
       "templateLanguage": {
-        "name": "html/template",
-        "version": "go1.27"
+        "name": "minijinja",
+        "version": "3.0.5"
       },
       "templates": {
         "memo": "templates/system-memo.html"
@@ -65,12 +65,12 @@
       ],
       "files": {
         "site/memo.html": "<h1 data-space=\"4px\">定例会議</h1>",
-        "site/notes/b.html": "<h1 data-space=\"4px\">&lt;b&gt;太字&lt;/b&gt;</h1>",
+        "site/notes/b.html": "<h1 data-space=\"4px\">&lt;b&gt;太字&lt;&#x2f;b&gt;</h1>",
         "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}"
       }
     }
   ],
   "raw": {
-    "design/templates/system-memo.html": "<h1 data-space=\"{{.Tokens.space.small.value}}{{.Tokens.space.small.unit}}\">{{.Value.title}}</h1>"
+    "design/templates/system-memo.html": "<h1 data-space=\"{{ tokens.space.small.value }}{{ tokens.space.small.unit }}\">{{ value.title }}</h1>"
   }
 }

@@ -16,8 +16,6 @@ use serde_json::{Map, Value};
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
 const SCENARIO_COUNT: usize = 82;
-/// まだ作っていないコマンド（描画）のシナリオのディレクトリ。
-const NOT_IMPLEMENTED_DIRECTORY: &str = "render";
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -25,7 +23,6 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 enum Outcome {
     Passed,
     Failed(Vec<String>),
-    NotImplemented,
 }
 
 fn scenarios_dir() -> PathBuf {
@@ -354,9 +351,6 @@ fn step_differences(sandbox: &Sandbox, index: usize, step: &Value) -> Vec<String
 }
 
 fn run_scenario(name: &str) -> Outcome {
-    if name.starts_with(&format!("{NOT_IMPLEMENTED_DIRECTORY}/")) {
-        return Outcome::NotImplemented;
-    }
     let scenario = load(name);
     let with_git = scenario.get("git").and_then(Value::as_bool) != Some(false);
     let sandbox = Sandbox::new(name, with_git);
@@ -410,8 +404,7 @@ fn summary(outcomes: &BTreeMap<String, Outcome>) -> String {
             let here = |name: &str| directory_of(name) == *directory;
             let passed = count(outcomes, |n, o| here(n) && *o == Outcome::Passed);
             let failed = count(outcomes, |n, o| here(n) && matches!(o, Outcome::Failed(_)));
-            let missing = count(outcomes, |n, o| here(n) && *o == Outcome::NotImplemented);
-            format!("{directory:9} 通る {passed} ・ 失敗 {failed} ・ 未実装 {missing}")
+            format!("{directory:9} 通る {passed} ・ 失敗 {failed}")
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -425,7 +418,7 @@ fn failures(outcomes: &BTreeMap<String, Outcome>) -> Vec<String> {
             Outcome::Failed(differences) => {
                 Some(format!("[{name}]\n  {}", differences.join("\n  ")))
             }
-            _ => None,
+            Outcome::Passed => None,
         })
         .collect()
 }
