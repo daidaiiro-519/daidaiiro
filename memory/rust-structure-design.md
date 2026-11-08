@@ -21,7 +21,7 @@ metadata:
 
 **配布（2026-11-08 に進行中）**
 - ソースのリポジトリ daidaiiro-519/daidaiiro は非公開にした。配布は、公開リポジトリ daidaiiro-519/agents-skills（第一弾が semantic-agent-schema。導入スクリプト ・ README ・ LICENSE の下書き）の Releases に、実行ファイルだけを載せる。
-- 公開の手順：Cargo.toml の版を上げ、タグ `semantic-agent-schema-v<版>` を push → CI の release ジョブが 3 OS のアーカイブと SHA256SUMS を作って成果物（release-files）に残す（タグの版と Cargo.toml の版が違えば止まる）→ 手元で `semantic-agent-schema/scripts/release.sh <版>` を実行して、agents-skills の Releases に載せる。トークンは使わない（利用者の判断）。
+- まとめ：semantic-agent-schema/docs/rust/distribution.md。公開の手順：Cargo.toml の版を上げ、タグ `semantic-agent-schema-v<版>` を push → CI の release ジョブが 3 OS のアーカイブと SHA256SUMS を作って成果物（release-files）に残す（タグの版と Cargo.toml の版が違えば止まる）→ 手元で `semantic-agent-schema/scripts/release.sh <版>` を実行して、agents-skills の Releases に載せる。トークンは使わない（利用者の判断）。
 - 未了：(1) LICENSE の確定（いまは下書き）。Cargo.toml の license は MIT のまま（非公開の配布と食い違う）。(2) Cargo.toml の版を 1.0.0 にして、タグ semantic-agent-schema-v1.0.0 を push し、release.sh で公開し、実際の導入を確かめる。
 - 手元で、偽のリリースを使った install.sh の確認は済み（導入 ・ 改ざんの検出 ・ Claude Code と Codex への登録 ・ 再実行）。install.ps1 は Windows で未確認。
 - 非公開にしたので、既存の brainstorming ・ skills-creator の Releases は外から取れない。GitHub Actions の分（macOS は 10 倍、Windows は 2 倍）の消費に注意する。

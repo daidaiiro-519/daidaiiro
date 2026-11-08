@@ -12,3 +12,4 @@
 | `approve-mcp.html` | MCP の入口の承認 |
 | `evaluation.html` | スキーマ評価のメモリ比較 |
 | `result-r10.html` | R10（性能）の結果 |
+| `distribution.md` | 配布の設計と現在地（決めたこと ・ 手順 ・ 確かめたこと ・ まだのこと） |
