@@ -54,7 +54,10 @@ fn repository_with_worktree(temp: &Temp) -> (PathBuf, PathBuf) {
     git(&main, &["init", "-q"]);
     git(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
     let second = temp.0.join("second");
-    git(&main, &["worktree", "add", "-q", second.to_str().unwrap()]);
+    // Windows の canonicalize は `\\?\` で始まる長い形式のパスを返し、git はこれを受け付けない
+    let second_text = second.to_str().unwrap();
+    let second_text = second_text.strip_prefix(r"\\?\").unwrap_or(second_text);
+    git(&main, &["worktree", "add", "-q", second_text]);
     (main, second.canonicalize().unwrap())
 }
 
