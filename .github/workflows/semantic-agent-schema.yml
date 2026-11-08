@@ -166,15 +166,12 @@ jobs:
           SAS_SCALE_SECONDS_LIMIT: "3.0"
         run: cargo test --release -p semantic-agent-schema-adapters --test scale_measure -- --ignored --nocapture --test-threads=1
 
-  # タグ semantic-agent-schema-v<版> の push で、実行ファイルを公開の配布リポジトリの Releases に載せる。
-  # ソースのリポジトリは非公開なので、配布リポジトリへの書き込みには、専用のトークン（secret）を使う。
+  # タグ semantic-agent-schema-v<版> の push で、配るアーカイブと SHA256SUMS を作り、成果物（release-files）に残す。
+  # 公開は、手元で semantic-agent-schema/scripts/release.sh <版> を実行して行う（配布リポジトリへの書き込み権限は、CI に持たせない）。
   release:
     if: startsWith(github.ref, 'refs/tags/semantic-agent-schema-v')
     needs: [check, binary, budget]
     runs-on: ubuntu-24.04
-    env:
-      DISTRIBUTION_REPO: daidaiiro-519/agents-skills
-      GH_TOKEN: ${{ secrets.AGENTS_SKILLS_TOKEN }}
     steps:
       - uses: actions/checkout@v7
       - name: タグの版が、Cargo.toml の版と一致する
@@ -183,11 +180,10 @@ jobs:
           cargo_version="$(grep -m1 '^version' semantic-agent-schema/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
           [ "$version" = "$cargo_version" ] || { echo "タグ $version と Cargo.toml $cargo_version が違う"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: 配布のトークンがある
-        run: '[ -n "$GH_TOKEN" ] || { echo "secret AGENTS_SKILLS_TOKEN が無い"; exit 1; }'
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: dist-*
       - name: アーカイブと SHA256SUMS を作る
         run: |
           mkdir out
@@ -198,8 +194,8 @@ jobs:
           t=x86_64-pc-windows-msvc
           (cd "dist/dist-$t" && zip -q "../../out/semantic-agent-schema-$VERSION-$t.zip" semantic-agent-schema.exe semantic-agent-schema-mcp.exe)
           (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
-      - name: 配布リポジトリの Releases に載せる
-        run: |
-          gh release create "$GITHUB_REF_NAME" out/* -R "$DISTRIBUTION_REPO" \
-            --title "semantic-agent-schema $VERSION" \
-            --notes "semantic-agent-schema $VERSION。導入は README の 1 行。"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: out/*
+          if-no-files-found: error
