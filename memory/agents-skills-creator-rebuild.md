@@ -1,34 +1,40 @@
 ---
 name: agents-skills-creator-rebuild
-description: Agent Skills Creator の作り直し（ユースケース駆動ドメインモデリングの8ステップ）の現在地。ステップ3の途中で、Skill と Agent の持ち物とデザインシステムの構成を詰めている
+description: AgentsSkillsCreator の作り直しの現在地（2026-11-09）。ドメインモデルとアーキテクチャの案を、アーティファクトにまとめた。判断待ち 3 つ。`agents-skills-creator/` のディレクトリは使わない
 metadata:
   node_type: memory
   type: project
 ---
 
-**2026-11-08：`agents-skills-creator/` のディレクトリは古いので、使わない・触らない（利用者の指示）。新しい作業の場所は未確認。**
+2026-11-09 時点の現在地。
 
-以下は、そのディレクトリでの 2026-11-07 時点の記録（古い）。
+**使わないもの**
+- `agents-skills-creator/` のディレクトリは使わない・触らない（利用者の指示）。新しい作業は、別名のディレクトリ（案：`agents-skills-creator-rust/`）で行い、最後に入れ替える。
 
-**いまどこに居るか**
-- 作業の場所：`agents-skills-creator/`（本質 `docs/essence/essence.json`、進み具合 `docs/progress.json`）。ステップ1・2は完了、ステップ3（ユースケースの探索）は承認待ち。
-- Skill と Agent のスキーマと持ち物の下書き：`agents-skills-creator/schemas/` と `examples/`（未コミット）。作業用の試作は scratchpad の `asc5/`（持ち物のページは artifact `4yS3BXqAJ5mUpyyM5JD88c`）。
-- 決まった形（利用者が確認済み）
-  - Agent は `agent.json` だけで持ち物を持たない。
-  - Skill の `references/` は AI が読む文書（JSON のまま置く。型は `references/schemas/`）、`assets/` は静的な資源（テンプレート ・ 画像 ・ データ ・ スキーマ。出力の形は `assets/schemas/`）。
-  - 描画するのは `SKILL.md` と Agent の定義（md か toml）だけ。ほかは元データをそのまま置く。
-- デザインシステム：Semantic Agent Schema の契約を変えて正本に入れた（コミット b5d4f08b。K166〜K169）。内容は、トークンを `.tokens.json` のファイルにする ・ `name` と `contrast` を足す ・ カタログは Semantic Agent Schema が持つ ・ `template-language.json` を消す。
+**成果物（アーティファクト）**
+- ドメインモデル：https://claude.ai/artifact/VnE6iivKZsaPVJzAuvJocg
+- 構成（アーキテクチャとディレクトリ）：https://claude.ai/artifact/9ThxM4v6YGzZF2xki6YXn9
+- Skill と Agent の抽象構造（原文で確認）：https://claude.ai/artifact/HwPriVTUmx1RpsDFKVuhoi
+- 配布の設計と現在地：semantic-agent-schema/docs/rust/distribution.md
+
+**決まったこと（利用者の言葉）**
+- 価値は2つ：作成（具体スキーマの項目値を、目的と用途から埋める）と、変換（どのコーディングエージェントツールにも変換できる。ツールは拡張できる契約＝ツールのプロファイルで足す）。具体スキーマは開発中に定める固定の資産。
+- 契約は SAS が提供するだけ。AgentsSkillsCreator が決めるのは、具体スキーマと、デザインシステムの内容。
+- ユースケース：Skill を作る／Agent を作る／直す（変更前と変更後を見る）／取り下げる。
+- 新しい集約は無い。Skill の定義・Agent の定義・下書き・デザインシステムの内容・ツールのプロファイルは、SAS のドキュメント（集約）のインスタンス。
+- 下書き：聞き取り用の具体スキーマに従うドキュメント。完成イメージのデータになる。下書き用スキーマの導出は、この製品が持つ（SAS の責務ではない）。実験で、必須の全階層の削除と minItems の削除は通り、oneOf を required で見分けるスキーマは壊れると確認した。
+- アーキテクチャ：トランザクションスクリプト＋3 層（軽いヘキサゴナル）。crate は 3 つ（logic ← app ← adapters）。出口のポートは 3 つ（SAS・プロファイル・ファイル）。SAS は子プロセスの CLI で呼ぶ。実装は Rust。
+
+**判断待ち（利用者）**
+1. 変換を中核でなく補完とする（推奨：はい。中核は資産）。
+2. 作業用のディレクトリ名 `agents-skills-creator-rust/`（推奨：はい）。
+3. 配布の前の確認を A（尋ねるだけ）にする（推奨：A。B は承認時のハッシュを持つ）。
+
+**確かめていないこと**
+- 質問の順を具体スキーマで表せるか。配布物の印の入れ方。条件つきの規則をプロファイルのデータで書ける範囲。SAS の契約の変更頻度。体験のページの案のうち、配布の置き方（Skill はリンク、Agent は写し）。
+
+**SAS の実物で確かめた境界**
+- 必須の欠けた値は create で断られる。読み出しは、validate と search がハッシュを返し、値はファイルを直接読む。削除と承認のコマンドは無い。update に期待するハッシュの引数は無い。log --operation <コマンド>:<番号> で、変更の位置と変更前後の値が取れる。
 
 **次にすること**
-1. 持ち物のページに、デザインシステムの構成（`design-system.json` ・ `design.tokens.json` ・ `templates/`）を反映する。
-2. Skill と Agent のスキーマで、利用者に決めてもらう点を出す：入力と出力の型を任意にするか（おすすめは任意）／ Agent の `permissionMode` に `bypassPermissions` を残すか／ 人が判断する品質ゲートがあるか／ 足りない項目（title ・ 補足の節 ・ 出典）。
-3. ステップ3の承認 → スキーマと例をコミット → 進み具合のページを更新 → ステップ4（状態遷移と業務ルール）へ。
-
-**公開のスキーマ6つへの x-prompt（続ける）**
-- 対象は arguments ・ event ・ dialect ・ patch ・ judgment-response ・ search-response。写しは scratchpad の `sas-xp/`（正本には入れていない）。
-- 利用者の基準：AI がインターフェースになるなら x-prompt を必要とする。AI がコマンドの内容を作る（arguments ・ patch ・ response）なら、書く先の意味を読めないと作れない。AI が出力を見て判断する（event）なら、読み方を書いておく。
-- 写しでは x-prompt を付け終え、試験は通っている。dialect は AI が書くか読むかをまだ確かめていない。
-
-**未決のまま持ち越すこと**
-- 6つを Abstract で検証すると、`$schema` 必須と `$ref` 禁止の違反が残る（arguments 4 ・ event 5 ・ dialect 5 ・ patch 1 ・ judgment-response 3 ・ search-response 2）。直すとインスタンスの形が変わる（event に `$schema` が増える、patch が配列でなくなる）。x-prompt が揃っていることを、形を変えずにどう機械で守るかは未決。アドバイザーと反証を通して決める。
-- 写しの JSON が indent 2 に整形し直されている。もとのインデントに戻す。
+判断待ち 3 つが決まったら、ドメインモデルのページの「中核」の書き方を直し、実装の計画（ステップ）のページを作る。
