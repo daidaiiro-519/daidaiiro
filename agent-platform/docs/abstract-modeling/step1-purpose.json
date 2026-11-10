@@ -1,0 +1,41 @@
+{
+ "step": 1,
+ "name": "目的",
+ "primary_actor": {"name": "利用者（開発者）", "basis": ["W1", "W3"]},
+ "proxies": [
+  {"name": "オーケストレーターの AI", "how": "AI ツールから Skill ・ MCP で呼ぶ", "basis": ["W1", "W3", "W8"]},
+  {"name": "画面", "basis": ["W1"]},
+  {"name": "CLI", "basis": ["推測"]}
+ ],
+ "summary_goal": {"text": "目的ごとの作業を、コーディングエージェントに並行で任せ、同じセッションで続けさせ、状況と結果を受け取る", "level": "要約", "basis": ["W1", "W3", "W9"]},
+ "user_goal_candidates": {"items": ["作業を始める", "続きを指示する", "状況と結果を受け取る"], "basis": ["推測（W1 ・ W3 ・ W4 から）"], "decided_in": "段3"},
+ "supporting_actors": [
+  {"name": "コーディングエージェント（Claude Code ・ Codex など）", "interface": "非対話の起動 ・ session_id ・ 再開", "basis": ["W1"]},
+  {"name": "Git", "interface": "ワークツリーの作成", "basis": ["W9"]}
+ ],
+ "stakeholders": [
+  {"who": "利用者", "interest": "目的ごとの作業が混ざらず、結果を受け取れる", "basis": ["W1", "W4"]},
+  {"who": "利用者（失敗から回復したい）", "interest": "中断のあとも同じセッションで続けられる", "basis": ["W1"]},
+  {"who": "利用者（費用）", "interest": "サブスクの範囲を超えない", "basis": ["W2"]},
+  {"who": "サブスクの提供元", "interest": "利用の条件の範囲で使われる", "basis": ["推測"]}
+ ],
+ "constraints": [
+  {"text": "サブスクの範囲で動く（コーディングエージェントの API の課金を使わない）", "basis": ["W2"]},
+  {"text": "特定の製品専用にせず、広く使える", "basis": ["W1"]},
+  {"text": "Orca を参考にし、Orca ほど機能を持たない", "basis": ["W7", "W8", "W11"]},
+  {"text": "シンプルを優先する。複雑になりすぎるものは入れない", "basis": ["W5"]},
+  {"text": "別のプロダクトとして作る", "basis": ["W10"]},
+  {"text": "通信は JSON", "basis": ["W6"]}
+ ],
+ "in_scope": ["目的ごとのワークツリーの作成", "コーディングエージェントのセッションの開始と再開", "状況と結果を呼ぶ側へ返す"],
+ "out_of_scope": [
+  {"text": "指揮の判断（目的の分け方 ・ 次に何をさせるか）。呼ぶ側（利用者 ・ オーケストレーターの AI）が持つ", "basis": ["W1"]},
+  {"text": "画面そのもの（画面は基盤を呼ぶ側）", "basis": ["W1", "W6"]},
+  {"text": "コーディングエージェントそのもの（呼ぶだけ）", "basis": ["W1"]}
+ ],
+ "technology_variations_for_step8": [
+  {"text": "HTTP と WebSocket でも呼べる", "basis": ["W12"]},
+  {"text": "AI ツールからは Skill ・ MCP で呼ぶ", "basis": ["W8"]}
+ ],
+ "open_terms": [{"text": "「会話」と「セッション」の言い分け。W1 の語は「セッション」", "decided_in": "段2"}]
+}

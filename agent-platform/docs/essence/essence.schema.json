@@ -1,0 +1,57 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:agent-platform:docs:essence:v1",
+ "title": "エージェント基盤の本質",
+ "description": "利用者の言葉を原文のまま持つ JSON ドキュメントの形。ページと試験は W の id で引用する。",
+ "type": "object",
+ "required": [
+  "$schema",
+  "title",
+  "purpose",
+  "words"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "const": "urn:agent-platform:docs:essence:v1"
+  },
+  "title": {
+   "type": "string",
+   "minLength": 1
+  },
+  "purpose": {
+   "type": "string",
+   "minLength": 1
+  },
+  "words": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "date",
+     "lines"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^W[1-9][0-9]*$"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ }
+}
