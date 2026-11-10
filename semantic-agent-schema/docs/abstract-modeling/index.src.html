@@ -333,31 +333,55 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <tr><td>JSON ドキュメント D1</td><td>path で識別する。path は working tree からの相対で、working tree の外を読まない ・ 書かない（外を指す形かはドメインモデル（<code>NewPath</code>）が、シンボリックリンクの先が外かはアダプター（files）が確かめる）</td><td>ファイルシステムを見る <span class="tr">本質 R2 ・ R4</span></td></tr>
 <tr><td>JSON ドキュメント D2</td><td>最初に読んだときのハッシュが、書く直前のハッシュと同じときだけ書く（確かめること ・ 操作の記録への追記 ・ 書くことはロックの中で、この順に行う。書けなければ追記も取り消す）。同じコマンドの中で完結し、引数でハッシュを受け取らない</td><td>いまのファイルの状態を見る <span class="tr">本質 W1</span></td></tr>
 <tr><td>JSON ドキュメント D3</td><td>書くたびに、instance location ごとの change を出す。作成では、ルートを含むすべての instance location を add として出す</td><td>2つの JSON ドキュメントを比べる <span class="tr">本質 W1 ・ E5</span></td></tr>
+<tr><td>JSON ドキュメント D4</td><td>書くときは理由を持つ。作成は理由を1つ、更新は op ごとに変更の理由を持つ。理由が無ければ断る</td><td>値の中身ではなく、操作が理由を持つかを見る <span class="tr">本質 W1</span></td></tr>
+<tr><td>JSON ドキュメント D5</td><td>書いた change に、誰が書いたか（ai か human）を残す</td><td>操作の記録に残す値を決める <span class="tr">本質 W1 ・ E5</span></td></tr>
+<tr><td>JSON ドキュメント D6</td><td>change は、同じ位置の直した違反（violated の judgment）と結び付ける。結び付けは、基盤が操作の記録から導く</td><td>操作の記録を引く <span class="tr">本質 W1 ・ E5</span></td></tr>
+<tr><td>JSON ドキュメント D7</td><td>Concrete が Abstract に違反しているとき、その Concrete に従う操作は schema_violation で断る</td><td>Concrete を Abstract で検証した結果を使う <span class="tr">本質 W1 ・ R4</span></td></tr>
 <tr><td>検証 V1</td><td>1つの JSON ドキュメントの、1つの内容について持つ。ID は操作ごとに付け、作った後は変えない</td><td>操作の記録の単位 <span class="tr">本質 E5 ・ <code>aggregate</code></span></td></tr>
-<tr><td>検証 V2</td><td>response のハッシュは、いまの内容のハッシュと同じ。response の rule と instance location の組は、そのとき返した prompt の組と同じ</td><td>prompt は、そのときの内容と前回の検証から決まる <span class="tr">本質 W1 ・ E6</span></td></tr>
+<tr><td>検証 V2</td><td>response のハッシュは、いまの内容のハッシュと同じ。response の組は、基盤が特定できる組（rule と instance location）であれば、判定済みでも受け付ける</td><td>いまの内容と操作の記録から決まる <span class="tr">本質 W1 ・ E6</span></td></tr>
 <tr><td>検証 V3</td><td>満たしたとするのは verified の judgment だけ。unverified ・ not-judged は数えない。AI の判定を受け取っていない検証は、変更点に当たる rule と instance location の組を not-judged の judgment として持つ</td><td>judgment の集まりを数える <span class="tr">本質 W1</span></td></tr>
+<tr><td>検証 V4</td><td>unverified の judgment がある検証も、止めずに記録する。次の作業として improve を案内する</td><td>判定の結果で次の操作を決める <span class="tr">本質 W1 ・ W5</span></td></tr>
+<tr><td>検証 V5</td><td>judgment は、判定の理由を必ず持つ（空にしない）。判定の理由が無い response は記録しない</td><td>判定の理由が空かを見る。値が空でないことは JSON Schema で書けるが、判定した値との結び付きは書けない <span class="tr">本質 W1</span></td></tr>
 </table></div>
+<h3>判定の組の状態</h3>
+<div class="fig">{{state}}</div>
+<p>状態を持つのは、判定の組（rule と instance location）だけ。状態は4つ（未判定 ・ 満たす ・ 違反 ・ 決められない）で、verdict の not-judged ・ verified ・ violated ・ unverified に当たる。</p>
+<div class="wrap"><table class="stack">
+<tr><th>いまの状態</th><th>きっかけ</th><th>次の状態</th></tr>
+<tr><td>（まだ無い）</td><td>変更点が出て、その組に rule が当たる</td><td>未判定</td></tr>
+<tr><td>未判定</td><td>機械的な検証か AI の判定（judge）が、判定の理由つきで結果を返す</td><td>満たす ・ 違反 ・ 決められない</td></tr>
+<tr><td>満たす ・ 違反 ・ 決められない</td><td>判定し直す（判定し直しも judged として記録し、そのときの内容が次の基準になる）</td><td>満たす ・ 違反 ・ 決められない</td></tr>
+<tr><td>満たす ・ 違反 ・ 決められない</td><td>その組の値 ・ 関連する欄 ・ Concrete が変わる</td><td>未判定</td></tr>
+</table></div>
+<p>数えるのは、満たす（verified）だけ。違反には直す prompt が、決められないには improve の案内が続く。Concrete の <code>x-prompt</code> の位置も同じ状態をたどる。改善案は、そこでの違反（violated）とその理由である。</p>
+<h3>状態を持たないもの</h3>
+<ul>
+<li>操作の記録：追記だけで、書き換えない</li>
+<li>書き込みの途中：1回のコマンドの中で閉じる（D2）。コマンドをまたいで残さない</li>
+</ul>
 <h3>値オブジェクト</h3>
 <div class="wrap"><table class="stack">
 <tr><th>値オブジェクト</th><th>何か</th><th>使うユースケース</th></tr>
 <tr><td>path</td><td>working tree からの相対のパス。working tree の外を指す形では作れない</td><td>UC1〜UC8</td></tr>
-<tr><td>ハッシュ</td><td>ファイルの内容のバイト列から決まる値</td><td>UC2 ・ UC3 ・ UC7</td></tr>
-<tr><td>JSON Pointer</td><td>instance location の値</td><td>UC1〜UC7</td></tr>
+<tr><td>ハッシュ</td><td>ファイルの内容のバイト列から決まる値</td><td>UC2 ・ UC3 ・ UC9 ・ UC10</td></tr>
+<tr><td>JSON Pointer</td><td>instance location の値</td><td>UC1〜UC6 ・ UC9 ・ UC10</td></tr>
 <tr><td>change</td><td>instance location ・ op（add ・ remove ・ replace）・ before ・ after</td><td>UC1 ・ UC2</td></tr>
-<tr><td>Concrete</td><td>スキーマとして読むときの形：<code>$id</code> ・ サブスキーマごとの rule ・ <code>x-view</code>。内容のハッシュを持つ</td><td>UC1〜UC7</td></tr>
+<tr><td>Concrete</td><td>スキーマとして読むときの形：<code>$id</code> ・ サブスキーマごとの rule ・ <code>x-view</code>。内容のハッシュを持つ</td><td>UC1〜UC6 ・ UC9 ・ UC10</td></tr>
 <tr><td>rule</td><td>id と <code>x-prompt</code> の rules の1件</td><td>UC1〜UC4</td></tr>
-<tr><td>judgment</td><td>rule ・ instance location ・ verdict ・ by（machine か ai）・ reason</td><td>UC3 ・ UC4</td></tr>
-<tr><td>prompt</td><td>生成か判定の step ・ response の形 ・ next</td><td>UC1 ・ UC2 ・ UC4 ・ UC7</td></tr>
+<tr><td>judgment</td><td>rule ・ instance location ・ verdict ・ by（machine か ai）・ reason。判定した時点の内容と Concrete のハッシュに結び付く</td><td>UC3 ・ UC4 ・ UC9 ・ UC10</td></tr>
+<tr><td>prompt</td><td>作る prompt は生成の step ・ response の形 ・ next（describe の出力）。判定の prompt と直す prompt は Markdown の text</td><td>UC1 ・ UC2 ・ UC4 ・ UC9</td></tr>
 </table></div>
 <h3>ドメインサービス</h3>
 <div class="wrap"><table class="stack">
 <tr><th>ドメインサービスと ID</th><th>すること</th><th>検証</th></tr>
 <tr><td>バリデーター S1</td><td>JSON Schema で書けない Concrete の作法（ルートスキーマの <code>$schema</code> の const が <code>$id</code> と同じ ・ rule の id が重ならない ・ 例の related のキーが related_fields にある。無ければ、その rule の related_fields を違反の位置にし、rule ごとに1件にまとめて例の位置を message に並べる）を確かめる</td><td>機械的 <span class="tr">本質 W1</span></td></tr>
 <tr><td>サブスキーマを引く S2</td><td>Concrete から、サブスキーマごとの title ・ description ・ <code>x-prompt</code> と、適用される rule を引く。どのサブスキーマがどの instance location に当たるかは、ツールがたどらず、JSON Schema の検証が評価した組（サブスキーマの位置 × instance location）で決める。インスタンスを Concrete で判定するときも、Concrete を Abstract で判定するときも同じ仕組み</td><td>意味的 <span class="tr">本質 W1 ・ E4</span></td></tr>
-<tr><td>prompt を作る S3</td><td>サブスキーマと rule から、生成 ・ 判定の prompt を作る。JSON ドキュメントの内容は貼らず、path とハッシュで渡す。<code>x-prompt</code> は位置ごとに1回だけ入れ、step は rule と位置だけを持つ。response の JSON Schema は中身のまま入れる。rule は、それを置いたサブスキーマが当たる位置に当たる。Abstract は Concrete を判定する rule を <code>$defs/keywords</code> の <code>properties.x-prompt</code> の中の meaning ・ when ・ rules.items に置くので、step は <code>…/x-prompt/meaning</code> ・ <code>…/x-prompt/when</code> ・ <code>…/x-prompt/rules/N</code> になる。同じ入力なら同じ prompt</td><td>意味的 <span class="tr">本質 W1 ・ E2</span></td></tr>
+<tr><td>prompt を作る S3</td><td>サブスキーマと rule から、生成の prompt と、判定の prompt ・ 直す prompt を作る。判定の prompt と直す prompt に、文書の目的 ・ 対象と関連する欄のいまの値 ・ 変更の理由を入れる。文書全体を見ないと決められない rule は、値を添えずファイルを開くよう書く。<code>x-prompt</code> は位置ごとに1回だけ入れ、生成の prompt の step は rule と位置だけを持つ。response の JSON Schema は中身のまま入れる。rule は、それを置いたサブスキーマが当たる位置に当たる。Abstract は Concrete を判定する rule を <code>$defs/keywords</code> の <code>properties.x-prompt</code> の中の meaning ・ rules.items に置く。<code>x-prompt</code> の when と check は持たない。同じ入力なら同じ prompt</td><td>意味的 <span class="tr">本質 W1 ・ E2</span></td></tr>
 <tr><td>変更点を求める S4</td><td>8 の「変更点の求め方」で求める</td><td>機械的 <span class="tr">本質 W1 ・ E5</span></td></tr>
 <tr><td>レンダラー S5</td><td>Concrete の <code>x-view</code> で、デザインシステムのテンプレートを選ぶ。不変条件：テンプレートの <code>.Value…</code> ・ <code>.Tokens…</code> と、JS の <code>&#123;&#123;.Value&#125;&#125;</code> ・ <code>&#123;&#123;.Tokens&#125;&#125;</code> から始まる参照は、どれも Concrete（properties ・ items）かデザイントークンにある。JS で追うのは、変数の初期値（<code>&#123;&#123;.Value&#125;&#125;</code> や、そこから作った変数）・ for…of の要素 ・ 名前か数のリテラルで引くメンバーだけ。変数を作り直す ・ 計算した名前で引く ・ 関数の戻り値をたどる ・ 分割代入 ・ 名前の隠れは追わず、照らさない。properties を持たないサブスキーマの下の名前（<code>length</code> など）も照らさない。デザイントークンの決まり：型はグループから受け継ぐ。別名 <code>{group.token}</code> の先は在るトークンで、輪にならず、型が合う。描く前に別名を解いた値の木を作り、各トークンに型から作る CSS の文字列（css）を足す（Design Tokens Format Module の translation tool の役）</td><td>機械的 <span class="tr">本質 W1</span></td></tr>
-<tr><td>検索の比較 S6</td><td>範囲の JSON ドキュメントごとに、JSON Pointer の値が条件と同じかを比べる。JSON の文字列が同じものを合うとする（1 と 1.0 は違う）</td><td>機械的 <span class="tr">本質 W3</span></td></tr>
+<tr><td>判定の対象を決める S7</td><td>変更点に当たる組から、判定する組を決める。判定する組が無ければ prompt を返さない。インスタンスを判定する前に、その Concrete に未判定の組があれば、先に Concrete の判定の prompt を返す</td><td>機械的 <span class="tr">本質 W1 ・ E5</span></td></tr>
+<tr><td>改善の材料を集める S8</td><td>いまの Concrete（ハッシュ）の判定だけを集め、<code>x-prompt</code> の位置ごとにまとめる。記録にある文書が無い ・ 移った ・ 別の Concrete に従うときは、集めずにそう示す。記録しない</td><td>機械的 <span class="tr">本質 W1 ・ E6</span></td></tr>
+<tr><td>レビューをまとめる S9</td><td>最後のコミットからの操作をまとめて1枚に並べる（記録は操作ごと）。コミットが無ければ、すべての位置を add として扱う。Concrete を直したあとの判定し直しが済んでいなければ、その数を示す。記録しない</td><td>機械的 <span class="tr">本質 W1 ・ E5</span></td></tr>
 </table></div>
 </section>
 
@@ -365,7 +389,8 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <div class="fig">{{diff}}</div>
 <ul>
 <li>基準は、直前の意味的な検証（judged）で残した JSON ドキュメント。機械的な検証（validated）では基準を動かさない。比べるのは、その JSON ドキュメントと、いまの内容の2つだけ。JSON Pointer ごとに値を比べ、違う instance location を変更点とする</li>
-<li>Concrete のハッシュが前回と違うとき、または前回の検証が無いときは、すべての instance location を対象にする</li>
+<li>Concrete のハッシュが前回と違うとき、または前回の検証が無いときは、すべての instance location を対象にする。Concrete が変わったときは、何番の操作で変わったかを返す</li>
+<li>判定し直しも judged として記録する。そのときの内容が次の基準になり、ほかの組は前回の検証から引き継ぐ</li>
 <li>変更点を instance location か related_fields に含む rule だけを prompt に入れる。ほかの AI の judgment は、前回の検証から引き継いで残す</li>
 <li>Semantic Agent Schema を通さずに変わった JSON ドキュメントも変更点に出るだけなので、取り込みの仕組みは持たない</li>
 </ul>
