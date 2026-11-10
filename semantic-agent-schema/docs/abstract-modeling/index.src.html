@@ -80,18 +80,17 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <h3>事業領域</h3>
 <div class="wrap"><table class="stack">
 <tr><th>事業領域</th><th>何を提供するか</th><th>根拠</th></tr>
-<tr><td>AI が書く JSON の品質の担保</td><td>AI が書くスキーマとインスタンスを、機械的な検証と、<code>x-prompt</code> から返す prompt による意味的な検証の両方で担保する</td><td class="tr">本質 W1 ・ <code>business-domain</code></td></tr>
+<tr><td>AI が書く JSON の品質の担保</td><td>AI が書くスキーマとインスタンスを、機械的な検証と、<code>x-prompt</code> から返す prompt による意味的な検証の両方で、理由つきで担保する。<code>x-prompt</code> を改善する材料を集める（改善するのは AI か保守する人、採るのは人）</td><td class="tr">本質 W1 ・ W15 ・ W16 ・ <code>business-domain</code></td></tr>
 </table></div>
 <h3>業務領域とその種類</h3>
 <div class="wrap"><table class="stack">
 <tr><th>業務領域</th><th>ユースケース</th><th>なぜその種類か</th></tr>
-<tr><td>作成と検証 <span class="k core">中核の業務領域</span></td><td>UC1 作成 ・ UC2 更新 ・ UC3 検証 ・ UC4 意味的な検証。同じ主アクターが、同じデータ（JSON ドキュメント ・ Concrete の rule ・ 操作の記録）を扱う</td><td>本質そのもの。JSON Schema で書けない不変条件と、<code>x-prompt</code> から prompt を作るルールを持ち、ほかに無い価値になる <span class="tr">本質 W1 ・ <code>subdomain</code></span></td></tr>
+<tr><td>作成と検証 <span class="k core">中核の業務領域</span></td><td>UC1 作成 ・ UC2 更新 ・ UC3 検証 ・ UC4 意味的な検証 ・ 理由の記録 ・ <code>x-prompt</code> の改善。同じデータ（JSON ドキュメント ・ Concrete の rule ・ 判定 ・ 操作の記録）を扱う</td><td>本質そのもの。JSON Schema で書けない不変条件と、<code>x-prompt</code> から prompt を作るルールを持ち、ほかに無い価値になる。理由は、変更と判定のたびに書く。<code>x-prompt</code> の改善は、扱うデータが判定と Concrete で作成と検証と同じなので、中核に含める <span class="tr">本質 W1 ・ W15 ・ W16 ・ <code>subdomain</code></span></td></tr>
 <tr><td>描画 <span class="k sup">補完の業務領域</span></td><td>UC6 描画。データはインスタンスとデザインシステムと HTML</td><td>選んだテンプレートに値を渡すだけ。見た目は注入されたデザインシステムが決める <span class="tr">本質 W4 ・ C6 ・ <code>subdomain</code></span></td></tr>
-<tr><td>検索 <span class="k sup">補完の業務領域</span></td><td>UC7 検索。データは範囲の JSON ドキュメント</td><td>JSON Pointer の値を比べるか、prompt を返すだけ <span class="tr">本質 W3 ・ <code>subdomain</code></span></td></tr>
-<tr><td>操作の記録の参照 <span class="k sup">補完の業務領域</span></td><td>UC8 操作の記録の参照。データは操作の記録</td><td>新しい順に読むだけ <span class="tr">本質 W3 ・ <code>subdomain</code></span></td></tr>
+<tr><td>操作の記録の参照 <span class="k sup">補完の業務領域</span></td><td>UC8 操作の記録の参照 ・ 変更の見える化。データは操作の記録</td><td>新しい順に読み、変更を人が見られる形にするだけ。主アクターは人で、デザインシステムは描画の型を借りるだけ <span class="tr">本質 W3 ・ W13 ・ <code>subdomain</code></span></td></tr>
 <tr><td>JSON Schema の検証 ・ JSON Patch の適用 ・ テンプレートの処理 ・ 操作の記録の保存 ・ 版の管理 ・ 引数の読み取り <span class="k gen">一般の業務領域</span></td><td>どのユースケースも使う</td><td>既存の解決策がある。作らずに使い、受け取る契約だけを Semantic Agent Schema が決める <span class="tr"><code>subdomain</code></span></td></tr>
 </table></div>
-<p class="soft">補完の業務領域の3つは、種類も実装の方法も同じだが、扱うデータが違うことを示すために分けておく <span class="tr"><code>subdomain</code></span>。</p>
+<p class="soft">補完の業務領域の2つは、種類も実装の方法も同じだが、扱うデータが違うことを示すために分けておく <span class="tr"><code>subdomain</code></span>。</p>
 <h3>区切られた文脈と、業務領域ごとの実装の方法</h3>
 <div class="wrap"><table class="stack">
 <tr><th>対象</th><th>決めたこと</th><th>根拠</th></tr>
@@ -116,7 +115,7 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <tr><td>keyword location</td><td>スキーマの中のキーワードの位置。ルートスキーマからの JSON Pointer で書く。作成の prompt の step は、まだインスタンスが無いので、これで指す</td><td class="tr">JSON Schema Core</td></tr>
 <tr><td>absolute keyword location</td><td>違反したキーワードの、<code>$id</code> を基にした絶対の位置</td><td class="tr">JSON Schema Core</td></tr>
 <tr><td>JSON Patch</td><td>JSON ドキュメントに適用する operation の並び</td><td class="tr">RFC 6902</td></tr>
-<tr><td>ハッシュ</td><td>ファイルの内容のバイト列から決まる値。更新で、最初に読んだときから変わっていないかを確かめるのに使う</td><td class="tr">—</td></tr>
+<tr><td>ハッシュ</td><td>ファイルの内容のバイト列から決まる値。更新で、最初に読んだときから変わっていないかを確かめるのに使う。その時点の内容（文書 ・ Concrete）を操作の記録から引く鍵にも使う</td><td class="tr">—</td></tr>
 </table></div>
 <h3>Hexagonal Architecture の語</h3>
 <div class="wrap"><table class="stack">
@@ -127,24 +126,26 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <div class="wrap"><table class="stack">
 <tr><th>用語</th><th>意味</th><th>出どころ</th></tr>
 <tr><td>Abstract ・ Concrete</td><td>1 の表のとおり</td><td class="tr">本質 W4</td></tr>
-<tr><td>作法</td><td>Abstract が決めた書き方（拡張項目と <code>x-prompt</code> の書き方）。Concrete に <code>$ref</code> は書かない（Abstract が禁じ、書けば機械的な検証の違反）。<code>x-prompt</code> は、値を書く所（ルート ・ properties の値 ・ patternProperties の値 ・ additionalProperties ・ items ・ prefixItems の要素）と、分岐の枝（oneOf ・ anyOf の各枝 ・ then ・ else ・ dependentSchemas の枝）では必須で、書かなければ機械的な検証の違反になる。<code>const</code> か要素1つの <code>enum</code> だけで値が決まる所は省ける。if ・ allOf の枝 ・ not ・ contains ・ propertyNames には置いてよい。<code>$defs</code> は Concrete に書かない。type が object なら additionalProperties か unevaluatedProperties を、array なら items ・ prefixItems か unevaluatedItems を書く（書かないと、<code>x-prompt</code> の無い値を AI が書けてしまうため）。機械的な検証の judgment では、rule の id に、違反した absolute keyword location を入れ、作法の違反なら <code>convention</code> を入れる。Abstract は、Concrete を書くときの意味的な rule を8つ持つ。置き場所は <code>$defs/keywords</code> の <code>properties.x-prompt</code>（Concrete に書く x-prompt の値に当たる）の中で、meaning に meaning-domain、when に when-situation、rules.items に残りの6本を置く：schema-first（JSON Schema で書ける決まりを rule に書かない。ほかの値との比較は rule に置く）・ meaning-domain（meaning は業務で何を表すかを書く）・ when-situation（when は何をするときかを必ず書き、誰がは分かるときだけ）・ rule-judgeable（rule は値と related_fields だけで満たす ・ 満たさないを決められる文にする）・ check-question（check ははい ・ いいえで答える問い）・ why-purpose（why は守る目的で、rule の言い換えにしない）・ examples-match（bad は違反、good は満たす例）・ related-fields-exact（related_fields には、rule の文が読むほかの値の位置を、インスタンスの JSON Pointer（<code>/start</code>）で過不足なく書く。Concrete の位置ではない）。schema-first と rule-judgeable は、互いに別に判定する</td><td class="tr">本質 W4 ・ C1</td></tr>
+<tr><td>作法</td><td>Abstract が決めた書き方（拡張項目と <code>x-prompt</code> の書き方）。Concrete に <code>$ref</code> は書かない（Abstract が禁じ、書けば機械的な検証の違反）。<code>x-prompt</code> は、値を書く所（ルート ・ properties の値 ・ patternProperties の値 ・ additionalProperties ・ items ・ prefixItems の要素）と、分岐の枝（oneOf ・ anyOf の各枝 ・ then ・ else ・ dependentSchemas の枝）では必須で、書かなければ機械的な検証の違反になる。<code>const</code> か要素1つの <code>enum</code> だけで値が決まる所は省ける。if ・ allOf の枝 ・ not ・ contains ・ propertyNames には置いてよい。<code>$defs</code> は Concrete に書かない。type が object なら additionalProperties か unevaluatedProperties を、array なら items ・ prefixItems か unevaluatedItems を書く（書かないと、<code>x-prompt</code> の無い値を AI が書けてしまうため）。機械的な検証の judgment では、rule の id に、違反した absolute keyword location を入れ、作法の違反なら <code>convention</code> を入れる。Abstract は、Concrete を書くときの意味的な rule を6つ持つ。置き場所は <code>$defs/keywords</code> の <code>properties.x-prompt</code>（Concrete に書く x-prompt の値に当たる）の中で、meaning に meaning-domain、rules.items に残りの5本を置く：schema-first（JSON Schema で書ける決まりを rule に書かない。ほかの値との比較は rule に置く）・ meaning-domain（meaning は業務で何を表すかを書く。ルートでは、何の文書で誰が何に使うかを書く）・ rule-judgeable（rule は値と related_fields だけで満たす ・ 満たさないを決められる文にする）・ why-purpose（why は守る目的で、rule の言い換えにしない）・ examples-match（bad は違反、good は満たす例）・ related-fields-exact（related_fields には、rule の文が読むほかの値の位置を、インスタンスの JSON Pointer（<code>/start</code>。相対 JSON Pointer も可）で過不足なく書く。Concrete の位置ではない）。schema-first と rule-judgeable は、互いに別に判定する</td><td class="tr">本質 W4 ・ C1</td></tr>
 <tr><td>拡張項目</td><td>JSON Schema に足した、AI が読むことを前提にしたキーワード。<code>x-prompt</code> ・ <code>x-view</code> の2つで閉じている</td><td class="tr">本質 W1</td></tr>
-<tr><td><code>x-prompt</code> ・ prompt</td><td>対で使う2つ。<code>x-prompt</code> は、Concrete のサブスキーマに書く拡張項目（元）で、値を何として読み、どう書くかの meaning ・ when ・ rules を持つ。スキーマの側だけで、いつも <code>x-</code> を付けて書く。prompt は、コマンドが <code>x-prompt</code> から作って、<code>*_requested</code> のログイベントで AI に返すもの。出力の側だけ。生成にも判定にも同じ <code>x-prompt</code> を使う</td><td class="tr">本質 W1 ・ E3</td></tr>
-<tr><td>rule</td><td><code>x-prompt</code> の rules の1件。id ・ rule ・ why ・ check ・ related_fields ・ bad ・ good を持つ。related_fields は、インスタンスのルートからの絶対の JSON Pointer で書く</td><td class="tr">本質 W1</td></tr>
+<tr><td><code>x-prompt</code> ・ prompt</td><td>対で使う2つ。<code>x-prompt</code> は、Concrete のサブスキーマに書く拡張項目（元）で、値を何として読み、どう書くかの meaning ・ rules を持つ。ルートの meaning は、何の文書で誰が何に使うかを書く。スキーマの側だけで、いつも <code>x-</code> を付けて書く。prompt は、コマンドが <code>x-prompt</code> から作って AI に返すもの。出力の側だけ。判定の prompt と直す prompt は Markdown の text だけ。作る prompt は describe の出力。改善の prompt もある。生成にも判定にも同じ <code>x-prompt</code> を使う</td><td class="tr">本質 W1 ・ E3</td></tr>
+<tr><td>rule</td><td><code>x-prompt</code> の rules の1件。id ・ rule ・ why ・ related_fields ・ bad ・ good を持つ。bad と good は、それぞれ1件以上。related_fields は、インスタンスのルートからの絶対の JSON Pointer で書く（相対 JSON Pointer も可）</td><td class="tr">本質 W1</td></tr>
+<tr><td>決まりの目的（why）</td><td>rule が在る理由。破れると誰が何に困るか。Concrete に書き、操作では変わらない</td><td class="tr">本質 W15</td></tr>
+<tr><td>理由（reason）</td><td>1回の変更 ・ 判定の根拠。AI が操作のたびに書く。書く操作では op ごとに必須</td><td class="tr">本質 W15</td></tr>
+<tr><td>actor</td><td>書く操作の主アクター（<code>ai</code> か <code>human</code>）。セッションは持たない</td><td class="tr">—</td></tr>
 <tr><td><code>x-view</code></td><td>ルートスキーマに書く、テンプレートの種類の名前</td><td class="tr">本質 W1</td></tr>
 <tr><td>契約 ・ 依存の注入 ・ 公開された言葉</td><td>Semantic Agent Schema が決めた入力 ・ 出力 ・ 注入の形 ・ その形の依存だけを外から受け取ること ・ AI へ公開する入力 ・ 出力のスキーマの集まり</td><td class="tr">本質 W3–W4 ・ <code>open-host-service</code></td></tr>
 <tr><td>デザインシステム ・ テンプレート ・ デザイントークン</td><td>使う側が渡す、テンプレートとデザイントークンの集まり ・ 描画の型 ・ 見た目の値。デザイントークンは W3C の Design Tokens Format Module 2025.10（色は Color Module 2025.10）に従う</td><td class="tr">本質 W4 ・ C6</td></tr>
 <tr><td>機械的な検証</td><td>JSON Schema と、ドメインモデル（JSON Schema で書けない不変条件）による検証</td><td class="tr">本質 W1 ・ W8 ・ W10 ・ E1</td></tr>
-<tr><td>意味的な操作 ・ 機械的な操作</td><td>コマンドの2つの層。意味的な操作は、prompt を返し、AI が作る ・ 判定する。コマンドは <code>semantic</code> を付ける（<code>semantic create</code> ・ <code>semantic update</code> ・ <code>semantic validate</code> ・ <code>semantic search</code>）。機械的な操作は、AI が作ったもの（response）を受け取り、機械的に検証して書く ・ 記録する（<code>create</code> ・ <code>update</code> ・ <code>validate</code> ・ <code>search</code> ・ <code>render</code> ・ <code>log</code>）。意味的な操作の next は、同じユースケースの機械的な操作</td><td class="tr">本質 W1 ・ W3 ・ E2</td></tr>
 <tr><td>意味的な検証</td><td><code>x-prompt</code> の rule に照らした検証。Semantic Agent Schema は prompt を返し、判定は AI が行う</td><td class="tr">本質 W1 ・ E2</td></tr>
 <tr><td>バリデーター ・ レンダラー</td><td>拡張項目ごとの検証のコード ・ 描画のコード</td><td class="tr">本質 W1</td></tr>
 <tr><td>judgment ・ verdict</td><td>1つの rule と1つの instance location の組の結果 ・ その4つの値（verified ・ violated ・ unverified ・ not-judged）。数えるときは verdict ごとの件数（counts）にし、満たしたとするのは verified だけ</td><td class="tr">本質 W1</td></tr>
 <tr><td>前回の検証</td><td>ある JSON ドキュメントの、直前の意味的な検証の操作（judged）。機械的な検証（validated）では動かない。変更点の基準になる</td><td class="tr">本質 E5</td></tr>
 <tr><td>変更点</td><td>前回の検証のときと値が違う instance location の集まり</td><td class="tr">本質 W1</td></tr>
 <tr><td>生成</td><td>意味的な推論で値を作ること</td><td class="tr">本質 W1 ・ E3</td></tr>
-<tr><td>response ・ next</td><td>AI が prompt に従って作り、コマンドへ渡す JSON ・ AI が次に実行するコマンド行。prompt は step ・ response の形 ・ next を持つ</td><td class="tr">本質 W1</td></tr>
-<tr><td>操作 ・ 操作の記録</td><td>記録する、コマンドの1回の実行（作成 ・ 更新 ・ 検証）・ 操作を追記だけで残すもの</td><td class="tr">本質 W1 ・ W3 ・ R4</td></tr>
-<tr><td>change</td><td>書く操作の中の、1つの instance location の前後の値（before ・ after）</td><td class="tr">本質 W1 ・ E5</td></tr>
+<tr><td>response ・ next</td><td>AI が prompt に従って作り、コマンドへ渡す JSON ・ 前の出力に続けて返す、AI が次に実行するコマンド行。判定の prompt と直す prompt は text だけなので、step ・ response の形 ・ next を持たない</td><td class="tr">本質 W1</td></tr>
+<tr><td>操作 ・ 操作の記録</td><td>記録する、コマンドの1回の実行（作成 ・ 更新 ・ 検証 ・ 判定）。describe ・ improve ・ review ・ history ・ render は記録しない ・ 操作を追記だけで残すもの</td><td class="tr">本質 W1 ・ W3 ・ R4</td></tr>
+<tr><td>change</td><td>書く操作の中の、1つの instance location の前後の値（before ・ after）と理由（reason）。直した違反の判定と結び付く</td><td class="tr">本質 W1 ・ E5</td></tr>
 <tr><td>path ・ working tree</td><td>Git の working tree の top-level directory からの、ファイルの相対パス ・ その working tree</td><td class="tr">本質 R4 ・ git-rev-parse</td></tr>
 <tr><td>範囲 ・ schemas</td><td>AI が渡す path の並び（Semantic Agent Schema はこの外を読まない）・ <code>$id</code> で Concrete を探すために AI が渡すスキーマの集まり</td><td class="tr">本質 R2 ・ R4</td></tr>
 <tr><td>ログイベント ・ rejected</td><td>コマンドが返す JSON の1行で、読むのは AI。名前は、ユースケースで起きたことの過去形（<code>created</code> ・ <code>judgment_requested</code> など）・ コマンドが断ったときのログイベント（理由は code）</td><td class="tr">本質 W1 ・ R5</td></tr>
