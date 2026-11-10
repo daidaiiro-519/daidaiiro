@@ -176,3 +176,31 @@ claude.ai の Artifact の件数が上限（1000件）に達したため、最�
 | 2026-10-25 | [ドメインサービスの分け直し](domain-service-split-20261025/index.html) | https://claude.ai/artifact/LD2wfboxHLbFP6KvybezwE | 削除した |
 | 2026-10-25 | [search の完成イメージ](search-kansei-image-20261025/index.html) | https://claude.ai/artifact/QtFMd4TFHwsksNqYAeWNg6 | 削除した |
 | 2026-10-20 | [Q8 の変更差分](q8-diff-20261020/index.html) | https://claude.ai/artifact/9kN1GGPKDBdZjYwwuZUHqU | 削除した |
+
+
+## 2026-11-08 の追加（2回目：上限に当たったため、一覧の末尾から10件を写して削除）
+
+| 更新日 | 題名 | URL | 扱い |
+|---|---|---|---|
+| 2026-10-25 | [子のセッションの型](child-session-type-20261025/index.html) | https://claude.ai/artifact/Bxykci4FLw5JaERWa9gisu | 削除した |
+| 2026-10-26 | [Semantic Read と Write](semantic-read-write-20261026/index.html) | https://claude.ai/artifact/7rJkrCboyJgp4MBGwZnvUq | 削除した |
+| 2026-10-25 | [Semantic Search と用語](semantic-search-terms-20261025/index.html) | https://claude.ai/artifact/J4e6mDbKwUaBoDsmSHjHeV | 削除した |
+| 2026-10-25 | [変更のまとめのシミュレーション](change-summary-simulation-20261025/index.html) | https://claude.ai/artifact/GZ2Xz4eaBms5tZev9muEAC | 削除した |
+| 2026-10-26 | [コマンドのシミュレーション](command-simulation-20261026/index.html) | https://claude.ai/artifact/BcTSrcczNGLWeezwUitexr | 削除した |
+| 2026-10-25 | [既定のビューのデザインシステム](default-view-design-system-20261025/index.html) | https://claude.ai/artifact/No2jxMJzWphQXry5mJFgH8 | 削除した |
+| 2026-10-25 | [ディレクトリ構成と CODING.md](directory-coding-md-20261025/index.html) | https://claude.ai/artifact/TPUCAGqmJ23JMhSXWnbAcw | 削除した |
+| 2026-10-25 | [semantic-agent-schema のディレクトリ構成とコーディング規則](sas-directory-coding-rules-20261025/index.html) | https://claude.ai/artifact/4XQfGGa6TJEf7N2xW285rA | 削除した |
+| 2026-10-25 | [実装計画](implementation-plan-20261025/index.html) | https://claude.ai/artifact/JWgrBUZPWX7Deg5CXPYRoz | 削除した |
+| 2026-10-25 | [段0：検査の土台（システムテストの走らせ方 ・ 追跡の検査 ・ 状態の決定表 ・ コマンドの最小の形）](step0-test-foundation-20261025/index.html) | https://claude.ai/artifact/HFUBqNz36SsE6gb9KLYYj3 | 削除した |
+| 2026-10-26 | [段1：意味の宣言（Abstract ・ Concrete ・ glossary と、create ・ get ・ patch ・ validate）](stage1-meaning-declaration-20261109/index.html) | https://claude.ai/artifact/AaDiQVQVkaHEfgFSvS6uhs | 削除した |
+| 2026-10-26 | [Abstract と Concrete の完成イメージ](abstract-concrete-image-20261109/index.html) | https://claude.ai/artifact/GRqKKpvcij9JmhC26VczG1 | 削除した |
+| 2026-10-26 | [JSON Schema の能力の使い方](jsonschema-capabilities-20261109/index.html) | https://claude.ai/artifact/XSP4EXyAP9bKRBr6DyGrKv | 削除した |
+| 2026-10-26 | [JSON Schema の読み方](jsonschema-reading-20261109/index.html) | https://claude.ai/artifact/BH7hvc6RCqEzvLT7ru86Fh | 削除した |
+| 2026-10-26 | [手元の DB の ER 照合](local-db-er-check-20261109/index.html) | https://claude.ai/artifact/C1oLEJgxU2rRGAjyPFipix | 削除した |
+| 2026-10-26 | [Semantic Agent Schema のページ一覧](backup-7JPPsCy-20261109/index.html) | https://claude.ai/artifact/7JPPsCyqFQH4xodTotDKet | 削除した |
+| 2026-10-26 | [何が DB で何がファイルか](backup-KQ4KMPP-20261109/index.html) | https://claude.ai/artifact/KQ4KMPPaa5ZQUHGCFnB8Yv | 削除した |
+| 2026-10-26 | [Semantic Agent Schema の土台（アーキテクチャ ・ コマンド ・ 記録の置き場所）](backup-TEX6vLn-20261109/index.html) | https://claude.ai/artifact/TEX6vLna45nG38koC7Tfc1 | 削除した |
+| 2026-10-26 | [核のレビューの統合 第2回](core-review-merge-2-20261109/index.html) | https://claude.ai/artifact/SF6pDvnF3cH9dFGUqvvZpQ | 削除した |
+| 2026-10-26 | [索引の監査](backup-FgXrSHF-20261109/index.html) | https://claude.ai/artifact/FgXrSHFv6HAZddiugEaGzz | 削除した |
+| 2026-10-26 | [参照する頁の索引](backup-3cTvkRs-20261109/index.html) | https://claude.ai/artifact/3cTvkRsQ2YEqzywBoxkTgV | 削除した |
+| 2026-10-26 | [任せる先の種別](delegate-kinds-20261109/index.html) | https://claude.ai/artifact/YARcSFezK7oGWaZM3LwQnA | 削除した |
