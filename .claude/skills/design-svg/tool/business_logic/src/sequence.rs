@@ -124,7 +124,8 @@ pub fn render_sequence(d: &Value, theme_: Option<&Map<String, Value>>) -> Result
             x: 0.0,
         });
     }
-    // 参加者は、左右の余白（箱の半分と余白）から右端まで等間隔に並べる
+    // 参加者は、左右の余白（箱の半分と余白）の内側に等間隔に並べる。
+    // 間隔は chart.sequence-max-gap までにし、余った幅は左右に等しく分けて中央に寄せる
     let n = lanes.len();
     let left = pad + lanes[0].box_w / 2.0;
     let right = width - pad - lanes[n - 1].box_w / 2.0;
@@ -132,9 +133,11 @@ pub fn render_sequence(d: &Value, theme_: Option<&Map<String, Value>>) -> Result
         if right <= left {
             return Err(format!("width {width} は参加者の箱が並ぶには狭い"));
         }
-        let step = (right - left) / (n - 1) as f64;
+        let max_gap = st.num("chart.sequence-max-gap")?;
+        let step = ((right - left) / (n - 1) as f64).min(max_gap);
+        let offset = (right - left - step * (n - 1) as f64) / 2.0;
         for (i, l) in lanes.iter_mut().enumerate() {
-            l.x = left + step * i as f64;
+            l.x = left + offset + step * i as f64;
         }
     } else {
         lanes[0].x = width / 2.0;
