@@ -23,3 +23,4 @@
 - [ユースケースからドメインモデリングへ](usecase-to-domain-modeling-board.md) ── ガイドのボードとシミュレーション。Q2 回答待ち・Q8 決着。見るのは土台と設計のページの2つ（ACDR 0215）。シミュレーション版4 の承認待ち。語は「要求を書く」「要求文書」（2026-10-31）
 - [Agents Workspace](agents-workspace-board.md) ── 依存を外した入れ物。エージェントがワークフローの定義になる版6 を公開、感想待ち（2026-11-01）
 - [SAS のセッション管理を軽くする意見](sas-light-sessions-opinion.md) ── Agents Workspace の話から出た、SAS のセッションへの1つの意見（未承認）。表3つ・-p のやり直しは新しく起動・DB は git-common-dir（2026-10-31）
+- [理由を記録する（W15）](sas-reasons-w15.md) — 書いた値・判定した値の理由。承認のページ Pps7rwUyxB38K1p9zmKaaJ の承認待ち
