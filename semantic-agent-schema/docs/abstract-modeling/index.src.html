@@ -165,6 +165,16 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <li>JSON Schema で書けるものは JSON Schema に寄せる。ドメインモデルは、JSON Schema で書けない不変条件だけを持つ</li>
 <li>ファイルの読み書き ・ 操作の記録への追記 ・ 描画は検証ではない。<span class="p">処理</span>（アダプター）として分ける</li>
 </ul>
+<h3>決まりごとを何で担保するか</h3>
+<p class="soft">左の関所ほど速く確実で、右へ行くほど意味で決める。左で断れる決まりは右へ回さない。</p>
+<div class="fig">{{gate}}</div>
+<div class="wrap"><table class="stack">
+<tr><th>何で担保するか</th><th>なぜここで守るか</th><th>決まりと、何を防ぐか</th></tr>
+<tr><td>JSON Schema</td><td>形だけで決まるので、AI に頼らず入口で確実に断る</td><td><ul><li>書く操作に理由がある（D4）：理由の無い変更は、review で「なぜ変えたか」が読めない</li><li>判定に理由がある（V5）：理由の無い判定からは、improve がつまずきの原因を集められない</li><li>x-prompt の欄の形（meaning ・ rules、rule は id ・ rule ・ why ・ related_fields ・ good ・ bad）：そろわないと判定の prompt を作れない</li><li>good ・ bad が1件以上：例が無いと解釈が割れる</li></ul></td></tr>
+<tr><td>ドメインモデル</td><td>いまの内容と操作の記録を照らさないと決まらないので、形では書けない</td><td><ul><li>直した違反と change を結ぶ（D5）：どの違反をどの変更で直したかが review で見える</li><li>判定の prompt に文書の目的 ・ 関連する欄のいまの値 ・ 変更の理由を入れる（S3）</li><li>判定済みの組も受け付ける（V2）：x-prompt を直したあと、同じ組を判定し直せる</li><li>Concrete を先に判定させる（S7）：直した x-prompt が Abstract を満たすまで、従う文書を判定しない</li><li>Concrete が何番の操作で変わったかを返す（8節）：判定し直す理由を示す</li><li>improve と review は集めて並べるだけで、記録しない（S8 ・ S9）</li></ul></td></tr>
+<tr><td>AI</td><td>意味でしか決められない</td><td><ul><li>値が rule を満たすか（V3）：rule と good ・ bad の例に照らし、verdict と理由を返す</li><li>x-prompt の書き方の質：直した Concrete を Abstract の rule で判定する</li><li>つまずきの原因（V4）：improve が集めた理由から曖昧な x-prompt を見つけ、op ごとの理由を付けて Concrete を直す</li></ul></td></tr>
+<tr><td>人</td><td>採るかどうかは、機械にも AI にも決めさせない</td><td><ul><li>変更を採るか：review で差分と理由を見て、Git でコミットする。決まりを緩める変更（violated → verified）を止められるのはここだけ</li></ul></td></tr>
+</table></div>
 </section>
 
 <section><h2><span class="n">6</span>ユースケース</h2>
