@@ -34,6 +34,7 @@ pub mod radial;
 pub mod refs;
 pub mod registry;
 pub mod resolve;
+pub mod sequence;
 pub mod shapes;
 pub mod shapes_freeform;
 pub mod shapes_hex;

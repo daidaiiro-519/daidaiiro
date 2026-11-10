@@ -34,8 +34,8 @@ fn every_tool_is_declared_once() {
     assert_eq!(
         names,
         [
-            "catalog", "figure", "chart", "resolve", "verify", "lint", "get", "validate", "view",
-            "import"
+            "catalog", "figure", "sequence", "chart", "resolve", "verify", "lint", "get",
+            "validate", "view", "import"
         ]
     );
 }

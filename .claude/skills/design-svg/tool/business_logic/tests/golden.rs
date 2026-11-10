@@ -57,6 +57,7 @@ fn draw(kind: &str, d: &Value, theme: &Map<String, Value>) -> Result<String, Str
             None,
             Some(theme),
         ),
+        "sequence" => ds_business_logic::sequence::render_sequence(d, Some(theme)),
         other => Err(format!("知らない事例の種類: {other}")),
     }
 }
@@ -97,6 +98,11 @@ fn each_kind_keeps_its_cases() {
         count("chart-") >= 20,
         "chart の事例が減っている: {}",
         count("chart-")
+    );
+    assert!(
+        count("sequence-") >= 5,
+        "sequence の事例が減っている: {}",
+        count("sequence-")
     );
 }
 

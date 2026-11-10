@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use ds_business_logic::grid::{self, Grid, Key};
 use ds_business_logic::layout_contract::{LayoutResult, Sizes, Strategy, Unsupported};
 use ds_business_logic::{
-    catalog, checks, compose, files, lint, publish, radial, theme, tree, verify,
+    catalog, checks, compose, files, lint, publish, radial, sequence, theme, tree, verify,
 };
 use serde::Serialize as _;
 use serde_json::{json, Map, Value};
@@ -356,6 +356,21 @@ fn run_figure(given: &Given) -> Outcome {
     }
 }
 
+fn run_sequence(given: &Given) -> Outcome {
+    let d = match read_json(given.one("declaration", "")) {
+        Ok(d) => d,
+        Err(why) => return Outcome::misuse(why),
+    };
+    let theme_ = match theme_of(&d) {
+        Ok(t) => t,
+        Err(why) => return Outcome::misuse(why),
+    };
+    match sequence::render_sequence(&d, theme_.as_ref()) {
+        Ok(svg) => drawn(&svg, given.one("out", ""), theme_.as_ref(), Map::new()),
+        Err(why) => Outcome::misuse(why),
+    }
+}
+
 fn run_chart(given: &Given) -> Outcome {
     let kind = given.one("kind", "");
     let d = match read_json(given.one("data", "")) {
@@ -539,6 +554,13 @@ pub fn tools() -> Vec<Tool> {
                 Arg::opt("direction", "向き（TB ／ LR）", Some("TB")),
             ],
             run: run_figure,
+            human: human_svg,
+        },
+        Tool {
+            name: "sequence",
+            summary: "宣言（参加者・メッセージ・幅）からシーケンス図を組む。図の大きさは width（表示する欄の幅）に従う",
+            args: vec![Arg::need("declaration", "宣言の JSON"), out.clone()],
+            run: run_sequence,
             human: human_svg,
         },
         Tool {

@@ -24,7 +24,7 @@ cargo install --force --path tool/mcp --root . --target-dir tool/target   # bin/
 - class を、図のデザインシステムの値へ解決する。class は削除せずに残す
 - 返す前に、検査1〜4を通す
 - class の選択の誤りを目視で確かめるために、class ごとのラベルの一覧と、複数行のラベルの一覧を返す
-- 辺の多い関係図と量のグラフは、figure と chart で生成してもよい。どちらも同じ解決と検査を通す
+- 辺の多い関係図と量のグラフとシーケンス図は、figure ・ chart ・ sequence で生成してもよい。どれも同じ解決と検査を通す
 - **描画した画像を必ず目視で確認する**。検査を通ることと、図として成立していることは別である
 
 ---
@@ -33,7 +33,7 @@ cargo install --force --path tool/mcp --root . --target-dir tool/target   # bin/
 
 ### 処理対象
 
-作成者が記述した SVG。座標を持ち、スタイルは class だけで指定する。figure と chart を使うときは、構造化データの宣言である。
+作成者が記述した SVG。座標を持ち、スタイルは class だけで指定する。figure ・ chart ・ sequence を使うときは、構造化データの宣言である。
 
 ### 成果物
 
@@ -140,9 +140,9 @@ class の選択の誤り（イベントに `warn` を指定するなど）は機
 
 ライトモード ・ ダークモード ・ 幅 358px の3通りで描画して目視で確認する。検査が見ないもの（配置の良し悪し ・ 強調の偏り ・ カテゴリ色どうしの差 ・ 単語の途中の改行）は、目視でしか分からない。
 
-### Step 7: figure と chart を使うとき
+### Step 7: figure ・ chart ・ sequence を使うとき
 
-辺の多い関係図と量のグラフは、宣言から生成してもよい。どちらも class を出力し、作成者が記述した SVG と同じ解決と検査1〜4を通す。
+辺の多い関係図と量のグラフとシーケンス図は、宣言から生成してもよい。どれも class を出力し、作成者が記述した SVG と同じ解決と検査1〜4を通す。
 
 ```
 design-svg catalog                               # 部品 ・ トークン ・ 配置戦略の目録
@@ -161,6 +161,22 @@ design-svg chart bars データ.json --out 図.svg    # 量のグラフを1つ�
 - 配置戦略は `graph`（層状）・ `radial`（輪）・ `tree`（放射の木）・ `grid`（宣言の座標）の4つで、宣言の `layout` に書く
 - 宣言の `theme` で上書きしてよいのは色のトークンだけである
 - 縮小するとしきい値を下回る図には、design-svg が `min-width` を足す
+
+シーケンス図は `sequence` で、参加者とメッセージの宣言から組む。図の大きさは表示する欄の幅に従う。`width` に欄の幅（px）を渡す（省くと 900）。参加者は幅いっぱいに等間隔で並び、縦はメッセージの数から決まる。メッセージの `role` は `focus` ・ `warn`、参加者の `role` は `focus` ・ `boundary` である。
+
+```
+design-svg sequence 宣言.json --out 図.svg
+```
+
+```json
+{"width": 900,
+ "participants": [{"id": "ai", "label": "AI"}, {"id": "sas", "label": "Semantic Agent Schema", "role": "focus"}],
+ "messages": [{"from": "ai", "to": "sas", "label": "1　judge", "role": "focus"}, {"from": "sas", "to": "sas", "label": "2　検証して記録"}],
+ "note": "図の下の注記（任意）"}
+```
+
+- ラベルは、途中のライフラインで区切られた区間のうち一番広い区間の真ん中に置く。自分への矢印は右へ折り返し、右端の参加者だけは左へ折り返す
+- ラベルが区間に収まらないと、検査4が「線の上の文字」として検出する。`width` を広げるか、ラベルを短くして直す
 
 ### Step 8: 部品が足りなければ足す
 
@@ -203,10 +219,10 @@ design-svg chart bars データ.json --out 図.svg    # 量のグラフを1つ�
 - `references/theme.json`: 図のデザインシステムの正本 ── トークン ・ 段階 ・ class の一覧 ・ 禁止した組み合わせ ・ ダークモードの値 ・ 矢じり ・ 検査のしきい値。形は `references/theme.schema.json` が規定し、`design-svg validate` が検査する
 - `references/exemplars.json` ・ `references/exemplars/*.svg`: 図の種類ごとのテンプレート17種類と、その索引。形は `references/exemplars.schema.json` が規定する
 - `references/document.json`: 手引きの文書。`svg-engine-discipline`（エンジンが遵守する規律）と `svg-engine-layout-algorithms`（配置アルゴリズム）を持つ
-- `tool/cli/`: 唯一の CLI `design-svg`。`catalog` ・ `figure` ・ `chart` ・ `resolve` ・ `verify` ・ `lint` と、references のツール `get` ・ `validate` ・ `view` ・ `import` を持つ。どれも `--json` で機械が読む形が出る
+- `tool/cli/`: 唯一の CLI `design-svg`。`catalog` ・ `figure` ・ `sequence` ・ `chart` ・ `resolve` ・ `verify` ・ `lint` と、references のツール `get` ・ `validate` ・ `view` ・ `import` を持つ。どれも `--json` で機械が読む形が出る
 - `tool/service/`: サービス層のツールの一覧。能力の正本であり、CLI と MCP はここから作る
 - `tool/mcp/` ・ `mcp.json`: MCP サーバー `design-svg-mcp`
-- `tool/business_logic/`: 描画エンジン（業務ロジック層）。`classes.rs` が class の一覧を読み、`resolve.rs` が値へ解決し、`checks.rs` が検査1〜4を持ち、`publish.rs` が作成者の SVG と figure ・ chart の出力を同じ順に通す
+- `tool/business_logic/`: 描画エンジン（業務ロジック層）。`classes.rs` が class の一覧を読み、`resolve.rs` が値へ解決し、`checks.rs` が検査1〜4を持ち、`publish.rs` が作成者の SVG と figure ・ chart ・ sequence の出力を同じ順に通す
 - `tool/data_access/`: データアクセス層。ファイルの入出力だけを持つ
-- `tool/business_logic/tests/`: 契約 ・ 解決 ・ 検査1〜4の事例、figure と chart の出力を固定した事例（`golden/`）、受け入れの事例（`gallery/`）。`cd tool && cargo test`
+- `tool/business_logic/tests/`: 契約 ・ 解決 ・ 検査1〜4の事例、figure ・ chart ・ sequence の出力を固定した事例（`golden/`）、受け入れの事例（`gallery/`）。`cd tool && cargo test`
 - `tool/business_logic/examples/bench_layout.rs`: 層状配置を Graphviz の `dot` と同じ宣言で測る計測のツール

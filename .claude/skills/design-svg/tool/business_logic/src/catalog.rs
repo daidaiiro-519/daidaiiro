@@ -170,6 +170,15 @@ pub const DECLARATION: &[(&str, &[Prop])] = &[
         ],
     ),
     ("groups", &[("label", false, None), ("members", true, None)]),
+    (
+        "sequence",
+        &[
+            ("messages", true, None),
+            ("note", false, None),
+            ("participants", true, None),
+            ("width", false, Some("900")),
+        ],
+    ),
 ];
 
 /// 選べる配置戦略と、**それが何を根拠に位置を決めるか**。

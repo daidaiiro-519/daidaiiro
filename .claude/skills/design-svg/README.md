@@ -23,7 +23,7 @@ bin/design-svg figure 宣言.json --out 図.svg
  "edges": [{"from": "a", "to": "b", "label": "渡す"}]}
 ```
 
-量を描く部品は `chart`、描いた SVG の幾何の検査は `verify` である。
+量を描く部品は `chart`、シーケンス図は `sequence`（宣言の `width` が図の幅）、描いた SVG の幾何の検査は `verify` である。
 
 ## 何を受け取れるか
 
