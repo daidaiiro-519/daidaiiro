@@ -61,6 +61,7 @@ metadata:
 - 次：段1（目的）から回す。いまの 2 頁は参考の事実として扱い、答えにしない。H1 の結果（中断 ・ `already in use` ・ 予算の失敗）は段3の拡張の材料。
 - 置き場所：リポジトリ直下の `agent-platform/`（Semantic Agent Schema と同じ形。名前は仮）。ステップ0：`agent-platform/docs/essence/essence.json`（利用者の原文 W1〜W13）。段1の案：`agent-platform/docs/abstract-modeling/step1-purpose.json` と図 `figs/step1-scope.svg`。いずれも未コミット。
 - 段1の承認のページ（2026-11-11 承認済み）：https://claude.ai/artifact/5Te9k21oYm3am7XqiN2GvN 。usecase-advisor と反証を通した。承認を求めた3点：主アクターは利用者1つ（AI ・ 画面 ・ CLI は代理）／ 指揮の判断は基盤の外（呼ぶ側）／ 要約の目的で段2へ。
+- 段2の承認のページ（2026-11-11 承認済み。利用者「イメージあいますね」）：https://claude.ai/artifact/R3BTiRVkGmtzsm41oYCT4h 。正本は `agent-platform/docs/abstract-modeling/step2-contexts.json`。中心の語は「作業」（ddd-advisor は「セッション」を推したが、W1 の「セッション」はエージェント側なので反証役の案を採った）。利用者が「ドメインモデルが想像できない」と言ったので、作業の集約の見通し（推測）と1つの作業の流れの図を足した。次は段3（ユースケースの探索）。
 
 （以下は 2026-11-10 の記録。上の現在地が新しい）
 

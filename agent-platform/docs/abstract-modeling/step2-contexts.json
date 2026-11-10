@@ -1,0 +1,131 @@
+{
+ "step": 2,
+ "name": "区切られた文脈の仮説",
+ "central_word": {
+  "word": "作業",
+  "means": "目的ごとに立てて、コーディングエージェントに任せる単位",
+  "basis": [
+   "W3",
+   "W4"
+  ],
+  "why_not_session": "利用者の「セッション」はエージェント側のもの（W1「セッションを再開する形」＝ --resume）。基盤の単位もセッションと呼ぶと、API ・ 保存 ・ 会話の3か所で取り違える"
+ },
+ "contexts": [
+  {
+   "name": "作業",
+   "kind": "基盤の文脈（1つ）",
+   "holds": "目的ごとの作業と、その状況と結果の意味の範囲",
+   "basis": [
+    "W1",
+    "W3",
+    "W4"
+   ]
+  },
+  {
+   "name": "Claude Code",
+   "kind": "外の文脈（支援アクター）",
+   "words": "session_id ・ result ・ is_error ・ subtype ・ --resume",
+   "evidence": "H1 で実測"
+  },
+  {
+   "name": "Codex",
+   "kind": "外の文脈（支援アクター）",
+   "words": "thread_id ・ exec resume",
+   "evidence": "原文だけ。未実測"
+  },
+  {
+   "name": "Git",
+   "kind": "外の文脈（支援アクター）",
+   "words": "worktree ・ branch ・ 基点のコミット"
+  }
+ ],
+ "relations": [
+  {
+   "from": "呼ぶ側（AI ・ 画面 ・ CLI）",
+   "to": "作業",
+   "type": "基盤が公開する JSON の契約を使う。契約は内部のモデルと分ける"
+  },
+  {
+   "from": "作業",
+   "to": "Claude Code ・ Codex",
+   "type": "製品ごとのアダプターが、起動と出力を基盤の語へ直す"
+  },
+  {
+   "from": "作業",
+   "to": "Git",
+   "type": "Git の語にそのまま従う"
+  }
+ ],
+ "word_table": [
+  {
+   "word": "作業",
+   "base": "目的ごとに立てる単位",
+   "outside": "—"
+  },
+  {
+   "word": "セッション",
+   "base": "使わない。「エージェントのセッション」と書く",
+   "outside": "Claude Code の session_id ・ Codex の thread_id"
+  },
+  {
+   "word": "再開",
+   "base": "作業へ続きを指示すること",
+   "outside": "--resume ・ exec resume"
+  },
+  {
+   "word": "状況",
+   "base": "作業の状態 ・ 成否 ・ 失敗の種類",
+   "outside": "is_error ・ subtype"
+  },
+  {
+   "word": "結果",
+   "base": "エージェントが返した中身",
+   "outside": "result"
+  },
+  {
+   "word": "ワークツリー",
+   "base": "Git と同じ意味",
+   "outside": "git worktree"
+  },
+  {
+   "word": "目的",
+   "base": "使わない。呼ぶ側の語",
+   "outside": "—"
+  }
+ ],
+ "subdomain_guess": {
+  "core_candidate": "作業を続けて状況と結果を返すこと",
+  "supporting": "製品ごとのアダプター",
+  "generic": "ワークツリーの作成 ・ 通信",
+  "evidence": "推測（ddd-advisor）"
+ },
+ "open": [
+  "1つの作業が、エージェントのセッションを途中で替えるか（段4）",
+  "Codex の出力を実測する（段3の拡張の前）",
+  "作業に名前を付けるか（段3）"
+ ],
+ "advisor_disagreement": "ddd-advisor は中心の語を「セッション」とした。反証役と W1 の読みで「作業」を採った",
+ "approved": {
+  "date": "2026-11-11",
+  "page": "https://claude.ai/artifact/R3BTiRVkGmtzsm41oYCT4h"
+ },
+ "domain_model_outlook": {
+  "evidence": "推測。段3〜6で確かめて直す",
+  "aggregate_candidate": "作業",
+  "holds": [
+   "作業 ID",
+   "ワークツリー（値：path ・ branch ・ 基点のコミット）",
+   "エージェントのセッション（値：製品 ・ session_id か thread_id）",
+   "状態（待ち → 実行中 → 待ち ／ 失敗）",
+   "やり取りの記録（1回ごとの指示 ・ 状況 ・ 結果）"
+  ],
+  "invariants": [
+   "実行中は1つだけ",
+   "ワークツリーを途中で替えない"
+  ],
+  "ports": [
+   "エージェントを呼ぶポート（製品ごとのアダプターが実装する）",
+   "ワークツリーを作るポート（Git をそのまま呼ぶ）"
+  ]
+ }
+}

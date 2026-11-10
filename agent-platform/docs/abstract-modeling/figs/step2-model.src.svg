@@ -1,0 +1,23 @@
+<svg viewBox="0 0 900 340" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="作業の文脈で想定するドメインモデル">
+<rect class="area focus" x="10" y="10" width="520" height="320"/>
+<text class="label focus" x="30" y="36" font-weight="700">作業（集約（aggregate）の候補）</text>
+<text class="note small" x="30" y="54">操作：始める ・ 続きを指示する ・ 状況と結果を返す</text>
+<rect class="box" x="30" y="66" width="480" height="40"/><text class="label" x="44" y="91" font-weight="700">作業 ID</text><text class="note small" x="200" y="91">基盤が振る</text>
+<rect class="box" x="30" y="114" width="480" height="40"/><text class="label" x="44" y="139" font-weight="700">ワークツリー</text><text class="note small" x="200" y="139">値：path ・ branch ・ 基点のコミット（Git の語）</text>
+<rect class="box" x="30" y="162" width="480" height="40"/><text class="label" x="44" y="187" font-weight="700">エージェントのセッション</text><text class="note small" x="200" y="187">値：製品 ・ session_id か thread_id を持つだけ</text>
+<rect class="box" x="30" y="210" width="480" height="40"/><text class="label" x="44" y="235" font-weight="700">状態</text><text class="note small" x="200" y="235">待ち → 実行中 → 待ち ／ 失敗（失敗の種類）</text>
+<rect class="box" x="30" y="258" width="480" height="40"/><text class="label" x="44" y="283" font-weight="700">やり取りの記録</text><text class="note small" x="200" y="283">1回ごとの 指示 ・ 状況 ・ 結果</text>
+<text class="note small" x="30" y="318">不変条件（invariant）：実行中は1つだけ ・ ワークツリーを途中で替えない</text>
+<path class="flow" d="M530,110 H568"/>
+<path class="flow" d="M530,250 H568"/>
+<rect class="box focus" x="570" y="60" width="320" height="100"/>
+<text class="label" x="730" y="84" text-anchor="middle" font-weight="700">エージェントを呼ぶポート（port）</text>
+<text class="note small" x="730" y="108" text-anchor="middle">入力：指示 ・ ワークツリー ・ セッションの ID（2回目から）</text>
+<text class="note small" x="730" y="128" text-anchor="middle">出力：状況 ・ 結果 ・ セッションの ID</text>
+<text class="note small" x="730" y="148" text-anchor="middle">製品ごとのアダプターが実装する</text>
+<rect class="box focus" x="570" y="220" width="320" height="60"/>
+<text class="label" x="730" y="244" text-anchor="middle" font-weight="700">ワークツリーを作るポート（port）</text>
+<text class="note small" x="730" y="266" text-anchor="middle">Git をそのまま呼ぶ</text>
+<circle class="badge focus" cx="530" cy="20" r="12"/><text class="label" x="530" y="24" text-anchor="middle" font-weight="700">2</text>
+<circle class="badge focus" cx="874" cy="60" r="12"/><text class="label" x="874" y="64" text-anchor="middle" font-weight="700">3</text>
+</svg>
