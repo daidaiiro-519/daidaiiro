@@ -14,3 +14,4 @@ metadata:
 - 次：承認を待つ → 本質 P3 → 抽象・具体モデリング → 公開する言葉・DB・CLI/MCP の実装とシナリオ試験。
 - LT デッキの 14 枚目は「違反を直した変更なら理由をたどれる」に絞ったまま。実装後に差し替える。
 - x-prompt の書き方（本質 W16、コミット 748a1458）：承認のページ Artifact XxAWPGD4XmfdAkq2HGDkp1（元は scratchpad の xprompt-quality/page/ の head.part と body.part）。A：Abstract の rule を直す（ルートの目的、why の check、境目の例、good と bad に minItems 1）。B：依頼に目的と値を入れ、理由を先に書かせる。C：改善案は Concrete を Abstract で判定した violated の judgment として残し、update で直す。新しいコマンドは作らない。流れを閉じるため、judge が判定済みの組も受け付けるようにする。理由の記録のページ（Pps7rwUyxB38K1p9zmKaaJ）と合わせて承認待ち。
+- x-prompt の項目定義（承認のページ XxAWPGD4XmfdAkq2HGDkp1 version 4）：x-prompt は { meaning, rules }、rule は { id, rule, why, related_fields, good, bad }。when と check は外す。related_fields には相対 JSON Pointer も使える。good と bad はそれぞれ1件以上。例に説明（note）は足さない（実測：scratchpad の xprompt-quality/probe2）。
