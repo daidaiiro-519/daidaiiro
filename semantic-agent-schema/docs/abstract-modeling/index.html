@@ -29,7 +29,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{border-bottom:1
 .uc.core-uc{border-color:var(--accent)}
 @media (max-width:560px){.uc dl{grid-template-columns:minmax(0,1fr)} .uc dt{padding-top:6px}
 table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--line)} table.stack td,table.stack th{border:0;display:block} table.stack td:first-child,table.stack th:first-child{grid-column:1/-1;font-weight:700;padding-bottom:0} table.stack td.tr{grid-column:1/-1;padding-top:0} table.stack th:first-child{display:none}}
-.m{color:var(--mid);font-weight:700} .s{color:var(--accent);font-weight:700} .p{color:var(--warn);font-weight:700}
+.m{color:var(--mid);font-weight:700} .s{color:var(--accent);font-weight:700} .p{color:var(--warn);font-weight:700} .h{color:var(--soft);font-weight:700}
 .steps td:first-child{min-width:2.4em;white-space:nowrap}
 </style>
 <main>
@@ -214,9 +214,9 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <h3>業務領域とその種類</h3>
 <div class="wrap"><table class="stack">
 <tr><th>業務領域</th><th>ユースケース</th><th>なぜその種類か</th></tr>
-<tr><td>作成と検証 <span class="k core">中核の業務領域</span></td><td>UC1 作成 ・ UC2 更新 ・ UC3 検証 ・ UC4 意味的な検証 ・ 理由の記録 ・ <code>x-prompt</code> の改善。同じデータ（JSON ドキュメント ・ Concrete の rule ・ 判定 ・ 操作の記録）を扱う</td><td>本質そのもの。JSON Schema で書けない不変条件と、<code>x-prompt</code> から prompt を作るルールを持ち、ほかに無い価値になる。理由は、変更と判定のたびに書く。<code>x-prompt</code> の改善は、扱うデータが判定と Concrete で作成と検証と同じなので、中核に含める <span class="tr">本質 W1 ・ W15 ・ W16 ・ <code>subdomain</code></span></td></tr>
+<tr><td>作成と検証 <span class="k core">中核の業務領域</span></td><td>UC1 作成 ・ UC2 更新 ・ UC3 検証 ・ UC4 意味的な検証 ・ UC9 <code>x-prompt</code> を改善する ・ 理由の記録 ・ <code>x-prompt</code> の改善。同じデータ（JSON ドキュメント ・ Concrete の rule ・ 判定 ・ 操作の記録）を扱う</td><td>本質そのもの。JSON Schema で書けない不変条件と、<code>x-prompt</code> から prompt を作るルールを持ち、ほかに無い価値になる。理由は、変更と判定のたびに書く。<code>x-prompt</code> の改善は、扱うデータが判定と Concrete で作成と検証と同じなので、中核に含める <span class="tr">本質 W1 ・ W15 ・ W16 ・ <code>subdomain</code></span></td></tr>
 <tr><td>描画 <span class="k sup">補完の業務領域</span></td><td>UC6 描画。データはインスタンスとデザインシステムと HTML</td><td>選んだテンプレートに値を渡すだけ。見た目は注入されたデザインシステムが決める <span class="tr">本質 W4 ・ C6 ・ <code>subdomain</code></span></td></tr>
-<tr><td>操作の記録の参照 <span class="k sup">補完の業務領域</span></td><td>UC8 操作の記録の参照 ・ 変更の見える化。データは操作の記録</td><td>新しい順に読み、変更を人が見られる形にするだけ。主アクターは人で、デザインシステムは描画の型を借りるだけ <span class="tr">本質 W3 ・ W13 ・ <code>subdomain</code></span></td></tr>
+<tr><td>操作の記録の参照 <span class="k sup">補完の業務領域</span></td><td>UC10 変更をレビューする ・ UC8 操作の記録の参照（UC10 が呼ぶサブ機能）。データは操作の記録</td><td>新しい順に読み、変更を人が見られる形にするだけ。主アクターはレビューする人（人か AI）で、デザインシステムは描画の型を借りるだけ <span class="tr">本質 W3 ・ W13 ・ <code>subdomain</code></span></td></tr>
 <tr><td>JSON Schema の検証 ・ JSON Patch の適用 ・ テンプレートの処理 ・ 操作の記録の保存 ・ 版の管理 ・ 引数の読み取り <span class="k gen">一般の業務領域</span></td><td>どのユースケースも使う</td><td>既存の解決策がある。作らずに使い、受け取る契約だけを Semantic Agent Schema が決める <span class="tr"><code>subdomain</code></span></td></tr>
 </table></div>
 <p class="soft">補完の業務領域の2つは、種類も実装の方法も同じだが、扱うデータが違うことを示すために分けておく <span class="tr"><code>subdomain</code></span>。</p>
@@ -298,84 +298,72 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 </section>
 
 <section><h2><span class="n">6</span>ユースケース</h2>
-<div class="fig"><svg viewBox="0 0 420 372" role="img" aria-label="AI（coding agent）。Semantic Agent Schema ・ 作成 ・ 更新 ・ 1　作成の prompt を依頼する ・ 2　x-prompt から作った prompt ・ 3　作った値（全体か JSON Patch） ・ 4　検証して書き、操作の記録に追記 ・ 検証 ・ 意味的な検証 ・ 5　判定の prompt を依頼する ・ 6　変更点の rule だけの prompt ・ 7　rule ごとに判定した response ・ 8　response を検証し、追記した結果 ・ 作成も検証も、同じサブスキーマの x-prompt を使う" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .box{fill:var(--dsvg-box-fill,#F3F7F5);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .grid{stroke:var(--dsvg-line,#7C8C86)}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .title.focus{fill:var(--dsvg-accent,#0D5C55);font-size:13px;font-weight:700}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .flow{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .label.small{fill:var(--dsvg-ink,#111D1A);font-size:10px}.dsvg .label.focus.small{fill:var(--dsvg-accent,#0D5C55);font-size:10px}.dsvg #dsvg-02a1123f-arrow-5B6B66 path{fill:var(--dsvg-ink-soft,#5B6B66)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-box-fill:#16211E;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-line:#62756F;--dsvg-accent-bg:#173330;--dsvg-ink-soft:#9DADA8}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-box-fill:#16211E;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-line:#62756F;--dsvg-accent-bg:#173330;--dsvg-ink-soft:#9DADA8}</style><defs data-dsvg="marker"><marker id="dsvg-02a1123f-arrow-5B6B66" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5B6B66"/></marker></defs><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="420.0" height="372.0" fill="#FFFFFF" rx="8"/>
-<rect class="box" x="60" y="10" width="120" height="34" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
-<text class="title" x="120" y="32" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">AI</text>
-<line class="grid" x1="120" y1="44" x2="120" y2="336" fill="none" stroke="#7C8C86" stroke-width="1"/>
-<rect class="box focus" x="236" y="10" width="178" height="34" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/>
-<text class="title focus" x="325" y="32" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#0D5C55">Semantic Agent Schema</text>
-<line class="grid" x1="325" y1="44" x2="325" y2="336" fill="none" stroke="#7C8C86" stroke-width="1"/>
-<text class="note small" x="222" y="66" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">作成 ・ 更新</text>
-<path class="flow" d="M122,94 H322" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="88" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">1　作成の prompt を依頼する</text>
-<path class="flow" d="M323,124 H123" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small focus" x="222" y="118" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#0D5C55">2　x-prompt から作った prompt</text>
-<path class="flow" d="M122,154 H322" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="148" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">3　作った値（全体か JSON Patch）</text>
-<path class="flow" d="M323,184 H123" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="178" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">4　検証して書き、操作の記録に追記</text>
-<text class="note small" x="222" y="212" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">検証 ・ 意味的な検証</text>
-<path class="flow" d="M122,238 H322" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="232" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">5　判定の prompt を依頼する</text>
-<path class="flow" d="M323,268 H123" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small focus" x="222" y="262" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#0D5C55">6　変更点の rule だけの prompt</text>
-<path class="flow" d="M122,298 H322" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="292" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">7　rule ごとに判定した response</text>
-<path class="flow" d="M323,328 H123" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-02a1123f-arrow-5B6B66)"/>
-<text class="label small" x="222" y="322" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#111D1A">8　response を検証し、追記した結果</text>
-<text class="note small" x="10" y="360" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">作成も検証も、同じサブスキーマの x-prompt を使う</text>
-</svg></div>
-<p class="cap">作成 ・ 更新 ・ 意味的な検証 ・ 検索は、どれもこの往復で進む。</p>
-<p class="soft">設計スコープは Semantic Agent Schema。主アクターの AI は、利用者の代理で動く。各アクションステップの担保は、<span class="m">機械的（JSON Schema）</span> ・ <span class="m">機械的（ドメインモデル）</span> ・ <span class="s">意味的（ドメインモデル）</span> ・ <span class="s">意味的（AI）</span> ・ <span class="p">処理</span> のどれか1つ。拡張はどれも、rejected で AI に指示と next を返して終わる。</p>
+<div class="fig"><svg class="wf-fig dsvg" viewBox="0 0 560 396" width="100%" style="max-width:560px;min-width:374px" role="img"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .grid{stroke:var(--dsvg-line,#7C8C86)}.dsvg .box{fill:var(--dsvg-box-fill,#F3F7F5);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .title.focus{fill:var(--dsvg-accent,#0D5C55);font-size:13px;font-weight:700}.dsvg .flow{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .flow.focus{stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label.focus{fill:var(--dsvg-accent,#0D5C55);font-size:12px}.dsvg #dsvg-a89ec71a-arrow-5B6B66 path{fill:var(--dsvg-ink-soft,#5B6B66)}.dsvg #dsvg-a89ec71a-arrow-0D5C55 path{fill:var(--dsvg-accent,#0D5C55)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-line:#62756F;--dsvg-box-fill:#16211E;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-ink-soft:#9DADA8}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-line:#62756F;--dsvg-box-fill:#16211E;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-ink-soft:#9DADA8}</style><defs data-dsvg="marker"><marker id="dsvg-a89ec71a-arrow-5B6B66" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5B6B66"/></marker><marker id="dsvg-a89ec71a-arrow-0D5C55" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0D5C55"/></marker></defs><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="560.0" height="396.0" fill="#FFFFFF" rx="8"/><line class="grid" x1="48.0" y1="46.0" x2="48.0" y2="378.0" fill="none" stroke="#7C8C86" stroke-width="1"/><line class="grid" x1="439.3" y1="46.0" x2="439.3" y2="378.0" fill="none" stroke="#7C8C86" stroke-width="1"/><rect class="box" x="18.0" y="18.0" width="60.0" height="28.0" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="title" x="48.0" y="36.7" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">AI</text><rect class="box focus" x="336.5" y="18.0" width="205.5" height="28.0" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="title focus" x="439.3" y="36.7" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#0D5C55">Semantic Agent Schema</text><path class="flow" d="M48.0,78.0 L439.3,78.0" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-5B6B66)"/><text class="label" x="243.6" y="73.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">1　describe</text><path class="flow" d="M439.3,118.0 L48.0,118.0" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-5B6B66)"/><text class="label" x="243.6" y="113.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">2　x-prompt（先頭に文書の目的）</text><path class="flow focus" d="M48.0,158.0 L439.3,158.0" fill="none" stroke="#0D5C55" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-0D5C55)"/><text class="label focus" x="243.6" y="153.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">3　create（作成の理由つき）</text><path class="flow focus" d="M439.3,198.0 L48.0,198.0" fill="none" stroke="#0D5C55" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-0D5C55)"/><text class="label focus" x="243.6" y="193.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">4　続けて判定の prompt</text><path class="flow focus" d="M48.0,238.0 L439.3,238.0" fill="none" stroke="#0D5C55" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-0D5C55)"/><text class="label focus" x="243.6" y="233.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">5　judge（判定の理由つき）</text><path class="flow" d="M439.3,278.0 L48.0,278.0" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-5B6B66)"/><text class="label" x="243.6" y="273.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">6　violated なら直す prompt</text><path class="flow focus" d="M48.0,318.0 L439.3,318.0" fill="none" stroke="#0D5C55" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-0D5C55)"/><text class="label focus" x="243.6" y="313.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">7　update（op ごとに理由）</text><path class="flow" d="M439.3,358.0 L48.0,358.0" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-a89ec71a-arrow-5B6B66)"/><text class="label" x="243.6" y="353.0" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">8　続けて判定の prompt</text></svg></div>
+<p class="cap">作成 ・ 更新 ・ 意味的な検証は、どれもこの往復で進む。判定の prompt と直す prompt は、前の出力に続けて返る。</p>
+<p class="soft">設計スコープは Semantic Agent Schema。主アクターの AI は、利用者の代理で動く。各アクションステップの担保は、<span class="m">機械的（JSON Schema）</span> ・ <span class="m">機械的（ドメインモデル）</span> ・ <span class="s">意味的（AI）</span> ・ <span class="h">人（使う側の判断）</span> のどれか1つ。拡張はどれも、rejected で AI に指示と next を返して終わる。</p>
 
 <h3>主アクターと目的</h3>
 <div class="wrap"><table class="stack">
 <tr><th>主アクター</th><th>目的</th><th>目的レベル</th></tr>
 <tr><td>利用者の代理の AI</td><td>UC0 作成と検証</td><td>要約</td></tr>
 <tr><td>利用者の代理の AI</td><td>UC1 作成 ・ UC2 更新 ・ UC3 検証 ・ UC4 意味的な検証 ・ UC6 描画</td><td>ユーザー目的</td></tr>
-<tr><td>利用者の代理の AI</td><td>UC7 検索 ・ UC8 操作の記録の参照</td><td>サブ機能</td></tr>
-<tr><td>人</td><td>UC3 検証 ・ UC8 操作の記録の参照（レビュー）</td><td>ユーザー目的</td></tr>
+<tr><td>保守する人（打つのはふつう代理の AI）</td><td>UC9 x-prompt を改善する</td><td>ユーザー目的</td></tr>
+<tr><td>レビューする人（人か AI）</td><td>UC10 変更をレビューする</td><td>ユーザー目的</td></tr>
+<tr><td>AI ・ 人（UC10 が呼ぶ）</td><td>UC8 操作の記録の参照</td><td>サブ機能</td></tr>
+<tr><td>人</td><td>UC3 検証</td><td>ユーザー目的</td></tr>
 </table></div>
 
 <div class="ucs">
 <div class="uc core-uc"><h3>UC0 作成と検証 <span class="k core">中核</span></h3><dl>
 <dt>目的レベル</dt><dd>要約</dd>
-<dt>主成功シナリオ</dt><dd><ol><li>AI が UC1 作成か UC2 更新で JSON ドキュメントを書く</li><li>AI が UC4 意味的な検証で、変更点を判定する</li><li>AI か人が UC3 検証で counts を見る</li><li>人が、AI が書いた成果物（Git の差分など）を見て承認する（ユースケースの外）</li></ol></dd>
-<dt>拡張</dt><dd>UC0-3a violated の judgment がある：1 に戻る</dd>
+<dt>トリガー</dt><dd>利用者が AI に、文書を作る ・ 直すことを依頼する</dd>
+<dt>事前条件</dt><dd>なし</dd>
+<dt>成功時保証</dt><dd>書いた値と判定した値のすべてに、理由が操作の記録に残る。変更した instance location ごとに、変更の理由と、その位置の判定の理由を並べて読める</dd>
+<dt>最低保証</dt><dd>途中で終わっても、それまでの操作は理由つきで記録に残る。承認するかどうかの決定と承認の状態は持たない（使う側）</dd>
+<dt>主成功シナリオ</dt><dd><ol><li>AI が UC1 作成 か UC2 更新 で、書く理由を添えて JSON ドキュメントを書く</li><li>AI が UC4 意味的な検証 で、書いた出力に続く判定の prompt に従い、変更点を判定の理由つきで判定する</li><li>AI か人が UC3 検証 で counts を見て、未判定と違反が残っていないことを確かめる</li><li>レビューする人が UC10 変更をレビューする で、変更と理由を読み、コミットするかを決める（決定はユースケースの外 ・ Git）</li></ol></dd>
+<dt>拡張</dt><dd><ul><li>2a 判定に violated がある：judged に続く直す prompt で UC2 更新 を行う（2 へ）</li><li>2b 判定に unverified がある：記録だけして作業を続ける（3 へ）。作業の区切りで、保守する人の代理の AI が UC9 x-prompt を改善する を行う</li><li>2c Concrete に not-judged の組がある（Concrete を作った ・ 直した直後）：UC4 で Concrete を Abstract で先に判定してから、インスタンスを判定する</li><li>4a レビューする人がコミットしないと決めた：直す内容を AI へ伝える（使う側）。1 へ</li><li>4b 記録の無い変更がある（エディタで直接直した）：UC10 が記録の無い変更として示す。扱いは使う側が Git で決める</li></ul></dd>
 </dl></div>
 
 <div class="uc core-uc"><h3>UC1 作成 <span class="k core">中核</span></h3><dl>
 <dt>目的</dt><dd>Concrete に従うインスタンス（または Abstract に従う Concrete）を、渡した path に作る</dd>
-<dt>利害関係者</dt><dd>Concrete を書く人：書いた rule と形がそのまま適用される ／ レビューする人：誰が何を作ったかが操作の記録に残る</dd>
-<dt>成功時保証</dt><dd>作った JSON ドキュメントは Concrete と不変条件を満たす。change が操作の記録に残る</dd>
-<dt>最低保証</dt><dd>rejected のときは、ファイルも操作の記録も変えない。不完全なファイルを残さない</dd>
-<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が、path ・ schemas ・ Concrete の <code>$id</code> を渡し、作成の prompt を依頼する</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
-<tr><td>2</td><td>Concrete の <code>x-prompt</code> から、作成の prompt を作って返す。step はスキーマの側の keyword location で指し、配列の要素（items）と分岐の枝（oneOf ・ anyOf ・ then ・ else など）もたどる</td><td><span class="s">意味的（ドメインモデル）</span>：S2 ・ S3</td></tr>
-<tr><td>3</td><td>AI が prompt に従って JSON ドキュメントを生成し、next で渡す</td><td><span class="s">意味的（AI）</span></td></tr>
-<tr><td>4</td><td>JSON ドキュメントを Concrete で検証する</td><td><span class="m">機械的（JSON Schema）</span></td></tr>
-<tr><td>5</td><td>Concrete なら作法を満たすかを確かめる</td><td><span class="m">機械的（ドメインモデル）</span>：S1</td></tr>
-<tr><td>6</td><td>ロックの中で操作の記録に追記してからファイルを書き、created のログイベントを返す。created の next は、意味的な検証の依頼</td><td><span class="p">処理</span></td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC1-1z Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li><li>UC1-1a 引数の違反 ・ Concrete が無いか2つある、UC1-4a JSON Schema の違反、UC1-5a 作法の違反、UC1-6a ファイルが既にある：rejected</li><li>UC1-4b Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC1-3a AI が JSON ドキュメントを先に持っている：prompt を依頼せず、直接渡す（4 へ）</li></ul></dd>
+<dt>利害関係者</dt><dd>Concrete を書く人：書いた rule と形がそのまま適用される ／ レビューする人：誰が何をなぜ作ったかが操作の記録に残る</dd>
+<dt>トリガー</dt><dd>AI が新しい文書を作ると決める</dd>
+<dt>事前条件</dt><dd>なし（Git の外 ・ Concrete が無いなどは拡張で断る）</dd>
+<dt>成功時保証</dt><dd>作った JSON ドキュメントは Concrete と不変条件を満たす。すべての instance location が add の change として、作成の理由と actor と一緒に操作の記録に残る</dd>
+<dt>最低保証</dt><dd>rejected のときは、ファイルも操作の記録も変えない。不完全なファイルを残さない。理由の無い作成を操作の記録に残さない</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が schemas と Concrete の <code>$id</code> を渡し、describe を打つ</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>2</td><td>システムは Concrete の x-prompt を、ルートの meaning（何の文書で、誰が何に使うか）を先頭に、位置ごとに1回ずつ返す。位置はスキーマの側の keyword location で指し、items と分岐の枝もたどる。記録はしない</td><td><span class="chip mc">機械的（ドメインモデル）</span>：S2 ・ S3</td></tr>
+<tr><td>3</td><td>AI が x-prompt に従って JSON ドキュメントを生成し、作成の理由と actor を添えて create で渡す</td><td><span class="chip ai">意味的（AI）</span></td></tr>
+<tr><td>4</td><td>システムは JSON ドキュメントを Concrete で、作成の理由と actor を引数のスキーマで検証する</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>5</td><td>Concrete を作るときは、システムが作法を満たすかを確かめる</td><td><span class="chip mc">機械的（ドメインモデル）</span>：S1</td></tr>
+<tr><td>6</td><td>システムはロックの中で、すべての instance location を add の change として作成の理由と一緒に操作の記録へ追記してからファイルを書き、created を返す</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>7</td><td>システムは created に続けて、判定の prompt（UC4）を返す</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）。next は、リポジトリの中で打つ指示（同じコマンドの打ち直しにしない）</li><li>1a 引数の違反 ・ Concrete が無いか2つある：rejected</li><li>3a AI が JSON ドキュメントを先に持っている：describe を使わず、作成の理由を添えて直接渡す（4 へ）</li><li>4a 作成の理由か actor が無い（空を含む）：rejected。next は、理由を添えて渡し直すこと</li><li>4b JSON ドキュメントが Concrete に違反している：rejected</li><li>4c Concrete が Abstract に違反している：schema_violation で断る（Concrete の path）</li><li>5a 作法の違反：rejected</li><li>6a ファイルが既にある：rejected</li><li>6b 操作の記録を開けない：rejected（log_unavailable）</li><li>7a Concrete に not-judged の組がある：インスタンスの判定の prompt の前に、Concrete の判定の prompt を返す（UC4-2a）</li></ul></dd>
 </dl></div>
 
 <div class="uc core-uc"><h3>UC2 更新 <span class="k core">中核</span></h3><dl>
 <dt>目的</dt><dd>JSON ドキュメント（インスタンスか Concrete）を JSON Patch で書き換える</dd>
-<dt>利害関係者</dt><dd>同じ JSON ドキュメントを更新するほかの AI：コマンドが読んでから書くまでの変更を上書きされず、ほかの位置への変更は残る ／ Concrete を書く人：Concrete を更新しても、範囲のインスタンスが違反しない</dd>
-<dt>成功時保証</dt><dd>書いた JSON ドキュメントは Concrete と不変条件を満たす。change が操作の記録に残る。Concrete を更新したときは、範囲のインスタンスもすべて新しい Concrete を満たした</dd>
-<dt>最低保証</dt><dd>コマンドが読んでから書くまでに変わった JSON ドキュメントを上書きしない。rejected のときは、ファイルも操作の記録も変えない。不完全なファイルを残さない</dd>
-<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が、path ・ schemas を渡し、更新の prompt を依頼する</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
-<tr><td>2</td><td><code>x-prompt</code> から更新の prompt を作って返す。直す対象の violated の judgment があれば、その位置を step にする</td><td><span class="s">意味的（ドメインモデル）</span>：S2 ・ S3</td></tr>
-<tr><td>3</td><td>AI が prompt に従って JSON Patch を作り、next で渡す</td><td><span class="s">意味的（AI）</span></td></tr>
-<tr><td>4</td><td>いまのファイルを読んでハッシュを控え、JSON Patch を検証して適用し、結果を Concrete で検証する。JSON Patch は指定した位置だけを直すので、ほかの位置への変更は残る。同じ位置を守りたいときは、AI が JSON Patch に test 操作を足す</td><td><span class="m">機械的（JSON Schema）</span></td></tr>
-<tr><td>5</td><td>Concrete を更新するときは、範囲のインスタンスが更新する Concrete に従うもの（<code>$schema</code> がその <code>$id</code>）かを確かめ、まだ書いていない新しい Concrete で検証する</td><td><span class="m">機械的（JSON Schema）</span></td></tr>
-<tr><td>6</td><td>書く直前（ロックの中）にファイルのハッシュが4で控えたものから変わっていないかを確かめる</td><td><span class="m">機械的（ドメインモデル）</span>：D2</td></tr>
-<tr><td>7</td><td>操作の記録に追記してからファイルを書き、updated のログイベントを返す（6 と 7 はロックの中。書けなければ追記も取り消す）。updated の next は、意味的な検証の依頼</td><td><span class="p">処理</span></td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC2-1z Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li><li>UC2-3a AI が JSON Patch を先に持っている：直接渡す（4 へ）</li><li>UC2-6a ハッシュが変わっていた：書かずに rejected。next は同じコマンドの打ち直し</li><li>UC2-4c JSON Patch を適用できない：rejected（instance location はその operation の path）。next は、更新の prompt の依頼（1 へ）</li><li>UC2-2a Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC2-1b インスタンスの更新に範囲を渡した：rejected（引数の違反）</li><li>UC2-5b 範囲のインスタンスが、更新する Concrete に従っていない：rejected</li><li>UC2-1a 引数の違反 ・ JSON ドキュメントが無い ・ Concrete の更新で範囲が無い、UC2-4a JSON Patch か Concrete の違反、UC2-5a 範囲のインスタンスの違反：rejected</li></ul></dd>
+<dt>利害関係者</dt><dd>同じ JSON ドキュメントを更新するほかの AI：コマンドが読んでから書くまでの変更を上書きされず、ほかの位置への変更は残る ／ Concrete を書く人：Concrete を更新しても、範囲のインスタンスが違反しない ／ レビューする人：変えた位置ごとに、なぜ変えたかが残る</dd>
+<dt>トリガー</dt><dd>judge ・ validate の出力に直す prompt が入っている。または UC9 の書き直し</dd>
+<dt>事前条件</dt><dd>なし（文書が無いなどは拡張で断る）</dd>
+<dt>成功時保証</dt><dd>書いた JSON ドキュメントは Concrete と不変条件を満たす。変更した instance location ごとに、change（変更前の値 ・ 変更後の値 ・ 変更の理由）が actor と一緒に記録に残る。同じ位置の violated を直したときは、change がその judgment と結び付いて残る。Concrete を更新したときは、範囲のインスタンスもすべて新しい Concrete を満たした</dd>
+<dt>最低保証</dt><dd>コマンドが読んでから書くまでに変わった JSON ドキュメントを上書きしない。rejected のときは、ファイルも操作の記録も変えない。不完全なファイルを残さない。理由の無い変更で、ファイルも操作の記録も変えない</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>システムは judge ・ validate の出力に、x-prompt から作った直す prompt を入れる。直す violated の位置に、判定の理由と、その位置と関連する欄のいまの値を添える</td><td><span class="chip mc">機械的（ドメインモデル）</span>：S2 ・ S3</td></tr>
+<tr><td>2</td><td>AI が直す prompt に従い、値を変える op ごとに変更の理由を持つ JSON Patch を作り、actor を添えて update で渡す</td><td><span class="chip ai">意味的（AI）</span></td></tr>
+<tr><td>3</td><td>システムは引数と JSON Patch を、op ごとの reason を含めてスキーマで検証する</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>4</td><td>システムはいまのファイルを読んでハッシュを控え、JSON Patch を適用し、結果を Concrete で検証する</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>5</td><td>Concrete を更新するときは、システムが範囲のインスタンスが更新する Concrete に従うかを確かめ、新しい Concrete で検証する</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>6</td><td>システムは書く直前（ロックの中）に、ファイルのハッシュが 4 で控えたものから変わっていないかを確かめる</td><td><span class="chip mc">機械的（ドメインモデル）</span>：D2</td></tr>
+<tr><td>7</td><td>システムは変更した instance location ごとの change（変更前の値 ・ 変更後の値 ・ 変更の理由、同じ位置の violated の judgment があればその judgment）を操作の記録へ追記してからファイルを書き、updated を返す</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>8</td><td>システムは updated に続けて、直した位置の判定の prompt（UC4）を返す</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）</li><li>1a 直す違反が無い（AI が自分で変えると決めた ・ UC9 の書き直し）：AI が describe で位置ごとの x-prompt を受け取り、op ごとに理由を書いた JSON Patch を直接渡す（2 へ）</li><li>3a 値を変える op に変更の理由が無い ・ actor が無い ・ JSON ドキュメントが無い ・ Concrete の更新で範囲が無い ・ インスタンスの更新に範囲を渡した：rejected。next は、理由を書いて渡し直すこと</li><li>4a JSON Patch を適用できない：rejected（instance location はその op の path）。next は、JSON Patch を直して update を打ち直すこと（2 へ）</li><li>4b 結果が Concrete に違反している：rejected</li><li>4c Concrete が Abstract に違反している：schema_violation で断る（Concrete の path）</li><li>5a 範囲のインスタンスが、更新する Concrete に従っていないか、新しい Concrete に違反している：rejected</li><li>6a ハッシュが変わっていた：書かずに rejected。next は同じコマンドの打ち直し</li><li>7a 操作の記録を開けない：rejected（log_unavailable）</li><li>8a Concrete を更新した：Concrete の判定の prompt（直した位置、Abstract の rule）を返す。従うインスタンスの validate は、Concrete が何番の操作で変わったので判定し直すと返す（UC3）</li></ul></dd>
 </dl></div>
 
 <div class="uc core-uc"><h3>UC3 検証 <span class="k core">中核</span></h3><dl>
 <dt>目的</dt><dd>範囲の JSON ドキュメントが、スキーマと不変条件を満たすか、意味的な検証がどこまで済んでいるかを知る</dd>
 <dt>利害関係者</dt><dd>レビューする人：いつの内容を検証したかが残る ／ Concrete を書く人：Concrete を変えたら、意味的な検証はすべての instance location でやり直しになる</dd>
+<dt>トリガー</dt><dd>AI か人が、文書の状態を確かめたい</dd>
+<dt>事前条件</dt><dd>なし</dd>
 <dt>成功時保証</dt><dd>JSON ドキュメントごとに、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment を合わせて counts を返す。検証した JSON ドキュメントが操作の記録に残る</dd>
 <dt>最低保証</dt><dd>JSON ドキュメントを変えない</dd>
 <dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI か人が、範囲と schemas を渡す</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
@@ -383,54 +371,84 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <tr><td>3</td><td>Concrete なら作法を満たすかを確かめる</td><td><span class="m">機械的（ドメインモデル）</span>：S1</td></tr>
 <tr><td>4</td><td>前回の検証（直前の意味的な検証）と比べて変更点を求め、変更点でない instance location の AI の judgment を引き継ぐ。この検証は、前回の検証を動かさない</td><td><span class="m">機械的（ドメインモデル）</span>：S4</td></tr>
 <tr><td>5</td><td>judgment と JSON ドキュメントを操作の記録に追記し、counts を返す</td><td><span class="p">処理</span></td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC3-1a path のファイルが無い：rejected（<code>file_not_found</code>）。指示と next を返す</li><li>UC3-2a 違反がある：violated として数える（rejected にしない）。validated のログイベントに、違反の instance location を直す指示と、更新の next を付ける</li><li>UC3-2c Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC3-2b Concrete が schemas に無い（Concrete を消したときを含む）：rejected</li><li>UC3-1b Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li><li>UC3-5a 操作の記録を開けない（表の形の版が違う ・ 壊れている）：rejected（<code>log_unavailable</code>）。指示と next を返す</li></ul></dd>
+<dt>拡張</dt><dd><ul><li>UC3-1a path のファイルが無い：rejected（<code>file_not_found</code>）。指示と next を返す</li><li>UC3-2a 違反がある：violated として数える（rejected にしない）。validated のログイベントに、違反した値と関連する欄の値を添えた直す prompt（Markdown の text）を続けて返す</li><li>UC3-2c Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC3-2b Concrete が schemas に無い（Concrete を消したときを含む）：rejected</li><li>UC3-1b Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li><li>UC3-5a 操作の記録を開けない（表の形の版が違う ・ 壊れている）：rejected（<code>log_unavailable</code>）。指示と next を返す</li><li>2d 文書の $schema が指す Concrete に not-judged の組がある：インスタンスの判定の prompt の前に Concrete の判定の prompt を返す（UC4-2a）</li><li>4a Concrete が前回の判定のあとに変わった：Concrete が何番の操作で変わったので判定し直す、と返す（記録から導く）</li><li>4b いまの値が最後の記録と違う：記録の無い変更として位置を返す</li></ul></dd>
 </dl></div>
 
 <div class="uc core-uc"><h3>UC4 意味的な検証 <span class="k core">中核</span></h3><dl>
-<dt>目的</dt><dd><code>x-prompt</code> の rule に照らして変更点の意味を判定し、操作の記録に残す</dd>
-<dt>利害関係者</dt><dd>Concrete を書く人：書いた rule がそのまま適用される ／ レビューする人：誰がどの rule でどの instance location を判定したかが残る</dd>
-<dt>成功時保証</dt><dd>変更点に適用されるすべての rule に、AI の judgment がある。judgment の内容は AI の response のまま。unverified は verified に数えない</dd>
-<dt>最低保証</dt><dd>response が違反なら、操作の記録に追記しない。JSON ドキュメントを変えない</dd>
-<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が、path と schemas を渡し、判定の prompt を依頼する</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
-<tr><td>2</td><td>前回の検証の JSON ドキュメントといまの内容を比べ、変更点を求める</td><td><span class="m">機械的（ドメインモデル）</span>：S4</td></tr>
-<tr><td>3</td><td>変更点に適用される rule を集め、判定の prompt を作って返す。prompt には、JSON ドキュメントの内容のハッシュを入れる</td><td><span class="s">意味的（ドメインモデル）</span>：S2 ・ S3</td></tr>
-<tr><td>4</td><td>AI が prompt に従って判定し、response を next で渡す</td><td><span class="s">意味的（AI）</span></td></tr>
-<tr><td>5</td><td>response を JSON Schema で検証する。response は prompt から写したハッシュを持つ</td><td><span class="m">機械的（JSON Schema）</span></td></tr>
-<tr><td>6</td><td>response のハッシュがいまの内容のハッシュと同じか、response の rule と instance location の組が prompt の組と同じかを確かめる</td><td><span class="m">機械的（ドメインモデル）</span>：V2</td></tr>
-<tr><td>7</td><td>judgment と JSON ドキュメントを操作の記録に追記する</td><td><span class="p">処理</span></td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC4-1z Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li><li>UC4-1b Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC4-1a すべての rule とすべての instance location を判定し直したい：2 で全部を対象にする</li><li>UC4-6b response のハッシュがいまの内容と違う（判定のあとに書き換わった）：rejected。next は判定の prompt の依頼の打ち直し（1 へ）</li><li>UC4-7a AI の judgment に violated がある：judged の next は更新の prompt の依頼</li><li>UC4-2a 判定する組が無い：prompt を返さず、検証を追記して validated を返す。instruction は意味的な検証をする必要が無いことを示し、next は付けない</li><li>UC4-5a ・ 6a response の違反：rejected。next は、判定の prompt の依頼（1 へ）</li></ul></dd>
+<dt>目的</dt><dd><code>x-prompt</code> の rule に照らして変更点の意味を判定し、判定の理由つきで操作の記録に残す</dd>
+<dt>利害関係者</dt><dd>Concrete を書く人：書いた rule がそのまま適用される ／ レビューする人：誰がどの rule でどの instance location を、なぜその判定にしたかが残る</dd>
+<dt>トリガー</dt><dd>create ・ update ・ validate の出力に、判定の prompt が続けて入っている</dd>
+<dt>事前条件</dt><dd>判定の prompt を受け取っている</dd>
+<dt>成功時保証</dt><dd>変更点に適用されるすべての rule に、判定の理由を持つ AI の judgment がある。judgment は判定した時点の内容と、使った Concrete のハッシュと結び付いて残る。judgment の内容は AI の response のまま。unverified は verified に数えない</dd>
+<dt>最低保証</dt><dd>response が違反（判定の理由が無いを含む）なら、操作の記録に追記しない。JSON ドキュメントを変えない</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>システムは前回の判定のときの内容（記録の documents からハッシュで引く）といまの内容を比べ、変更点を求める</td><td><span class="chip mc">機械的（ドメインモデル）</span>：S4</td></tr>
+<tr><td>2</td><td>システムは変更点に適用される rule を集め、組ごとに 文書の目的（ルートの meaning）・ 欄の meaning ・ rule ・ why ・ good ・ bad ・ いまの値 ・ 関連する欄の値 ・ 変更の理由 を添えた判定の prompt（Markdown の text、contentHash を含む）を、出力に続けて返す</td><td><span class="chip mc">機械的（ドメインモデル）</span>：S2 ・ S3</td></tr>
+<tr><td>3</td><td>AI が組ごとに、先に値を引用して rule を満たすかに「はい ・ いいえ」で答える判定の理由を書き、そのあと verdict を選び、contentHash を写して judge で渡す</td><td><span class="chip ai">意味的（AI）</span></td></tr>
+<tr><td>4</td><td>システムは response を JSON Schema で検証する（判定の理由が空でないことを含む）</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>5</td><td>システムは contentHash がいまの内容と同じか、組が基盤の特定できる組か（判定済みの組も受け付ける）を確かめる</td><td><span class="chip mc">機械的（ドメインモデル）</span>：V2</td></tr>
+<tr><td>6</td><td>システムは判定の理由つきの judgment と、判定した時点の内容（ハッシュごとに1回だけ）を操作の記録へ追記し、judged を返す</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）</li><li>＊b Concrete が Abstract に違反している：schema_violation で断る（Concrete の path）</li><li>1a 判定する組が無い：prompt を返さず、validated を返す。instruction は判定が必要ないことを示し、next は付けない</li><li>1b すべての rule とすべての instance location を判定し直したい：2 で全部を対象にする</li><li>2a 文書の $schema が指す Concrete に not-judged の組がある：インスタンスの判定の prompt の前に、Concrete の判定の prompt（path は Concrete、位置は x-prompt の位置、rule は Abstract の rule）を返す。Concrete は AI が渡した schemas の中から引く（R4）</li><li>2b 文書のルートに置いた rule など、文書全体を見ないと決められない rule：値を添えず、ファイルを開いて読むよう prompt に書く</li><li>4a ・ 5a response の違反（判定の理由が無いを含む）・ 組が特定できない：rejected。next は、response を直して judge を打ち直すこと（3 へ）</li><li>5b contentHash がいまの内容と違う（判定のあとに書き換わった）：rejected。next は validate（いまの内容で判定の prompt を出し直す）</li><li>6a violated がある：judged に続けて、直す prompt を返す（実行するコマンドは update。UC2）</li><li>6b unverified がある：記録し、instruction で「x-prompt で決められなかった組を記録した。集めるときは improve を打つ」と示す。作業は止めない（UC9 の材料になる）</li><li>6c 操作の記録を開けない：rejected（log_unavailable）</li></ul></dd>
 </dl></div>
 
 <div class="uc"><h3>UC6 描画 <span class="k sup">補完</span></h3><dl>
 <dt>目的</dt><dd>インスタンスを、デザインシステムで HTML にする</dd>
 <dt>利害関係者</dt><dd>読み手：HTML は入力だけで決まり、judgment ・ 操作の記録 ・ ハッシュが入らない ／ デザインシステムを作る人：契約どおりの値だけが渡る</dd>
+<dt>トリガー</dt><dd>AI が文書を HTML で見せたい</dd>
+<dt>事前条件</dt><dd>なし</dd>
 <dt>成功時保証</dt><dd>同じ入力から同じ HTML になる。インスタンスを変えない</dd>
 <dt>最低保証</dt><dd>rejected のときは、1つも書き出さない</dd>
 <dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が、範囲 ・ デザインシステム ・ 書き出す先 ・ schemas を渡す</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
 <tr><td>2</td><td>デザインシステムを契約のスキーマで検証し、インスタンスを Concrete で検証してから描く</td><td><span class="m">機械的（JSON Schema）</span></td></tr>
 <tr><td>3</td><td>ドメインサービス「レンダラー」が、Concrete の <code>x-view</code> でテンプレートを選ぶ</td><td><span class="m">機械的（ドメインモデル）</span>：S5</td></tr>
 <tr><td>3b</td><td>描く前に、テンプレートの <code>.Value…</code> ・ <code>.Tokens…</code> と、JS の <code>&#123;&#123;.Value&#125;&#125;</code> ・ <code>&#123;&#123;.Tokens&#125;&#125;</code> から始まる参照を、Concrete（properties ・ items）とデザイントークンに照らす</td><td><span class="m">機械的（ドメインモデル）</span>：S5</td></tr>
-<tr><td>4</td><td>デザイントークンの別名を解いた値の木を <code>.Tokens</code> で渡し（テンプレートは <code>.Tokens.color.accent.hex</code> のように読み、<code>$value</code> は書かない。各トークンには、型から作った CSS の文字列 <code>css</code> も足す）、テンプレートで全部を描いてから書き出す。インスタンス1つにつき1つの HTML</td><td><span class="p">処理</span></td></tr></table></dd>
+<tr><td>4</td><td>デザイントークンの別名を解いた値の木を <code>.Tokens</code> で渡し（テンプレートは <code>.Tokens.color.accent.hex</code> のように読み、<code>$value</code> は書かない。各トークンには、型から作った CSS の文字列 <code>css</code> も足す）、テンプレートで全部を描いてから書き出す。インスタンス1つにつき1つの HTML</td><td><span class="m">機械的（ドメインモデル）</span></td></tr></table></dd>
 <dt>拡張</dt><dd><ul><li>UC6-2a デザインシステムかインスタンスの違反：rejected</li><li>UC6-2c Concrete が Abstract に違反している：<code>schema_violation</code> で断る（Concrete の path）</li><li>UC6-3a <code>x-view</code> が無い ・ その名前のテンプレートが無い：rejected（<code>template_missing</code>）</li><li>UC6-3c テンプレートか JS が引く値が、Concrete かデザイントークンに無い：rejected（<code>template_reference_missing</code>。テンプレートのファイルの path と行）</li><li>UC6-2b デザイントークンの別名の先が無い ・ 輪になっている ・ 型が合わない：rejected（<code>token_alias_invalid</code>）</li><li>UC6-4a テンプレートで描けない（JS の構文の誤りを含む）：何も書き出さずに rejected（<code>template_invalid</code>）</li><li>UC6-4b 書き出す先が範囲かデザインシステムと重なる：rejected（<code>out_overlap</code>）</li><li>UC6-1z Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li></ul></dd>
 </dl></div>
 
-<div class="uc"><h3>UC7 検索 <span class="k sup">補完</span></h3><dl>
-<dt>目的</dt><dd>範囲の JSON ドキュメントから、条件か問いに合う instance location を得る</dd>
-<dt>利害関係者</dt><dd>AI：範囲の外や古い内容を出どころにした結果を受け取らない</dd>
-<dt>成功時保証</dt><dd>範囲の中だけを探したと返す</dd>
-<dt>最低保証</dt><dd>JSON ドキュメントを変えない。操作の記録に追記しない</dd>
-<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が、範囲と、JSON Pointer と値の条件を渡す</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
-<tr><td>2</td><td>範囲の各 JSON ドキュメントの、JSON Pointer の値を比べて返す。値は、JSON の文字列が同じものを合うとする（1 と 1.0 は違う）</td><td><span class="m">機械的（ドメインモデル）</span>：S6</td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC7-1a 意味で探す：問いを渡すと prompt を返す（<span class="p">処理</span>。検索は補完の業務領域のトランザクションスクリプト）。prompt は範囲の path とハッシュだけを持ち、内容は貼らない。AI が出どころ（path ・ ハッシュ ・ instance location ・ 理由）を response で渡す（<span class="s">意味的（AI）</span>）。response を JSON Schema で検証し（<span class="m">機械的（JSON Schema）</span>）、出どころが範囲の中にあり、その instance location があり、ハッシュがいまと同じかを確かめて返す（<span class="p">処理</span>）</li><li>UC7-1b 出どころが範囲の外 ・ 位置が無い ・ ハッシュが違う：rejected。next は問いの打ち直し（1a へ）</li><li>UC7-1c Git のリポジトリの外で実行した：rejected（<code>not_in_git</code>）</li></ul></dd>
+<div class="uc"><h3>UC8 操作の記録の参照 <span class="k sup">補完</span></h3><dl>
+<dt>目的</dt><dd>誰が、いつ、何を、なぜしたかを知る</dd>
+<dt>トリガー</dt><dd>UC10 から呼ばれる。AI が直す前に前の理由を読む</dd>
+<dt>事前条件</dt><dd>なし</dd>
+<dt>成功時保証</dt><dd>条件に合う操作を返す。change は変更の理由と、judgment は判定の理由と一緒に返す</dd>
+<dt>最低保証</dt><dd>操作の記録を変えない（読むだけで、記録のファイルが無くても作らない）</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI か呼び出し側が、絞る条件（path ・ instance location ・ 操作の番号 ・ 件数）を渡す</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>2</td><td>システムは条件に合う操作を読み、値をその時点の内容からハッシュで引き、change を変更の理由と、judgment を判定の理由 ・ 判定した値と結び付ける</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>3</td><td>システムは操作を1件ずつログイベントで返す。並びはいつも新しい順</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>1a 操作の番号を渡した：その操作の change（変更前の値 ・ 変更後の値 ・ 変更の理由）と judgment（rule ・ 判定 ・ 判定の理由）を並べて返す</li><li>1b 指した操作が無い：rejected</li><li>2a 条件に合う操作が無い ・ 操作の記録のファイルが無い：何も返さずに終わる（記録も作らない）</li><li>2b いまのファイルの値が、最後の記録の値と違う：記録の無い変更として示す</li><li>2c 操作の記録を開けない（表の形の版が違う ・ 壊れている）：rejected（log_unavailable）</li></ul></dd>
 </dl></div>
 
-<div class="uc"><h3>UC8 操作の記録の参照 <span class="k sup">補完</span></h3><dl>
-<dt>目的</dt><dd>誰が、いつ、何をしたかを知る</dd>
-<dt>成功時保証</dt><dd>条件に合う操作を新しい順に返す</dd>
-<dt>最低保証</dt><dd>操作の記録を変えない（読むだけで、記録のファイルが無くても作らない）</dd>
-<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI か人が、絞る条件（path ・ 件数）を渡す</td><td><span class="m">機械的（JSON Schema）</span>：引数</td></tr>
-<tr><td>2</td><td>操作の記録を新しい順に読み、1件ずつログイベントで返す</td><td><span class="p">処理</span></td></tr></table></dd>
-<dt>拡張</dt><dd><ul><li>UC8-1a 操作の ID を渡す：その操作の change か judgment を返す</li><li>UC8-1b 指した操作が無い：rejected</li><li>UC8-2a 条件に合う操作が無い ・ 操作の記録のファイルが無い：何も返さずに終わる（記録も作らない）</li></ul></dd>
+<div class="uc"><h3>UC9 x-prompt を改善する <span class="k core">中核</span></h3><dl>
+<dt>目的</dt><dd>つまずいた判定と理由から、Concrete の <code>x-prompt</code> を直す</dd>
+<dt>利害関係者</dt><dd>Concrete を書く人：判定でつまずいた rule ・ good ・ bad が直る ／ 従う文書を持つ人：直した Concrete で判定し直される理由が分かる ／ レビューする人：Concrete の変更を、理由つきで読んで採るかを決められる</dd>
+<dt>トリガー</dt><dd>使う側が決めた区切り（作業の区切り ・ 週に一度 など）。judged が improve を案内したときも</dd>
+<dt>事前条件</dt><dd>なし（集めるものが無いときは何も返さずに終わる）</dd>
+<dt>成功時保証</dt><dd>Concrete の変更が、op ごとの理由と actor と一緒に操作の記録に残る。直した x-prompt は Abstract の判定で verified である。従う文書の判定は新しい Concrete でやり直しの対象になり、なぜやり直すか（操作の番号）が返る</dd>
+<dt>最低保証</dt><dd>improve は、ファイルも操作の記録も変えない。集めた判定は消さない。Concrete の変更を採るかどうかは基盤が決めない（人が Git で決める）</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>AI が Concrete の <code>$id</code> と schemas を渡し、improve を打つ</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>2</td><td>システムは自分の操作の記録から、いまの Concrete（ハッシュ）について、Concrete を Abstract で判定した violated と書き直し案、その Concrete に従う全文書の unverified と理由を集める</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>3</td><td>システムは集めたものを x-prompt の位置ごとにまとめ、いまの rule ・ good ・ bad を添えた改善の prompt（Markdown の text。実行するコマンドは Concrete の update）を返す。記録はしない</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>4</td><td>AI が位置ごとに、つまずいた値と理由から x-prompt の不足を見きわめ、書き直しを op ごとに理由を持つ JSON Patch にする</td><td><span class="chip ai">意味的（AI）</span></td></tr>
+<tr><td>5</td><td>AI が UC2 更新 で Concrete を直す（続けて Concrete の判定の prompt が返り、UC4 で Abstract の rule で判定する）</td><td></td></tr>
+<tr><td>6</td><td>AI が従う文書の path を範囲として渡して UC3 検証 し、Concrete が何番の操作で変わったので判定し直すという prompt に従って UC4 で判定し直す</td><td></td></tr>
+<tr><td>7</td><td>保守する人が UC10 変更をレビューする で Concrete の変更を読み、Git でコミットするかを決める</td><td><span class="chip hu">人（使う側の判断）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）</li><li>1a Concrete が schemas に無い ・ <code>$id</code> が2つある：rejected</li><li>2a 集まるものが無い：prompt を返さず、改善するものが無いと instruction で示して終わる（next は付けない）</li><li>2b Concrete に not-judged の組がある：先に Concrete の判定の prompt を返す（UC4-2a と同じ）</li><li>2c 操作の記録を開けない：rejected（log_unavailable）</li><li>2d 記録にある文書が、いまは無い ・ 移った ・ 別の Concrete に従う：集めず、その旨を示す</li><li>4a つまずいたのは x-prompt ではなく値の側だと見きわめた：Concrete を直さず、その文書を UC2 で直すか、UC4 で判定し直す（判定済みの組も受け付ける）</li><li>5a UC2 が失敗した（範囲のインスタンスが新しい Concrete に違反するなど）：書き直しを直す（4 へ）</li><li>5b Concrete の判定に violated がある：直す prompt に従って書き直す（4 へ）</li><li>6a 判定し直して verified から violated に変わった組がある：その文書を UC2 で直す（UC0 の 2a と同じ）</li><li>7a 保守する人がコミットしないと決めた：Git で取り消す（使う側）。操作の記録は追記だけなので残り、取り消した内容は記録の無い変更として示される</li></ul></dd>
+</dl></div>
+
+<div class="uc"><h3>UC10 変更をレビューする <span class="k core">中核</span></h3><dl>
+<dt>目的</dt><dd>コミットの前に、変わった位置ごとの前 ・ 後 ・ 変更の理由 ・ 判定の理由を1枚で読む</dd>
+<dt>利害関係者</dt><dd>レビューする人：記録の無い変更 ・ 未判定 ・ violated を見落とさない ／ 書いた AI：直接直した所が、記録の無い変更として示される</dd>
+<dt>トリガー</dt><dd>コミットの前に、変更を確かめると決める</dd>
+<dt>事前条件</dt><dd>なし（Git の外 ・ 記録が開けないなどは拡張で断る）</dd>
+<dt>成功時保証</dt><dd>文書のすべての位置を描き、変わった位置ごとに前 ・ 後 ・ 変更の理由 ・ 判定の理由を示す。記録の無い変更は記録の無い変更として示す。同じコミット ・ 記録 ・ ファイルから同じ HTML になる</dd>
+<dt>最低保証</dt><dd>文書も操作の記録も変えない。rejected のときは、1つも書き出さない。承認するかどうかを決めない ・ 記録しない</dd>
+<dt>主成功シナリオ</dt><dd><table class="steps"><tr><td>1</td><td>レビューする人（人か AI）が path ・ schemas ・ デザインシステム ・ 書き出す先を渡し、review を打つ（範囲は最後のコミットから）</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>2</td><td>システムは Git から最後のコミット（HEAD）の内容を、操作の記録からそのあとの操作を引く</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>3</td><td>システムは文書を Concrete で、デザインシステムを契約のスキーマで検証する</td><td><span class="chip mc">機械的（JSON Schema）</span></td></tr>
+<tr><td>4</td><td>システムは HEAD の内容といまの内容を比べて変わった位置を求め、位置ごとに UC8 操作の記録の参照 で change（前 ・ 後 ・ 理由 ・ actor ・ 操作の番号）、直した violated、いまの判定と理由を結び付ける</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>5</td><td>Concrete のときは、システムは従う文書の判定がどう変わったか（unverified → violated など）を記録から数える</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>6</td><td>システムは文書をまるごと Concrete の x-view のテンプレートとデザイントークンで描き、変わった位置をハイライトし、前 → 後 ・ 理由 ・ 判定を横に並べた HTML を書き出す。記録はしない</td><td><span class="chip mc">機械的（ドメインモデル）</span></td></tr>
+<tr><td>7</td><td>人が1枚を読み、Git でコミットするかを決める（AI が読んだときも、決めるのは人）</td><td><span class="chip hu">人（使う側の判断）</span></td></tr></table></dd>
+<dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）</li><li>2a まだコミットが無い ・ 文書が HEAD に無い：すべての位置を add として扱う</li><li>2b 操作の記録を開けない：rejected（log_unavailable）</li><li>3a 文書かデザインシステムの違反：rejected。next は validate</li><li>3b Concrete が Abstract に違反している：schema_violation で断る（Concrete の path）</li><li>4a 変わった位置に記録が無い（エディタで直した）：記録の無い変更として、理由の欄に「記録に無い」と示す</li><li>4b 変わった位置が未判定か、violated が残っている：未判定 ・ 違反として目立たせて示す（断らない）</li><li>4c 変わった位置が無い：変わった所 0 として描く</li><li>5a Concrete を直したのに、従う文書の判定し直しが済んでいない：判定し直していない組の数を示す</li><li>5b verified から violated ではなく、violated から verified に変わった組がある：rule を緩めた疑いとして目立たせる</li><li>6a x-view ・ テンプレートが無い ・ 参照する値が無い ・ テンプレートで描けない：何も書き出さずに rejected（template_missing ・ template_reference_missing ・ template_invalid）</li><li>6b 書き出す先が範囲かデザインシステムと重なる：rejected（out_overlap）</li></ul></dd>
 </dl></div>
 </div>
 </section>
