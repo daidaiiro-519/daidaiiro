@@ -1,5 +1,5 @@
 {
-  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2",
   "$id": "urn:example:plan:v1",
   "title": "計画",
   "x-view": "plan",
@@ -20,19 +20,24 @@
       "minLength": 1,
       "title": "題名",
       "x-prompt": {
-        "meaning": "計画の題名",
-        "when": "計画を書くとき",
+        "meaning": "一覧で、ほかの計画と見分けるための題名",
         "rules": [
           {
-            "id": "title-short",
-            "rule": "20 文字以内で書く",
-            "why": "一覧で読める長さにする",
-            "check": "20 文字以内か",
+            "id": "title-what",
+            "rule": "題名に、何をするか（対象と行為）を入れる",
+            "why": "題名だけを見た人が、開かずに選べるように。時期だけでは同じ時期の計画を見分けられない",
             "related_fields": [],
-            "bad": [],
-            "good": [
+            "bad": [
               {
                 "value": "春の計画"
+              },
+              {
+                "value": "計画"
+              }
+            ],
+            "good": [
+              {
+                "value": "春の新商品の販促を始める計画"
               }
             ]
           }
@@ -44,8 +49,7 @@
       "format": "date",
       "title": "始まりの日",
       "x-prompt": {
-        "meaning": "startの値",
-        "when": "JSON ドキュメントを書くとき",
+        "meaning": "計画を始める日",
         "rules": []
       }
     },
@@ -54,14 +58,12 @@
       "format": "date",
       "title": "終わりの日",
       "x-prompt": {
-        "meaning": "計画の終わりの日",
-        "when": "計画を書くとき",
+        "meaning": "計画を終える日",
         "rules": [
           {
             "id": "end-after-start",
             "rule": "終わりの日は始まりの日より後にする",
             "why": "期間として読めるようにする",
-            "check": "/end が /start より後か",
             "related_fields": [
               "/start"
             ],
@@ -87,8 +89,7 @@
     }
   },
   "x-prompt": {
-    "meaning": "計画の値",
-    "when": "JSON ドキュメントを書くとき",
+    "meaning": "部署の定例で合意した今期の計画。部署の全員が、一覧で題名を見て選ぶ",
     "rules": []
   }
 }

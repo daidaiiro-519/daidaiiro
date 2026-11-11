@@ -25,7 +25,6 @@ pub struct RuleSection {
     pub id: String,
     pub rule: String,
     pub why: String,
-    pub check: String,
     /// rule を持つ欄の意味（x-prompt の meaning）。
     pub meaning: String,
     /// rule が当たる値の位置（JSON Pointer）。
@@ -48,7 +47,6 @@ impl RuleSection {
             id: text("id"),
             rule: text("rule"),
             why: text("why"),
-            check: text("check"),
             meaning: meaning.to_owned(),
             locations: Vec::new(),
             related_fields: rule
@@ -105,7 +103,7 @@ fn examples(list: Option<&Value>) -> Vec<ExampleText> {
 pub struct JudgmentRequest {
     pub path: String,
     /// 判定する文書の内容のハッシュ。response にそのまま写す。
-    pub hash: String,
+    pub content_hash: String,
     pub next: String,
     /// `next` がツールの呼び出し（MCP）のとき true。コマンド行のとき false。text の言い回しが変わる。
     pub mcp: bool,
@@ -121,11 +119,11 @@ pub struct JudgmentRequest {
 
 impl JudgmentRequest {
     /// 最初の組を使った response の最小の例。キーの順は、判定の response を読む順に合わせる。
-    pub(crate) fn example_of(hash: &str, rule: &str, location: &str) -> String {
+    pub(crate) fn example_of(content_hash: &str, rule: &str, location: &str) -> String {
         let quoted = |text: &str| Value::String(text.to_owned()).to_string();
         format!(
-            "{{\n  \"hash\": {},\n  \"judgments\": [\n    {{\n      \"rule\": {},\n      \"instanceLocation\": {},\n      \"verdict\": \"verified\",\n      \"reason\": \"rule の check に照らした理由\"\n    }}\n  ]\n}}",
-            quoted(hash),
+            "{{\n  \"contentHash\": {},\n  \"judgments\": [\n    {{\n      \"rule\": {},\n      \"instanceLocation\": {},\n      \"verdict\": \"verified\",\n      \"reason\": \"<値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く>\"\n    }}\n  ]\n}}",
+            quoted(content_hash),
             quoted(rule),
             quoted(location),
         )

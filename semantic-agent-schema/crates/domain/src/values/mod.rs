@@ -10,5 +10,6 @@ pub mod pointer;
 pub mod prompt_pair;
 pub mod reason;
 pub mod record;
+pub mod related_field;
 pub mod rule;
 pub mod schema_definition;

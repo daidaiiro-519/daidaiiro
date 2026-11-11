@@ -258,7 +258,13 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
                 .concrete
                 .as_ref()
                 .and_then(|concrete| concrete.rule(pair.rule_id()))
-                .map(|rule| rule.related_fields().to_vec())
+                .map(|rule| {
+                    rule.related_fields()
+                        .iter()
+                        .filter_map(|field| field.resolve(pair.instance_location()))
+                        .map(Cow::into_owned)
+                        .collect()
+                })
                 .unwrap_or_default();
             judged_violations.push((
                 PromptViolation {
@@ -492,7 +498,7 @@ pub fn judgment_text<T: PromptTexts>(
     });
     let request = JudgmentRequest {
         path: path.as_str().to_owned(),
-        hash: hash.as_str().to_owned(),
+        content_hash: hash.as_str().to_owned(),
         next,
         mcp: next_commands.surface == Surface::Mcp,
         pair_count: unjudged.len(),

@@ -28,14 +28,14 @@
 {% endfor %}
 
 {% for r in rules %}
-## 確かめること: {{ code(r.id) }}
+## 守る rule: {{ code(r.id) }}
 
 {{ rule_section(r, false) | trim }}
 
 {% endfor %}
 ## 返し方
 
-1. 直す位置の値を、上の理由 ・ rule の確かめること（check） ・ 例に合わせて直す。
+1. 直す位置の値を、上の理由 ・ rule ・ 例に合わせて直す。
 2. JSON Patch（RFC 6902）の配列を作る。`path` は直す位置の JSON Pointer にする。値を変える操作（add ・ remove ・ replace ・ move ・ copy）には、なぜ変えるかを `reason` に書く。
 
 JSON Patch の最小の例（先頭の位置を使った 1 件）:

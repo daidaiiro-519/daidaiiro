@@ -1,11 +1,10 @@
 {
-  "$schema": "urn:semantic-agent-schema:abstract:v1",
-  "$id": "urn:semantic-agent-schema:design-tokens:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2",
+  "$id": "urn:semantic-agent-schema:design-tokens:v2",
   "title": "デザイントークン",
   "description": "Design Tokens Format Module 2025.10（W3C Design Tokens Community Group）のトークンとグループを持つファイル（.tokens.json）。型は color（Color module 2025.10）・ dimension ・ fontFamily ・ fontWeight ・ duration ・ cubicBezier ・ number に限る。別名は {group.token} の形だけで、$ref（JSON Pointer）・ $extends ・ 合成の型は扱わない。グループから受け継ぐ $type と、別名の先が在るか ・ 輪になっていないか ・ 型が合うかは、ドメインモデルが確かめる。 ファイルに $schema は書かなくてよい。デザインシステムの tokens の欄が、どの契約かを決めるので、描画が検証の前に $schema を補う。",
   "x-prompt": {
     "meaning": "デザイントークンのファイル。出力の見た目の値（色 ・ 寸法 ・ 書体など）を、名前の付いたトークンとグループで持つ",
-    "when": "デザインシステムの見た目の値を決めるとき。デザインシステムの tokens が指すファイルを書く。ファイルに $schema は書かなくてよい（tokens の欄が、どの契約かを決める）",
     "rules": []
   },
   "type": "object",
@@ -14,13 +13,12 @@
   ],
   "properties": {
     "$schema": {
-      "const": "urn:semantic-agent-schema:design-tokens:v1"
+      "const": "urn:semantic-agent-schema:design-tokens:v2"
     },
     "$type": {
       "$ref": "#/$defs/tokenType",
       "x-prompt": {
         "meaning": "ファイル全体のトークンが受け継ぐ値の型",
-        "when": "ファイルの全トークンに同じ型を受け継がせるとき",
         "rules": []
       }
     },
@@ -28,7 +26,6 @@
       "$ref": "#/$defs/description",
       "x-prompt": {
         "meaning": "ファイル全体の用途の説明",
-        "when": "ファイルの用途を書くとき",
         "rules": []
       }
     },
@@ -36,7 +33,6 @@
       "$ref": "#/$defs/deprecated",
       "x-prompt": {
         "meaning": "ファイル全体がもう使われないことを示す印",
-        "when": "使わなくなったファイルに印を付けるとき",
         "rules": []
       }
     },
@@ -44,7 +40,6 @@
       "$ref": "#/$defs/extensions",
       "x-prompt": {
         "meaning": "ファイル全体に持たせる、道具ごとの拡張データ",
-        "when": "ファイルに、この仕様に無い追加データを持たせるとき",
         "rules": []
       }
     },
@@ -52,7 +47,6 @@
       "$ref": "#/$defs/token",
       "x-prompt": {
         "meaning": "ファイル自身を表すトークン。名前の無い代表の値",
-        "when": "ファイルの代表の値を置くとき",
         "rules": []
       }
     }
@@ -80,7 +74,6 @@
     "$ref": "#/$defs/node",
     "x-prompt": {
       "meaning": "ファイルの直下に置く、トークン1つか、トークンをまとめたグループ1つ",
-      "when": "ファイルの直下にトークンまたはグループを置くとき",
       "rules": []
     }
   },
@@ -97,7 +90,6 @@
       ],
       "x-prompt": {
         "meaning": "グループの中のトークン、またはそのトークン1つが持つ値の型。この道具が値の形を機械的に確かめられる型に限る",
-        "when": "トークンまたはグループの値の型を決めるとき。グループに書くと、その下で $type を書かないトークンが受け継ぐ",
         "rules": []
       }
     },
@@ -105,13 +97,11 @@
       "type": "string",
       "x-prompt": {
         "meaning": "トークンまたはグループの用途の説明。見本のページに名前と並べて出る",
-        "when": "トークンまたはグループを置いて、何に使うかを書くとき",
         "rules": [
           {
             "id": "description-usage",
             "rule": "$description は、そのトークンまたはグループを何に使うかを書く",
             "why": "テンプレートを書く人と Agent が、名前だけで用途を取り違えないため",
-            "check": "この $description は、用途を書いているか",
             "related_fields": [],
             "bad": [
               {
@@ -140,7 +130,6 @@
       ],
       "x-prompt": {
         "meaning": "トークンまたはグループがもう使われないことを示す印。文字列なら代わりに使うものの案内",
-        "when": "使わなくなったトークンまたはグループに印を付けるとき",
         "rules": []
       }
     },
@@ -149,20 +138,17 @@
       "additionalProperties": {
         "x-prompt": {
           "meaning": "道具や会社ごとの拡張データの1項目",
-          "when": "トークンに、この仕様に無い追加データを持たせるとき",
           "rules": []
         }
       },
       "x-prompt": {
         "meaning": "トークンまたはグループに持たせる、道具ごとの拡張データ",
-        "when": "トークンに、この仕様に無い追加データを持たせるとき",
         "rules": []
       }
     },
     "token": {
       "x-prompt": {
         "meaning": "デザイントークン1つ。名前の付いた見た目の値",
-        "when": "色 ・ 寸法 ・ 書体などの見た目の値を1つ決めるとき",
         "rules": []
       },
       "type": "object",
@@ -174,7 +160,6 @@
         "$value": {
           "x-prompt": {
             "meaning": "トークンの値。型に合う値か、別名 {group.token}",
-            "when": "デザインシステムのトークンのファイルを書くとき",
             "rules": []
           }
         },
@@ -182,7 +167,6 @@
           "$ref": "#/$defs/tokenType",
           "x-prompt": {
             "meaning": "このトークンの値の型",
-            "when": "トークンの値の型を決めるとき",
             "rules": []
           }
         },
@@ -190,7 +174,6 @@
           "$ref": "#/$defs/description",
           "x-prompt": {
             "meaning": "このトークンの用途の説明",
-            "when": "トークンを置いて、何に使うかを書くとき",
             "rules": []
           }
         },
@@ -198,7 +181,6 @@
           "$ref": "#/$defs/deprecated",
           "x-prompt": {
             "meaning": "このトークンがもう使われないことを示す印",
-            "when": "使わなくなったトークンに印を付けるとき",
             "rules": []
           }
         },
@@ -206,7 +188,6 @@
           "$ref": "#/$defs/extensions",
           "x-prompt": {
             "meaning": "このトークンに持たせる、道具ごとの拡張データ",
-            "when": "トークンに、この仕様に無い追加データを持たせるとき",
             "rules": []
           }
         }
@@ -225,14 +206,12 @@
       "then": {
         "x-prompt": {
           "meaning": "別名。ほかのトークンの値をそのまま使う",
-          "when": "既にあるトークンと同じ値を、別の名前で使うとき",
           "rules": []
         }
       },
       "else": {
         "x-prompt": {
           "meaning": "別名でなく、値そのものを書いたトークンの値の形",
-          "when": "トークンの値そのものを書くとき",
           "rules": []
         },
         "allOf": [
@@ -250,7 +229,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "color 型のトークンの値の形",
-                "when": "$type が color のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -263,7 +241,6 @@
                   "additionalProperties": false,
                   "x-prompt": {
                     "meaning": "色。色空間と3つの成分で持つ（Color module 2025.10）",
-                    "when": "color 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "properties": {
@@ -286,7 +263,6 @@
                       ],
                       "x-prompt": {
                         "meaning": "成分を読む色空間の名前",
-                        "when": "色の色空間を決めるとき",
                         "rules": []
                       }
                     },
@@ -296,7 +272,6 @@
                       "maxItems": 3,
                       "x-prompt": {
                         "meaning": "色空間の3つの成分。順は色空間が決める",
-                        "when": "色の成分を書くとき",
                         "rules": []
                       },
                       "items": {
@@ -306,7 +281,6 @@
                         ],
                         "x-prompt": {
                           "meaning": "色の成分1つ。数か none（成分が無い）",
-                          "when": "色の成分を1つ書くとき",
                           "rules": []
                         },
                         "if": {
@@ -316,7 +290,6 @@
                           "const": "none",
                           "x-prompt": {
                             "meaning": "成分が無いことを表す印",
-                            "when": "成分が無い色を書くとき",
                             "rules": []
                           }
                         }
@@ -328,7 +301,6 @@
                       "maximum": 1,
                       "x-prompt": {
                         "meaning": "色の不透明度。0 が透明、1 が不透明",
-                        "when": "不透明でない色を書くとき",
                         "rules": []
                       }
                     },
@@ -337,7 +309,6 @@
                       "pattern": "^#[0-9a-fA-F]{6}$",
                       "x-prompt": {
                         "meaning": "色の #rrggbb の表記。CSS に出す色に使う",
-                        "when": "色の hex 表記を添えるとき",
                         "rules": []
                       }
                     }
@@ -360,7 +331,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "dimension 型のトークンの値の形",
-                "when": "$type が dimension のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -373,7 +343,6 @@
                   "additionalProperties": false,
                   "x-prompt": {
                     "meaning": "長さ",
-                    "when": "dimension 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "properties": {
@@ -381,7 +350,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "数",
-                        "when": "値の数を書くとき",
                         "rules": []
                       }
                     },
@@ -392,7 +360,6 @@
                       ],
                       "x-prompt": {
                         "meaning": "数の単位",
-                        "when": "値の単位を決めるとき",
                         "rules": []
                       }
                     }
@@ -415,7 +382,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "fontFamily 型のトークンの値の形",
-                "when": "$type が fontFamily のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -427,14 +393,12 @@
                   "minItems": 1,
                   "x-prompt": {
                     "meaning": "書体の名前。1つなら文字列、候補の並びなら配列（先のものから使う）",
-                    "when": "fontFamily 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "items": {
                     "type": "string",
                     "x-prompt": {
                       "meaning": "書体の名前1つ",
-                      "when": "書体の候補を並べるとき",
                       "rules": []
                     }
                   }
@@ -456,7 +420,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "fontWeight 型のトークンの値の形",
-                "when": "$type が fontWeight のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -469,7 +432,6 @@
                   "maximum": 1000,
                   "x-prompt": {
                     "meaning": "文字の太さ。1〜1000 の数か、名前",
-                    "when": "fontWeight 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "if": {
@@ -498,7 +460,6 @@
                     ],
                     "x-prompt": {
                       "meaning": "文字の太さの名前",
-                      "when": "太さを名前で書くとき",
                       "rules": []
                     }
                   }
@@ -520,7 +481,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "duration 型のトークンの値の形",
-                "when": "$type が duration のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -533,7 +493,6 @@
                   "additionalProperties": false,
                   "x-prompt": {
                     "meaning": "時間の長さ",
-                    "when": "duration 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "properties": {
@@ -541,7 +500,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "数",
-                        "when": "値の数を書くとき",
                         "rules": []
                       }
                     },
@@ -552,7 +510,6 @@
                       ],
                       "x-prompt": {
                         "meaning": "数の単位",
-                        "when": "値の単位を決めるとき",
                         "rules": []
                       }
                     }
@@ -575,7 +532,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "cubicBezier 型のトークンの値の形",
-                "when": "$type が cubicBezier のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -586,7 +542,6 @@
                   "items": false,
                   "x-prompt": {
                     "meaning": "動きの緩急を表す3次ベジェ曲線の制御点 [x1, y1, x2, y2]。x は 0〜1",
-                    "when": "cubicBezier 型のトークンの値を書くとき",
                     "rules": []
                   },
                   "prefixItems": [
@@ -594,7 +549,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "制御点の x",
-                        "when": "cubicBezier 型の制御点の座標を書くとき",
                         "rules": []
                       },
                       "minimum": 0,
@@ -604,7 +558,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "制御点の y",
-                        "when": "cubicBezier 型の制御点の座標を書くとき",
                         "rules": []
                       }
                     },
@@ -612,7 +565,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "制御点の x",
-                        "when": "cubicBezier 型の制御点の座標を書くとき",
                         "rules": []
                       },
                       "minimum": 0,
@@ -622,7 +574,6 @@
                       "type": "number",
                       "x-prompt": {
                         "meaning": "制御点の y",
-                        "when": "cubicBezier 型の制御点の座標を書くとき",
                         "rules": []
                       }
                     }
@@ -645,7 +596,6 @@
             "then": {
               "x-prompt": {
                 "meaning": "number 型のトークンの値の形",
-                "when": "$type が number のトークンを書くとき",
                 "rules": []
               },
               "properties": {
@@ -653,7 +603,6 @@
                   "type": "number",
                   "x-prompt": {
                     "meaning": "数",
-                    "when": "number 型のトークンの値を書くとき",
                     "rules": []
                   }
                 }
@@ -666,7 +615,6 @@
     "group": {
       "x-prompt": {
         "meaning": "トークンをまとめたグループ。$value を持たず、子のトークンとグループを持つ",
-        "when": "トークンをまとめるグループを置くとき",
         "rules": []
       },
       "type": "object",
@@ -675,7 +623,6 @@
           "$ref": "#/$defs/tokenType",
           "x-prompt": {
             "meaning": "このグループの下のトークンが受け継ぐ値の型",
-            "when": "グループの下のトークンに同じ型を受け継がせるとき",
             "rules": []
           }
         },
@@ -683,7 +630,6 @@
           "$ref": "#/$defs/description",
           "x-prompt": {
             "meaning": "このグループの用途の説明",
-            "when": "グループを置いて、何に使うかを書くとき",
             "rules": []
           }
         },
@@ -691,7 +637,6 @@
           "$ref": "#/$defs/deprecated",
           "x-prompt": {
             "meaning": "このグループがもう使われないことを示す印",
-            "when": "使わなくなったグループに印を付けるとき",
             "rules": []
           }
         },
@@ -699,7 +644,6 @@
           "$ref": "#/$defs/extensions",
           "x-prompt": {
             "meaning": "このグループに持たせる、道具ごとの拡張データ",
-            "when": "グループに、この仕様に無い追加データを持たせるとき",
             "rules": []
           }
         },
@@ -707,7 +651,6 @@
           "$ref": "#/$defs/token",
           "x-prompt": {
             "meaning": "グループ自身を表すトークン。名前の無い代表の値",
-            "when": "グループの代表の値を置くとき",
             "rules": []
           }
         }
@@ -732,7 +675,6 @@
         "$ref": "#/$defs/node",
         "x-prompt": {
           "meaning": "グループの子。トークンかグループ",
-          "when": "グループの下にトークンかグループを置くとき",
           "rules": []
         }
       }
@@ -740,7 +682,6 @@
     "node": {
       "x-prompt": {
         "meaning": "トークン1つか、トークンをまとめたグループ1つ",
-        "when": "トークンまたはグループを置くとき",
         "rules": []
       },
       "if": {
@@ -752,7 +693,6 @@
         "$ref": "#/$defs/token",
         "x-prompt": {
           "meaning": "デザイントークン1つ。名前の付いた見た目の値",
-          "when": "色 ・ 寸法 ・ 書体などの見た目の値を1つ決めるとき",
           "rules": []
         }
       },
@@ -760,7 +700,6 @@
         "$ref": "#/$defs/group",
         "x-prompt": {
           "meaning": "トークンをまとめたグループ。$value を持たず、子のトークンとグループを持つ",
-          "when": "トークンをまとめるグループを置くとき",
           "rules": []
         }
       }

@@ -117,7 +117,7 @@ pub const TOOLS: [ToolSpec; 6] = [
                 "judgments",
                 Shape::Json,
                 false,
-                "判定の response（hash と judgments を持つ JSON）。判定の依頼に従って作る",
+                "判定の response（contentHash と judgments を持つ JSON）。判定の依頼に従って作る",
             ),
             param(
                 "semantic",

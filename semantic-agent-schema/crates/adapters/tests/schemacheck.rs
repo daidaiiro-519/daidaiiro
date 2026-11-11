@@ -11,7 +11,7 @@ use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
 use semantic_agent_schema_application::ports::{Schemas, Validator};
 use semantic_agent_schema_domain::{Document, ErrorCode, Path as DocumentPath, PromptPair};
 
-const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v1";
+const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v2";
 const MEMO_SCHEMA: &str = include_str!("scenarios/fixtures/memo.schema.json");
 const ORDER_SCHEMA: &str = include_str!("scenarios/fixtures/order.schema.json");
 
@@ -307,10 +307,10 @@ fn 共有の定義_bad_json_の違反は_定義の側のキーワードの位置
 
 const ANY_OF_SCHEMA: &str = r#"{
   "$id": "urn:test:any:v1",
-  "x-prompt": {"meaning": "ルート", "when": "書くとき", "rules": []},
+  "x-prompt": {"meaning": "ルート", "rules": []},
   "anyOf": [
-    {"type": "string", "x-prompt": {"meaning": "文字列の枝", "when": "書くとき", "rules": []}},
-    {"type": "integer", "x-prompt": {"meaning": "整数の枝", "when": "書くとき", "rules": []}}
+    {"type": "string", "x-prompt": {"meaning": "文字列の枝", "rules": []}},
+    {"type": "integer", "x-prompt": {"meaning": "整数の枝", "rules": []}}
   ]
 }"#;
 
@@ -370,7 +370,7 @@ fn abstract_は_customer_の_ref_の形を_その位置で拒否する() {
     let found = rejected_at(&check, ABSTRACT, &customer);
     let expected = location(
         "/properties/home/$ref",
-        "urn:semantic-agent-schema:abstract:v1#/$defs/keywords/properties/$ref/pattern",
+        "urn:semantic-agent-schema:abstract:v2#/$defs/keywords/properties/$ref/pattern",
     );
     assert_eq!(found, expected);
 }
@@ -411,14 +411,14 @@ fn シナリオ_memo_文字数の下限の文面は_親の値の_description_を
 }
 
 const CONTACT_SCHEMA: &str = r#"{
-  "$schema": "urn:semantic-agent-schema:abstract:v1", "$id": "urn:example:contact:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2", "$id": "urn:example:contact:v1",
   "required": ["$schema"], "type": "object", "additionalProperties": false,
-  "x-prompt": {"meaning": "テスト用の項目", "when": "テストを書くとき", "rules": []},
+  "x-prompt": {"meaning": "テスト用の項目", "rules": []},
   "properties": {
     "$schema": {"const": "urn:example:contact:v1"},
-    "birthday": {"type": "string", "format": "date", "x-prompt": {"meaning": "誕生日", "when": "連絡先を書くとき", "rules": []}},
-    "mail": {"type": "string", "format": "email", "x-prompt": {"meaning": "連絡先のメール", "when": "連絡先を書くとき", "rules": []}},
-    "field": {"type": "string", "format": "json-pointer", "x-prompt": {"meaning": "参照する位置", "when": "連絡先を書くとき", "rules": []}}
+    "birthday": {"type": "string", "format": "date", "x-prompt": {"meaning": "誕生日", "rules": []}},
+    "mail": {"type": "string", "format": "email", "x-prompt": {"meaning": "連絡先のメール", "rules": []}},
+    "field": {"type": "string", "format": "json-pointer", "x-prompt": {"meaning": "参照する位置", "rules": []}}
   }
 }"#;
 
@@ -463,12 +463,12 @@ fn シナリオ_contact_正しい値は通る() {
 }
 
 const NAME_X_VIEW_CONCRETE: &str = r#"{
-  "$schema": "urn:semantic-agent-schema:abstract:v1", "$id": "urn:example:a:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2", "$id": "urn:example:a:v1",
   "required": ["$schema"], "type": "object", "additionalProperties": false,
-  "x-prompt": {"meaning": "テスト用の項目", "when": "テストを書くとき", "rules": []},
+  "x-prompt": {"meaning": "テスト用の項目", "rules": []},
   "properties": {
     "$schema": {"const": "urn:example:a:v1"},
-    "name": {"type": "string", "x-view": "name", "x-prompt": {"meaning": "名前", "when": "名前を書くとき", "rules": []}}
+    "name": {"type": "string", "x-view": "name", "x-prompt": {"meaning": "名前", "rules": []}}
   }
 }"#;
 
@@ -477,32 +477,32 @@ fn シナリオ_x_view_をルートでない所に書いた_concrete() {
     let found = rejected_at(&inline(&[]), ABSTRACT, &document(NAME_X_VIEW_CONCRETE));
     let expected = location(
         "/properties/name/x-view",
-        "urn:semantic-agent-schema:dialect:v1#/properties/x-view",
+        "urn:semantic-agent-schema:dialect:v2#/properties/x-view",
     );
     assert_eq!(found, expected);
 }
 
 #[test]
 fn シナリオ_format_に_機械で確かめられない名前を書いた_concrete() {
-    let concrete = r#"{"$schema": "urn:semantic-agent-schema:abstract:v1", "$id": "urn:example:fmt:v1", "required": ["$schema"], "type": "object", "additionalProperties": false, "x-prompt": {"meaning": "テスト用の項目", "when": "テストを書くとき", "rules": []}, "properties": {"$schema": {"const": "urn:example:fmt:v1"}, "phone": {"type": "string", "format": "phone", "x-prompt": {"meaning": "電話番号", "when": "書くとき", "rules": []}}}}"#;
+    let concrete = r#"{"$schema": "urn:semantic-agent-schema:abstract:v2", "$id": "urn:example:fmt:v1", "required": ["$schema"], "type": "object", "additionalProperties": false, "x-prompt": {"meaning": "テスト用の項目", "rules": []}, "properties": {"$schema": {"const": "urn:example:fmt:v1"}, "phone": {"type": "string", "format": "phone", "x-prompt": {"meaning": "電話番号", "rules": []}}}}"#;
     let found = rejected_at(&inline(&[]), ABSTRACT, &document(concrete));
     let expected = location(
         "/properties/phone/format",
-        "urn:semantic-agent-schema:abstract:v1#/$defs/keywords/properties/format/enum",
+        "urn:semantic-agent-schema:abstract:v2#/$defs/keywords/properties/format/enum",
     );
     assert_eq!(found, expected);
 }
 
 const TAGS_WITHOUT_ADDITIONAL: &str = r#"{
-  "$schema": "urn:semantic-agent-schema:abstract:v1", "$id": "urn:example:a:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2", "$id": "urn:example:a:v1",
   "required": ["$schema", "tags"], "type": "object", "additionalProperties": false,
-  "x-prompt": {"meaning": "テスト用の項目", "when": "テスト用の項目を書くとき", "rules": []},
+  "x-prompt": {"meaning": "テスト用の項目", "rules": []},
   "properties": {
     "$schema": {"const": "urn:example:a:v1"},
-    "tags": {"type": "array", "x-prompt": {"meaning": "タグ", "when": "タグを書くとき", "rules": []},
-      "items": {"type": "object", "x-prompt": {"meaning": "タグ1件", "when": "タグ1件を書くとき", "rules": []},
+    "tags": {"type": "array", "x-prompt": {"meaning": "タグ", "rules": []},
+      "items": {"type": "object", "x-prompt": {"meaning": "タグ1件", "rules": []},
         "properties": {"name": {"type": "string", "minLength": 1, "description": "タグの名前。空にしない",
-          "x-prompt": {"meaning": "名前", "when": "名前を書くとき", "rules": []}}}}}
+          "x-prompt": {"meaning": "名前", "rules": []}}}}}
   }
 }"#;
 
@@ -517,7 +517,7 @@ fn シナリオ_additional_properties_の無い_object_の_2_件目の文面() {
     let found = violations(&inline(&[]), ABSTRACT, &document(TAGS_WITHOUT_ADDITIONAL));
     let expected = (
         "/properties/tags/items".to_owned(),
-        "urn:semantic-agent-schema:abstract:v1#/$defs/shape/allOf/0/then/anyOf/0/required"
+        "urn:semantic-agent-schema:abstract:v2#/$defs/shape/allOf/0/then/anyOf/0/required"
             .to_owned(),
         "missing property 'additionalProperties'（type が object なら additionalProperties か unevaluatedProperties（false かサブスキーマ）を書く。書かないと、x-prompt の無い値を AI が書けてしまう）".to_owned(),
     );
@@ -529,8 +529,8 @@ fn シナリオ_タグの名前が空のインスタンスの文面() {
     let check = inline(&[(
         "a.json",
         &TAGS_WITHOUT_ADDITIONAL.replace(
-            r#""x-prompt": {"meaning": "タグ1件", "when": "タグ1件を書くとき", "rules": []},"#,
-            r#""x-prompt": {"meaning": "タグ1件", "when": "タグ1件を書くとき", "rules": []}, "additionalProperties": false,"#,
+            r#""x-prompt": {"meaning": "タグ1件", "rules": []},"#,
+            r#""x-prompt": {"meaning": "タグ1件", "rules": []}, "additionalProperties": false,"#,
         ),
     )]);
     let target = document(r#"{"$schema": "urn:example:a:v1", "tags": [{"name": ""}]}"#);
@@ -543,16 +543,16 @@ fn シナリオ_タグの名前が空のインスタンスの文面() {
     assert_eq!(found, expected);
 }
 
-const JUDGMENT_RESPONSE: &str = "urn:semantic-agent-schema:judgment-response:v1";
+const JUDGMENT_RESPONSE: &str = "urn:semantic-agent-schema:judgment-response:v2";
 const HASH: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
 fn judgment_with_verdict(verdict: &str) -> Document {
     document(&format!(
-        r#"{{"hash": "{HASH}", "judgments": [{{"rule": "title-short", "instanceLocation": "/title", "verdict": "{verdict}", "reason": "r"}}]}}"#
+        r#"{{"contentHash": "{HASH}", "judgments": [{{"rule": "title-short", "instanceLocation": "/title", "verdict": "{verdict}", "reason": "r"}}]}}"#
     ))
 }
 
-const VERDICT_ENUM: &str = "urn:semantic-agent-schema:judgment-response:v1#/properties/judgments/items/properties/verdict/enum";
+const VERDICT_ENUM: &str = "urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum";
 
 #[test]
 fn シナリオ_judgments_知らない_verdict() {
@@ -583,7 +583,7 @@ fn シナリオ_judgments_hash_が無い() {
     );
     let expected = location(
         "",
-        "urn:semantic-agent-schema:judgment-response:v1#/required",
+        "urn:semantic-agent-schema:judgment-response:v2#/required",
     );
     assert_eq!(found, expected);
 }
@@ -591,10 +591,10 @@ fn シナリオ_judgments_hash_が無い() {
 #[test]
 fn シナリオ_patch_の_value_が無い() {
     let target = document(r#"[{"op": "replace", "path": "/title", "reason": "直す"}]"#);
-    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
+    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v2", &target);
     let expected = location(
         "/0",
-        "urn:semantic-agent-schema:patch:v1#/items/allOf/0/then/required",
+        "urn:semantic-agent-schema:patch:v2#/items/allOf/0/then/required",
     );
     assert_eq!(found, expected);
 }
@@ -602,10 +602,10 @@ fn シナリオ_patch_の_value_が無い() {
 #[test]
 fn シナリオ_patch_の_reason_が無い() {
     let target = document(r#"[{"op": "replace", "path": "/title", "value": "週次"}]"#);
-    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
+    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v2", &target);
     let expected = location(
         "/0",
-        "urn:semantic-agent-schema:patch:v1#/items/allOf/2/then/required",
+        "urn:semantic-agent-schema:patch:v2#/items/allOf/2/then/required",
     );
     assert_eq!(found, expected);
 }
@@ -614,10 +614,10 @@ fn シナリオ_patch_の_reason_が無い() {
 fn シナリオ_patch_の_reason_が空() {
     let target =
         document(r#"[{"op": "replace", "path": "/title", "value": "週次", "reason": ""}]"#);
-    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
+    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v2", &target);
     let expected = location(
         "/0/reason",
-        "urn:semantic-agent-schema:patch:v1#/items/properties/reason/minLength",
+        "urn:semantic-agent-schema:patch:v2#/items/properties/reason/minLength",
     );
     assert_eq!(found, expected);
 }
@@ -627,7 +627,7 @@ fn シナリオ_patch_の_test_は_reason_が無くても通る() {
     let target = document(r#"[{"op": "test", "path": "/title", "value": "週次"}]"#);
     let violations = SchemaCheck::new(Vec::new())
         .unwrap()
-        .check("urn:semantic-agent-schema:patch:v1", &target)
+        .check("urn:semantic-agent-schema:patch:v2", &target)
         .unwrap();
     assert_eq!(violations, Vec::new());
 }
@@ -635,14 +635,14 @@ fn シナリオ_patch_の_test_は_reason_が無くても通る() {
 #[test]
 fn シナリオ_design_system_の必須の欠けが_最初の違反() {
     let target = document(
-        r#"{"$schema": "urn:semantic-agent-schema:design-system:v1", "templateLanguage": {"name": "minijinja", "version": "2"}, "tokens": "system.tokens.json"}"#,
+        r#"{"$schema": "urn:semantic-agent-schema:design-system:v2", "templateLanguage": {"name": "minijinja", "version": "2"}, "tokens": "system.tokens.json"}"#,
     );
     let found = rejected_at(
         &inline(&[]),
-        "urn:semantic-agent-schema:design-system:v1",
+        "urn:semantic-agent-schema:design-system:v2",
         &target,
     );
-    let expected = location("", "urn:semantic-agent-schema:design-system:v1#/required");
+    let expected = location("", "urn:semantic-agent-schema:design-system:v2#/required");
     assert_eq!(found, expected);
 }
 

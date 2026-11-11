@@ -9,8 +9,8 @@ use jsonschema::{Registry, Resource, uri};
 use semantic_agent_schema_domain::ids;
 use serde_json::{Value, json};
 
-const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v1";
-const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitions:v1";
+const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v2";
+const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitions:v2";
 
 /// x-prompt を課す、データのスキーマ。
 const WITH_X_PROMPT: [&str; 9] = [
@@ -123,7 +123,7 @@ fn id_problems(schemas: &Schemas) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, schema) in &schemas.0 {
         let actual = id_of(schema);
-        let pattern = format!("urn:semantic-agent-schema:{name}:v1");
+        let pattern = format!("urn:semantic-agent-schema:{name}:v2");
         if actual != pattern {
             problems.push(format!("{name}: $id {actual} / 形 {pattern}"));
         }
@@ -253,7 +253,7 @@ fn validator_of(schemas: &Schemas, name: &str) -> jsonschema::Validator {
 }
 
 fn x_prompt(meaning: &str) -> Value {
-    json!({"meaning": meaning, "when": "試験で使うとき", "rules": []})
+    json!({"meaning": meaning, "rules": []})
 }
 
 /// Abstract を満たす最小の Concrete。`extra` のキーを足して使う。
@@ -376,7 +376,7 @@ fn 定義の値の_x_prompt_を消すと欠けが見つかる() {
 #[test]
 fn id_を1つ変えると不一致が見つかる() {
     let schemas = broken("patch", |patch| {
-        patch["$id"] = json!("urn:semantic-agent-schema:patch:v2");
+        patch["$id"] = json!("urn:semantic-agent-schema:patch:v3");
     });
     let problems = id_problems(&schemas);
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -385,7 +385,7 @@ fn id_を1つ変えると不一致が見つかる() {
 #[test]
 fn id_を重ねると重なりが見つかる() {
     let schemas = broken("patch", |patch| {
-        patch["$id"] = json!("urn:semantic-agent-schema:search-response:v1");
+        patch["$id"] = json!("urn:semantic-agent-schema:search-response:v2");
     });
     assert!(id_problems(&schemas).contains(&"$id が重なっている".to_owned()));
 }
@@ -512,6 +512,92 @@ fn defs_の値に_x_prompt_が無い_concrete_は拒否する() {
         "$defs": {"title": {"type": "string"}}
     }));
     assert!(!accepts_concrete(&without));
+}
+
+// ---- x-prompt の項目定義（語彙） ----
+
+/// 題名の欄に rule を 1 件持たせた Concrete。rule は `rule` のキーで上書きして作る。
+fn concrete_with_rule(overrides: Value) -> Value {
+    let mut rule = json!({
+        "id": "title-what",
+        "rule": "題名に、何をするか（対象と行為）を入れる",
+        "why": "題名だけを見た人が、開かずに選べるように",
+        "related_fields": [],
+        "bad": [{"value": "計画"}],
+        "good": [{"value": "春の新商品の販促を始める計画"}]
+    });
+    for (key, value) in overrides.as_object().unwrap() {
+        rule[key] = value.clone();
+    }
+    concrete(json!({
+        "properties": {
+            "$schema": {"const": "urn:example:note:v1"},
+            "title": {"type": "string", "x-prompt": {"meaning": "題名", "rules": [rule]}}
+        }
+    }))
+}
+
+#[test]
+fn 項目定義どおりの_rule_は受け入れる() {
+    assert!(accepts_concrete(&concrete_with_rule(json!({}))));
+}
+
+#[test]
+fn 位置の書き方の表() {
+    let cases = [
+        ("ルートからの位置", "/start", true),
+        ("相対 JSON Pointer", "1/start", true),
+        ("自分の下を指す相対", "0/x", true),
+        ("上がる段数だけ", "1", true),
+        ("末尾が # の相対", "1#", false),
+        ("段数が先頭 0 の相対", "01/start", false),
+        ("添字の足し引き", "1+1/start", false),
+        ("先頭が / でも数字でもない", "start", false),
+    ];
+    let wrong: Vec<&str> = cases
+        .iter()
+        .filter(|(_, location, accepted)| {
+            let related = json!({"related_fields": [location]});
+            accepts_concrete(&concrete_with_rule(related)) != *accepted
+        })
+        .map(|(name, ..)| *name)
+        .collect();
+    assert_eq!(wrong, Vec::<&str>::new());
+}
+
+#[test]
+fn 例の_related_のキーにも相対_json_pointer_を書ける() {
+    let with_key = concrete_with_rule(json!({
+        "related_fields": ["1/start"],
+        "good": [{"value": "x", "related": {"1/start": "2026-01-01"}}]
+    }));
+    let bad_key = concrete_with_rule(json!({
+        "related_fields": ["1/start"],
+        "good": [{"value": "x", "related": {"1#": "2026-01-01"}}]
+    }));
+    assert!(accepts_concrete(&with_key));
+    assert!(!accepts_concrete(&bad_key));
+}
+
+#[test]
+fn good_か_bad_が空の_rule_は拒否する() {
+    assert!(!accepts_concrete(&concrete_with_rule(json!({"good": []}))));
+    assert!(!accepts_concrete(&concrete_with_rule(json!({"bad": []}))));
+}
+
+#[test]
+fn check_を持つ_rule_は拒否する() {
+    assert!(!accepts_concrete(&concrete_with_rule(
+        json!({"check": "題名に対象と行為が入っているか"})
+    )));
+}
+
+#[test]
+fn when_を持つ_x_prompt_は拒否する() {
+    let with_when = concrete(json!({
+        "x-prompt": {"meaning": "メモ", "when": "メモを書くとき", "rules": []}
+    }));
+    assert!(!accepts_concrete(&with_when));
 }
 
 // ---- 共有の定義のメタスキーマ ----

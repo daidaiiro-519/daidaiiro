@@ -277,7 +277,7 @@ fn 本文の返し方は_ツールの呼び出しの形で_コマンド行を含
 fn judgments(hash: &str) -> Value {
     let judgment = |rule: &str, location: &str, verdict: &str| json!({"rule": rule, "instanceLocation": location, "verdict": verdict, "reason": "試験の理由"});
     json!({
-        "hash": hash,
+        "contentHash": hash,
         "judgments": [
             judgment("title-subject", "/title", "verified"),
             judgment("title-no-date", "/title", "verified"),

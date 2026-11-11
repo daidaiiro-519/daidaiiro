@@ -1,11 +1,10 @@
 {
-  "$schema": "urn:semantic-agent-schema:dialect:v1",
-  "$id": "urn:semantic-agent-schema:abstract:v1",
+  "$schema": "urn:semantic-agent-schema:dialect:v2",
+  "$id": "urn:semantic-agent-schema:abstract:v2",
   "title": "Abstract",
   "description": "Semantic Agent Schema のメタスキーマ。Concrete のルートスキーマに適用する。Concrete は $schema にこの $id を書き、インスタンスに $schema を必須にして、その const に自分の $id を書く。$defs/keywords の properties.x-prompt は Concrete に書く x-prompt の値に当たり、その中の x-prompt はそれを判定する rule。",
   "x-prompt": {
     "meaning": "Concrete。Abstract の拡張項目を継承し、用途ごとに拡張したスキーマ",
-    "when": "Concrete を作成 ・ 更新 ・ 検証するとき",
     "rules": []
   },
   "$vocabulary": {
@@ -16,12 +15,12 @@
     "https://json-schema.org/draft/2020-12/vocab/meta-data": true,
     "https://json-schema.org/draft/2020-12/vocab/format-annotation": true,
     "https://json-schema.org/draft/2020-12/vocab/content": true,
-    "urn:semantic-agent-schema:vocabulary:v1": false
+    "urn:semantic-agent-schema:vocabulary:v2": false
   },
   "$defs": {
     "subschema": {
       "$dynamicAnchor": "meta",
-      "$ref": "urn:semantic-agent-schema:dialect:v1",
+      "$ref": "urn:semantic-agent-schema:dialect:v2",
       "allOf": [
         {
           "$ref": "#/$defs/keywords"
@@ -67,14 +66,12 @@
           "properties": {
             "meaning": {
               "x-prompt": {
-                "meaning": "Concrete に書く x-prompt の meaning の欄。その値（分岐の枝なら、その形）が業務で何を表すか",
-                "when": "Concrete を書いて、サブスキーマの値の意味を決めるとき",
+                "meaning": "Concrete に書く x-prompt の meaning の欄。その値（分岐の枝なら、その形）が業務で何を表すか。分岐の枝なら、どの場面でこの形を選ぶか",
                 "rules": [
                   {
                     "id": "meaning-domain",
-                    "rule": "x-prompt の meaning は、その値が業務で何を表すかを書く。分岐の枝（then ・ oneOf の枝など）に置くときは、その枝の形が表すものを書く",
-                    "why": "生成するときも判定するときも、値の意味を同じに読むため",
-                    "check": "この meaning は、その値（分岐の枝なら、その枝の形）が業務で何を表すかを書いているか",
+                    "rule": "meaning は、その値が業務で何を表すかを書く。分岐の枝（then ・ oneOf の枝など）に置くときは、加えて、どの場面でこの形を選ぶかを書く",
+                    "why": "生成するときも判定するときも、値の意味を同じに読むため。欄の名前の言い換えだと、書き手と読み手で意味がずれる",
                     "related_fields": [],
                     "bad": [
                       {
@@ -82,6 +79,9 @@
                       },
                       {
                         "value": "分岐"
+                      },
+                      {
+                        "value": "会議の題名"
                       }
                     ],
                     "good": [
@@ -89,38 +89,7 @@
                         "value": "会議の記録を一覧で見分けるための、結論を表す短い名前"
                       },
                       {
-                        "value": "会場に集まる催し"
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            "when": {
-              "x-prompt": {
-                "meaning": "Concrete に書く x-prompt の when の欄。その値を書く場面（分岐の枝なら、その形をとる場面）",
-                "when": "Concrete を書いて、値を書く場面を決めるとき",
-                "rules": [
-                  {
-                    "id": "when-situation",
-                    "rule": "x-prompt の when は、その値を書く場面を書く。分岐の枝なら、その形をとる場面を書く。何をするときかは必ず書き、誰がは分かるときだけ書く",
-                    "why": "生成の prompt で、AI がいつ何のために書くかを取り違えないため",
-                    "check": "この when は、その値を書く（分岐の枝なら、その形をとる）場面で何をするときかを示しているか（誰がは、分かるときだけでよい）",
-                    "related_fields": [],
-                    "bad": [
-                      {
-                        "value": "必要なとき"
-                      },
-                      {
-                        "value": "条件に合うとき"
-                      }
-                    ],
-                    "good": [
-                      {
-                        "value": "会議が終わり、決めたことを記録するとき"
-                      },
-                      {
-                        "value": "style が onsite のとき"
+                        "value": "会場に集まる催し。参加者が会場へ来る場合に選ぶ形"
                       }
                     ]
                   }
@@ -131,18 +100,21 @@
               "items": {
                 "x-prompt": {
                   "meaning": "Concrete に書く x-prompt の rules の1件。その値の決まり",
-                  "when": "Concrete を書いて、値の決まりを書くとき",
                   "rules": [
                     {
                       "id": "schema-first",
                       "rule": "JSON Schema で書ける決まりを、x-prompt の rule に書かない。JSON Schema で書けない、ほかの値との比較（終わりの日が始まりの日より後か など）は rule に置く",
                       "why": "機械的に検証できるものは機械的な検証にし、rule は意味でしか決められないことだけにするため",
-                      "check": "この rule は、type ・ enum ・ pattern ・ minLength ・ maxLength ・ minimum ・ maximum ・ format などで書けない決まりか。rule-judgeable とは別に判定する",
                       "related_fields": [],
                       "bad": [
                         {
                           "value": {
                             "rule": "20 文字以内で書く"
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "1 行で書く"
                           }
                         }
                       ],
@@ -151,19 +123,28 @@
                           "value": {
                             "rule": "会議の結論が一読で分かる題名にする"
                           }
+                        },
+                        {
+                          "value": {
+                            "rule": "終わりの日は始まりの日より後にする"
+                          }
                         }
                       ]
                     },
                     {
                       "id": "rule-judgeable",
-                      "rule": "rule は、値と related_fields の値だけを見て、満たすか満たさないかを決められる文にする",
-                      "why": "判定の verdict を、AI がぶれずに出せるようにするため",
-                      "check": "この rule は、値と related_fields の値だけで、満たす ・ 満たさないに決められるか。schema-first とは別に判定する",
+                      "rule": "rule は、値と related_fields の値だけで「はい ・ いいえ」に決められる文にする。いつでも満たす決まりにする（なるべく ・ できれば ・ 場合による を含まない）",
+                      "why": "判定が AI ごと ・ 回ごとにぶれると、同じ値が通ったり違反になったりして、書き手が何を直せばよいか分からなくなる",
                       "related_fields": [],
                       "bad": [
                         {
                           "value": {
                             "rule": "よい題名にする"
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "題名に、決めたことの主語と動詞をなるべく含める"
                           }
                         }
                       ],
@@ -176,31 +157,9 @@
                       ]
                     },
                     {
-                      "id": "check-question",
-                      "rule": "check は、rule を「はい ・ いいえ」で答える問いにする",
-                      "why": "判定の prompt にそのまま入る問いなので、答えの形を一つにするため",
-                      "check": "この rule の check は、rule に対応する、はい ・ いいえで答える問いか",
-                      "related_fields": [],
-                      "bad": [
-                        {
-                          "value": {
-                            "check": "題名について"
-                          }
-                        }
-                      ],
-                      "good": [
-                        {
-                          "value": {
-                            "check": "題名に、決めたことの主語と動詞が含まれているか"
-                          }
-                        }
-                      ]
-                    },
-                    {
                       "id": "why-purpose",
-                      "rule": "why は、rule を守る目的を書き、rule の言い換えにしない",
+                      "rule": "why は、rule が破れると、誰が何に困るかを書く。rule の言い換えにしない",
                       "why": "判定に迷ったとき、AI が目的から決められるようにするため",
-                      "check": "この rule の why は、rule と違うこと（守る目的）を述べているか",
                       "related_fields": [],
                       "bad": [
                         {
@@ -208,30 +167,55 @@
                             "rule": "題名に主語と動詞を含める",
                             "why": "主語と動詞を含めるため"
                           }
+                        },
+                        {
+                          "value": {
+                            "rule": "題名に主語と動詞を含める",
+                            "why": "題名を分かりやすくするため"
+                          }
                         }
                       ],
                       "good": [
                         {
                           "value": {
                             "rule": "題名に主語と動詞を含める",
-                            "why": "一覧で開かずに中身が分かるようにするため"
+                            "why": "一覧を見る人が、題名だけでは何を決めたか分からず、開いて読むことになる"
                           }
                         }
                       ]
                     },
                     {
                       "id": "examples-match",
-                      "rule": "bad の値は rule に違反し、good の値は rule を満たすようにする",
-                      "why": "例が rule と食い違うと、生成も判定も例に引きずられるため",
-                      "check": "この rule でも、bad の値が rule に違反し、good の値が rule を満たしているか",
+                      "rule": "bad は rule に違反し、good は rule を満たす。間違えやすい境目の値を、少なくとも1つ含める",
+                      "why": "例が rule と食い違うと、生成も判定も例に引きずられる。境目の例が無いと、どこまでが違反かを AI が決められない",
                       "related_fields": [],
                       "bad": [
                         {
                           "value": {
-                            "rule": "題名に主語と動詞を含める",
+                            "rule": "題名の先頭に日付を入れる",
                             "bad": [
                               {
-                                "value": "検索を作り直すことを決めた"
+                                "value": "2026-04-01 定例"
+                              }
+                            ],
+                            "good": [
+                              {
+                                "value": "定例"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "題名の先頭に日付を入れる",
+                            "bad": [
+                              {
+                                "value": "定例"
+                              }
+                            ],
+                            "good": [
+                              {
+                                "value": "2026-04-01 定例"
                               }
                             ]
                           }
@@ -240,15 +224,18 @@
                       "good": [
                         {
                           "value": {
-                            "rule": "題名に主語と動詞を含める",
+                            "rule": "題名の先頭に日付を入れる",
                             "bad": [
                               {
                                 "value": "定例"
+                              },
+                              {
+                                "value": "定例 2026-04-01"
                               }
                             ],
                             "good": [
                               {
-                                "value": "検索を作り直すことを決めた"
+                                "value": "2026-04-01 定例"
                               }
                             ]
                           }
@@ -257,15 +244,30 @@
                     },
                     {
                       "id": "related-fields-exact",
-                      "rule": "related_fields には、rule が読むほかの値の位置を過不足なく書く。位置は、インスタンスの JSON Pointer（例 /start）で書く。Concrete の位置（/properties/start）ではない",
-                      "why": "変更点で判定し直す rule を、漏れなく、多すぎずに選ぶため",
-                      "check": "rule の文が読むほかの値の位置が、related_fields に過不足なく、インスタンスの JSON Pointer（/properties/start のような Concrete の位置でなく /start）で入っているか",
+                      "rule": "related_fields には、rule が読むほかの値の位置を過不足なく書く。ルートからの位置は /start、配列の要素の中の兄弟は 1/start のような相対 JSON Pointer で書く。Concrete の位置（/properties/start）は書かない。rule は、直す欄に置く",
+                      "why": "変更点で判定し直す rule を、漏れなく、多すぎずに選ぶため。位置が違うと、読むべき値が変わっても判定が引き継がれる",
                       "related_fields": [],
                       "bad": [
                         {
                           "value": {
                             "rule": "終わりの日は始まりの日より後にする",
                             "related_fields": []
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "終わりの日は始まりの日より後にする",
+                            "related_fields": [
+                              "/properties/start"
+                            ]
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "明細の終わりの日は、同じ明細の始まりの日より後にする",
+                            "related_fields": [
+                              "/items/0/start"
+                            ]
                           }
                         }
                       ],
@@ -275,6 +277,14 @@
                             "rule": "終わりの日は始まりの日より後にする",
                             "related_fields": [
                               "/start"
+                            ]
+                          }
+                        },
+                        {
+                          "value": {
+                            "rule": "明細の終わりの日は、同じ明細の始まりの日より後にする",
+                            "related_fields": [
+                              "1/start"
                             ]
                           }
                         }
@@ -530,7 +540,7 @@
       "$ref": "https://json-schema.org/draft/2020-12/schema"
     },
     {
-      "$ref": "urn:semantic-agent-schema:vocabulary:v1"
+      "$ref": "urn:semantic-agent-schema:vocabulary:v2"
     },
     {
       "$ref": "#/$defs/keywords"
@@ -542,7 +552,7 @@
       "$ref": "#/$defs/shape"
     },
     {
-      "description": "Concrete のルートには、$schema ・ $id ・ required ・ properties ・ x-prompt の5つを書く。足りない項目を足す。x-prompt は、Concrete のルートの値を何として読み、どう書くかを meaning ・ when ・ rules で書く",
+      "description": "Concrete のルートには、$schema ・ $id ・ required ・ properties ・ x-prompt の5つを書く。足りない項目を足す。x-prompt は、Concrete のルートの値を何として読み、どう書くかを meaning ・ rules で書く",
       "required": [
         "$schema",
         "$id",
@@ -555,7 +565,7 @@
   "type": "object",
   "properties": {
     "$schema": {
-      "const": "urn:semantic-agent-schema:abstract:v1"
+      "const": "urn:semantic-agent-schema:abstract:v2"
     },
     "$id": {
       "type": "string",
@@ -580,6 +590,36 @@
             "const": {
               "type": "string"
             }
+          }
+        }
+      }
+    },
+    "x-prompt": {
+      "properties": {
+        "meaning": {
+          "x-prompt": {
+            "meaning": "Concrete のルートの x-prompt の meaning の欄。Concrete 全体が何の文書で、誰が何に使うか",
+            "rules": [
+              {
+                "id": "root-meaning-document",
+                "rule": "ルートの meaning は、何の文書で、誰が何に使うかを書く",
+                "why": "文書の名前だけだと、読む人と AI が、その文書を何のために読み書きするかを決められず、値の意味の取り違えにつながる",
+                "related_fields": [],
+                "bad": [
+                  {
+                    "value": "計画"
+                  },
+                  {
+                    "value": "部署の今期の計画"
+                  }
+                ],
+                "good": [
+                  {
+                    "value": "部署の定例で合意した今期の計画。部署の全員が、一覧で題名を見て選ぶ"
+                  }
+                ]
+              }
+            ]
           }
         }
       }

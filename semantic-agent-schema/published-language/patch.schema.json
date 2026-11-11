@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:semantic-agent-schema:patch:v1",
+  "$id": "urn:semantic-agent-schema:patch:v2",
   "title": "JSON Patch",
   "description": "AI が渡す JSON Patch（RFC 6902）。JSON ドキュメントに適用する operation の並び。",
   "type": "array",
@@ -23,7 +23,6 @@
         ],
         "x-prompt": {
           "meaning": "operation の種類。add ・ remove ・ replace ・ move ・ copy ・ test",
-          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
       },
@@ -31,7 +30,6 @@
         "$ref": "#/$defs/pointer",
         "x-prompt": {
           "meaning": "operation を当てる位置",
-          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
       },
@@ -39,14 +37,12 @@
         "$ref": "#/$defs/pointer",
         "x-prompt": {
           "meaning": "move と copy で、値を取り出す位置",
-          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
       },
       "value": {
         "x-prompt": {
           "meaning": "add ・ replace ・ test で使う値。JSON の値ならなんでもよい",
-          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
       },
@@ -56,7 +52,6 @@
         "minLength": 1,
         "x-prompt": {
           "meaning": "値を変える operation（add ・ remove ・ replace ・ move ・ copy）の理由。なぜこの位置を変えるか",
-          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
       }
@@ -127,14 +122,12 @@
       "pattern": "^(/([^~/]|~[01])*)*$",
       "x-prompt": {
         "meaning": "JSON Pointer（RFC 6901）。ドキュメントの中の位置",
-        "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
         "rules": []
       }
     }
   },
   "x-prompt": {
     "meaning": "AI が渡す JSON Patch（RFC 6902）。JSON ドキュメントに適用する operation の並び",
-    "when": "ドキュメントを更新する内容を、update --patch で渡すとき",
     "rules": []
   }
 }

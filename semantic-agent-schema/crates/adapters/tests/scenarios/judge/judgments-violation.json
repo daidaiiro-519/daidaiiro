@@ -19,7 +19,7 @@
         "--schemas",
         "schemas",
         "--judgments",
-        "{\"hash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"ok\", \"reason\": \"r\"}]}"
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"ok\", \"reason\": \"r\"}]}"
       ],
       "exit": 1,
       "events": [
@@ -27,10 +27,10 @@
           "/event": "rejected",
           "/code": "schema_violation",
           "/instanceLocation": "/judgments/0/verdict",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v1#/properties/judgments/items/properties/verdict/enum",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum",
           "/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<違反を直した judgments>'",
           "/instruction": {
-            "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v1#/properties/judgments/items/properties/verdict/enum に合うように直す"
+            "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum に合うように直す"
           }
         }
       ]
@@ -42,7 +42,7 @@
         "--schemas",
         "schemas",
         "--judgments",
-        "{\"hash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"not-judged\", \"reason\": \"r\"}]}"
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"not-judged\", \"reason\": \"r\"}]}"
       ],
       "exit": 1,
       "events": [
@@ -50,10 +50,10 @@
           "/event": "rejected",
           "/code": "schema_violation",
           "/instanceLocation": "/judgments/0/verdict",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v1#/properties/judgments/items/properties/verdict/enum",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum",
           "/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<違反を直した judgments>'",
           "/instruction": {
-            "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v1#/properties/judgments/items/properties/verdict/enum に合うように直す"
+            "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum に合うように直す"
           }
         }
       ]
@@ -72,7 +72,7 @@
         {
           "/event": "rejected",
           "/code": "schema_violation",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v1#/required"
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v2#/required"
         }
       ]
     },
@@ -114,7 +114,7 @@
               "判定する組（rule と位置の組）は 2 件ある。",
               "## `end-after-start`\n",
               "- 対象の位置（1 件）:\n  - `/end`\n",
-              "## `title-short`\n",
+              "## `title-what`\n",
               "- 対象の位置（1 件）:\n  - `/title`\n"
             ]
           }

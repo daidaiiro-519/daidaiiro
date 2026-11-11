@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:semantic-agent-schema:event:v1",
+  "$id": "urn:semantic-agent-schema:event:v2",
   "title": "イベント",
   "description": "コマンドが返す JSON の1行。読むのは AI。イベント（event）は、ユースケースで起きたことの過去形で、event の値でどの形かが決まる。",
   "oneOf": [
@@ -54,7 +54,6 @@
       "pattern": "^(/([^~/]|~[01])*)*$",
       "x-prompt": {
         "meaning": "instance location を表す JSON Pointer（RFC 6901）",
-        "when": "ドキュメントの中の位置を書くとき",
         "rules": []
       }
     },
@@ -64,7 +63,6 @@
       "pattern": "^sha256:[0-9a-f]{64}$",
       "x-prompt": {
         "meaning": "内容のバイト列から決まる値。sha256: に16進64文字を続ける",
-        "when": "内容のハッシュを書くとき",
         "rules": []
       }
     },
@@ -81,17 +79,15 @@
           "const": "generation_requested"
         },
         "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v1",
+          "$ref": "urn:semantic-agent-schema:prompt:v2",
           "x-prompt": {
             "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "when": "作成の prompt を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "作成の prompt を返したことを表すイベント",
-        "when": "作成の prompt を返すとき",
         "rules": []
       }
     },
@@ -113,14 +109,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
-            "when": "更新の依頼を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "更新の依頼を返したことを表すイベント",
-        "when": "更新の依頼を返すとき",
         "rules": []
       }
     },
@@ -145,7 +139,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -153,7 +146,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "対象の JSON ドキュメントの path",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -162,7 +154,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -171,7 +162,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "書いた後の内容のハッシュ",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -181,7 +171,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "判定の依頼 が続くことを伝える、AI への指示の文",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -191,14 +180,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
-            "when": "作成で JSON ドキュメントを書いたとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "作成で JSON ドキュメントを書いたことを表すイベント",
-        "when": "作成で JSON ドキュメントを書いたとき",
         "rules": []
       }
     },
@@ -223,7 +210,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -231,7 +217,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "対象の JSON ドキュメントの path",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -240,7 +225,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -249,7 +233,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "書いた後の内容のハッシュ",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -259,7 +242,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "判定の依頼 が続くことを伝える、AI への指示の文",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         },
@@ -269,14 +251,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
-            "when": "更新で JSON ドキュメントを書いたとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "更新で JSON ドキュメントを書いたことを表すイベント",
-        "when": "更新で JSON ドキュメントを書いたとき",
         "rules": []
       }
     },
@@ -303,7 +283,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -311,7 +290,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "対象の JSON ドキュメントの path",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -320,7 +298,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -328,7 +305,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "検証または判定した時点の内容のハッシュ",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -348,7 +324,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "満たすと確かめた judgment の件数",
-                "when": "機械的な検証の結果を返すとき",
                 "rules": []
               }
             },
@@ -357,7 +332,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "違反した judgment の件数",
-                "when": "機械的な検証の結果を返すとき",
                 "rules": []
               }
             },
@@ -366,7 +340,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "確かめられなかった judgment の件数",
-                "when": "機械的な検証の結果を返すとき",
                 "rules": []
               }
             },
@@ -375,14 +348,12 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "まだ判定していない judgment の件数",
-                "when": "機械的な検証の結果を返すとき",
                 "rules": []
               }
             }
           },
           "x-prompt": {
             "meaning": "verdict ごとの judgment の件数。満たしたとするのは verified だけ",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -399,7 +370,6 @@
                 ],
                 "x-prompt": {
                   "meaning": "判定の結果。満たしたのは verified だけ。まだ判定していない組（not-judged）は、validated の judgments に出ない",
-                  "when": "機械的な検証の結果を返すとき",
                   "rules": []
                 }
               }
@@ -407,7 +377,6 @@
           },
           "x-prompt": {
             "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果。まだ判定していない組は出ない",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -417,7 +386,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI への指示の文。violated の judgment があるときは直し方、violated が無く not-judged があるときは意味的な検証の依頼",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         },
@@ -427,7 +395,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
-            "when": "機械的な検証の結果を返すとき",
             "rules": []
           }
         }
@@ -488,7 +455,6 @@
       },
       "x-prompt": {
         "meaning": "検証した結果を表すイベント。JSON ドキュメント1つの結果。まだ判定していない組は、judgments に出さず、counts の not-judged の件数にする",
-        "when": "機械的な検証の結果を返すとき",
         "rules": []
       }
     },
@@ -511,7 +477,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
-            "when": "判定の依頼を返すとき",
             "rules": []
           }
         },
@@ -531,7 +496,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "満たすと確かめた judgment の件数",
-                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -540,7 +504,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "違反した judgment の件数",
-                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -549,7 +512,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "確かめられなかった judgment の件数",
-                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             },
@@ -558,21 +520,18 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "まだ判定していない judgment の件数",
-                "when": "判定の依頼 を返すとき",
                 "rules": []
               }
             }
           },
           "x-prompt": {
             "meaning": "verdict ごとの judgment の件数。満たしたとするのは verified だけ",
-            "when": "判定の依頼 を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "判定の依頼 を返したことを表すイベント。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment の件数",
-        "when": "判定の依頼を返すとき",
         "rules": []
       }
     },
@@ -599,7 +558,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -607,7 +565,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "対象の JSON ドキュメントの path",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -616,7 +573,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -624,7 +580,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "検証または判定した時点の内容のハッシュ",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -644,7 +599,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "満たすと確かめた judgment の件数",
-                "when": "判定の response を受け取って記録したとき",
                 "rules": []
               }
             },
@@ -653,7 +607,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "違反した judgment の件数",
-                "when": "判定の response を受け取って記録したとき",
                 "rules": []
               }
             },
@@ -662,7 +615,6 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "確かめられなかった judgment の件数",
-                "when": "判定の response を受け取って記録したとき",
                 "rules": []
               }
             },
@@ -671,14 +623,12 @@
               "minimum": 0,
               "x-prompt": {
                 "meaning": "まだ判定していない judgment の件数",
-                "when": "判定の response を受け取って記録したとき",
                 "rules": []
               }
             }
           },
           "x-prompt": {
             "meaning": "verdict ごとの judgment の件数。満たしたとするのは verified だけ",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -689,7 +639,6 @@
           },
           "x-prompt": {
             "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -699,7 +648,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "violated の judgment があるときの、AI への直し方の文",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         },
@@ -709,7 +657,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
-            "when": "判定の response を受け取って記録したとき",
             "rules": []
           }
         }
@@ -749,7 +696,6 @@
       },
       "x-prompt": {
         "meaning": "判定の response を検証し、judgment と JSON ドキュメントを操作の記録に追記したことを表すイベント。JSON ドキュメント1つの結果",
-        "when": "判定の response を受け取って記録したとき",
         "rules": []
       }
     },
@@ -769,7 +715,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "判定した rule の id",
-            "when": "判定の結果を書くとき",
             "rules": []
           }
         },
@@ -777,7 +722,6 @@
           "$ref": "#/$defs/pointer",
           "x-prompt": {
             "meaning": "判定した値の instance location",
-            "when": "判定の結果を書くとき",
             "rules": []
           }
         },
@@ -790,7 +734,6 @@
           ],
           "x-prompt": {
             "meaning": "判定の結果。満たしたのは verified だけ",
-            "when": "判定の結果を書くとき",
             "rules": []
           }
         },
@@ -801,22 +744,19 @@
           ],
           "x-prompt": {
             "meaning": "判定した者。machine は機械的な検証、ai は AI の判定",
-            "when": "判定の結果を書くとき",
             "rules": []
           }
         },
         "reason": {
           "type": "string",
           "x-prompt": {
-            "meaning": "verdict の理由。rule の check に照らして書く",
-            "when": "判定の結果を書くとき",
+            "meaning": "verdict の理由。値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "1つの rule と1つの instance location の組の結果",
-        "when": "判定の結果を書くとき",
         "rules": []
       }
     },
@@ -838,7 +778,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "描いたインスタンスの path",
-            "when": "HTML を書き出したとき",
             "rules": []
           }
         },
@@ -847,14 +786,12 @@
           "type": "string",
           "x-prompt": {
             "meaning": "書き出した HTML の path",
-            "when": "HTML を書き出したとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "インスタンスを HTML にして書き出したことを表すイベント。インスタンス1つにつき1つ",
-        "when": "HTML を書き出したとき",
         "rules": []
       }
     },
@@ -871,17 +808,15 @@
           "const": "search_requested"
         },
         "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v1",
+          "$ref": "urn:semantic-agent-schema:prompt:v2",
           "x-prompt": {
             "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "when": "問いで探す prompt を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "問いで探す prompt を返したことを表すイベント",
-        "when": "問いで探す prompt を返すとき",
         "rules": []
       }
     },
@@ -906,7 +841,6 @@
           },
           "x-prompt": {
             "meaning": "探した範囲の JSON ドキュメントの path の並び",
-            "when": "探して見つけた結果を返すとき",
             "rules": []
           }
         },
@@ -925,7 +859,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "見つけた instance location を持つ JSON ドキュメントの path",
-                  "when": "探して見つけた結果を返すとき",
                   "rules": []
                 }
               },
@@ -933,7 +866,6 @@
                 "$ref": "#/$defs/hash",
                 "x-prompt": {
                   "meaning": "見つけた時点の JSON ドキュメントの内容のハッシュ",
-                  "when": "探して見つけた結果を返すとき",
                   "rules": []
                 }
               },
@@ -941,7 +873,6 @@
                 "$ref": "#/$defs/pointer",
                 "x-prompt": {
                   "meaning": "問いや条件に合う instance location",
-                  "when": "探して見つけた結果を返すとき",
                   "rules": []
                 }
               },
@@ -949,7 +880,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "合う理由",
-                  "when": "探して見つけた結果を返すとき",
                   "rules": []
                 }
               }
@@ -957,14 +887,12 @@
           },
           "x-prompt": {
             "meaning": "見つけた instance location の並び。出どころの path と内容のハッシュ、理由を持つ",
-            "when": "探して見つけた結果を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "範囲の中だけを探し、条件か matches で見つけた instance location を返したことを表すイベント",
-        "when": "探して見つけた結果を返すとき",
         "rules": []
       }
     },
@@ -992,7 +920,6 @@
           ],
           "x-prompt": {
             "meaning": "操作のコマンド。--operation <command>:<id> の command",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1001,7 +928,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1009,7 +935,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "対象の JSON ドキュメントの path",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1018,7 +943,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "操作の時刻。UTC で RFC 3339 の形",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1026,7 +950,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1034,7 +957,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "操作の前の内容のハッシュ",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1042,7 +964,6 @@
           "$ref": "#/$defs/hash",
           "x-prompt": {
             "meaning": "操作の後の内容のハッシュ",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1054,7 +975,6 @@
           ],
           "x-prompt": {
             "meaning": "検証の記録の種類。機械的な検証か、判定の記録か",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1072,7 +992,6 @@
                 "$ref": "#/$defs/pointer",
                 "x-prompt": {
                   "meaning": "変えた値の instance location",
-                  "when": "操作の記録の1件を返すとき",
                   "rules": []
                 }
               },
@@ -1084,7 +1003,6 @@
                 ],
                 "x-prompt": {
                   "meaning": "変更の種類。値が増えた ・ 減った ・ 変わったのどれか",
-                  "when": "操作の記録の1件を返すとき",
                   "rules": []
                 }
               },
@@ -1093,7 +1011,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "変える前の値。JSON の文字列",
-                  "when": "操作の記録の1件を返すとき",
                   "rules": []
                 }
               },
@@ -1102,7 +1019,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "変えた後の値。JSON の文字列",
-                  "when": "操作の記録の1件を返すとき",
                   "rules": []
                 }
               }
@@ -1110,7 +1026,6 @@
           },
           "x-prompt": {
             "meaning": "書く操作で変えた値の並び。1件が instance location ごとの前後の値",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         },
@@ -1121,14 +1036,12 @@
           },
           "x-prompt": {
             "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果",
-            "when": "操作の記録の1件を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "操作の記録の1件を返したことを表すイベント。--operation で1件を指したときは、書く操作なら changes、検証なら judgments も持つ",
-        "when": "操作の記録の1件を返すとき",
         "rules": []
       }
     },
@@ -1159,7 +1072,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "コマンドの名前。semantic を含めて書く",
-                  "when": "コマンドと引数の一覧を返すとき",
                   "rules": []
                 }
               },
@@ -1167,7 +1079,6 @@
                 "type": "string",
                 "x-prompt": {
                   "meaning": "コマンドまたは引数の説明",
-                  "when": "コマンドと引数の一覧を返すとき",
                   "rules": []
                 }
               },
@@ -1187,7 +1098,6 @@
                       "type": "string",
                       "x-prompt": {
                         "meaning": "引数の書き方。<path>... か --名前",
-                        "when": "コマンドと引数の一覧を返すとき",
                         "rules": []
                       }
                     },
@@ -1195,7 +1105,6 @@
                       "type": "string",
                       "x-prompt": {
                         "meaning": "コマンドまたは引数の説明",
-                        "when": "コマンドと引数の一覧を返すとき",
                         "rules": []
                       }
                     },
@@ -1203,7 +1112,6 @@
                       "type": "boolean",
                       "x-prompt": {
                         "meaning": "引数が必須かどうか",
-                        "when": "コマンドと引数の一覧を返すとき",
                         "rules": []
                       }
                     }
@@ -1211,7 +1119,6 @@
                 },
                 "x-prompt": {
                   "meaning": "コマンドが受け取る引数の並び",
-                  "when": "コマンドと引数の一覧を返すとき",
                   "rules": []
                 }
               }
@@ -1219,14 +1126,12 @@
           },
           "x-prompt": {
             "meaning": "コマンドの一覧。1件が、コマンドの名前と説明と引数の並び",
-            "when": "コマンドと引数の一覧を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "コマンドと引数の一覧を返したことを表すイベント。説明は arguments のスキーマの description から作る",
-        "when": "コマンドと引数の一覧を返すとき",
         "rules": []
       }
     },
@@ -1247,7 +1152,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "実行ファイルの名前",
-            "when": "実行ファイルの版を返すとき",
             "rules": []
           }
         },
@@ -1255,14 +1159,12 @@
           "type": "string",
           "x-prompt": {
             "meaning": "実行ファイルの版。Cargo のワークスペースの version",
-            "when": "実行ファイルの版を返すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "実行ファイルの名前と版を返したことを表すイベント",
-        "when": "実行ファイルの版を返すとき",
         "rules": []
       }
     },
@@ -1282,10 +1184,9 @@
           "const": "rejected"
         },
         "code": {
-          "$ref": "urn:semantic-agent-schema:error-code:v1",
+          "$ref": "urn:semantic-agent-schema:error-code:v2",
           "x-prompt": {
             "meaning": "拒否の理由を表す code。値は error-code スキーマが持つ",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1293,7 +1194,6 @@
           "$ref": "#/$defs/pointer",
           "x-prompt": {
             "meaning": "違反した値の instance location。ルートは空の文字列",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1301,7 +1201,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "違反したキーワードの絶対の位置",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1309,7 +1208,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "違反の内容の文",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1318,7 +1216,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "違反を直す方法の文。AI は、この文に従う",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1327,7 +1224,6 @@
           "type": "string",
           "x-prompt": {
             "meaning": "AI が次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         },
@@ -1337,27 +1233,23 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "テンプレートの違反で、テンプレートのファイルの中の行",
-            "when": "違反を伝えるとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "違反を伝えるイベント。理由は code。AI は instruction に従い、next を実行する",
-        "when": "違反を伝えるとき",
         "rules": []
       }
     }
   },
   "x-prompt": {
     "meaning": "イベント（event）。コマンドが返す JSON の1行で、ユースケースで起きたことを過去形で表す。作成 ・ 更新 ・ 検証 ・ 判定 ・ 描画 ・ 検索の結果、依頼、拒否のどれか",
-    "when": "コマンドが結果を AI に返すとき",
     "rules": [
       {
         "id": "event-name-past",
         "rule": "event の値は、起きたことを表す過去形の名前にする",
         "why": "AI が event の値だけで、何が起きたかを取り違えないため",
-        "check": "この event の値は、起きたことを表す過去形か",
         "related_fields": [],
         "bad": [
           {

@@ -139,7 +139,6 @@ fn field_of(field: &str, prompt: &Value) -> Value {
     json!({
         "field": field,
         "meaning": prompt["meaning"].as_str().unwrap_or_default(),
-        "when": prompt["when"].as_str().unwrap_or_default(),
     })
 }
 
@@ -164,7 +163,6 @@ fn rules_of(field: &str, prompt: &Value) -> Vec<Value> {
                 "field": field,
                 "id": rule["id"],
                 "rule": rule["rule"],
-                "check": rule["check"],
                 "why": rule["why"],
                 "good": examples(&rule["good"]),
                 "bad": examples(&rule["bad"]),
@@ -179,10 +177,10 @@ mod tests {
     use crate::use_cases::rendering::tokens::resolve_tokens;
 
     const SCHEMA: &str = r#"{
-  "x-prompt": {"meaning": "デザインシステムとは", "when": "いつ", "rules": [{"id": "r1", "rule": "規則", "why": "理由", "check": "確認", "good": [{"value": "良"}], "bad": []}]},
+  "x-prompt": {"meaning": "デザインシステムとは", "rules": [{"id": "r1", "rule": "規則", "why": "理由", "good": [{"value": "良"}], "bad": [{"value": "悪"}]}]},
   "properties": {
-    "templates": {"x-prompt": {"meaning": "テンプレート", "when": "いつ", "rules": []}},
-    "name": {"x-prompt": {"meaning": "名前", "when": "いつ", "rules": []}}
+    "templates": {"x-prompt": {"meaning": "テンプレート", "rules": []}},
+    "name": {"x-prompt": {"meaning": "名前", "rules": []}}
   }
 }"#;
 
@@ -259,7 +257,7 @@ mod tests {
         let value = catalog();
         assert_eq!(
             value["rules"],
-            json!([{"field": "（全体）", "id": "r1", "rule": "規則", "check": "確認", "why": "理由", "good": ["良"], "bad": []}])
+            json!([{"field": "（全体）", "id": "r1", "rule": "規則", "why": "理由", "good": ["良"], "bad": ["悪"]}])
         );
     }
 }

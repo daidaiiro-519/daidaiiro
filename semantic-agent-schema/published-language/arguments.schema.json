@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:semantic-agent-schema:arguments:v1",
+  "$id": "urn:semantic-agent-schema:arguments:v2",
   "title": "引数",
   "description": "コマンドごとの引数の JSON の形。pflag で読んだ引数をこの形にして検証する。semantic <ユースケース> は意味的な操作（prompt を返す）、semantic の無い <ユースケース> は機械的な操作（AI が作ったものを受け取って検証する）。",
   "type": "object",
@@ -23,7 +23,6 @@
       ],
       "x-prompt": {
         "meaning": "実行するコマンドの種類",
-        "when": "コマンドを実行するとき",
         "rules": []
       }
     }
@@ -189,7 +188,6 @@
       "pattern": "^([^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(/([^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*$",
       "x-prompt": {
         "meaning": "working tree の top-level directory からの相対のパス",
-        "when": "ドキュメントやディレクトリの場所を引数に書くとき",
         "rules": []
       }
     },
@@ -208,14 +206,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。semantic-create と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -228,7 +224,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -242,7 +237,6 @@
           "description": "作る JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "作る JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -252,14 +246,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "作る JSON ドキュメントが従う Concrete の $id",
-            "when": "作る JSON ドキュメントが従う Concrete を指すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "作成の prompt を依頼するコマンドの引数",
-        "when": "semantic create を実行して、作る JSON ドキュメントの prompt を依頼するとき",
         "rules": []
       }
     },
@@ -278,14 +270,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。create と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -298,7 +288,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -312,7 +301,6 @@
           "description": "作る JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "作る JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -322,7 +310,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "JSON ドキュメントの文字列。- なら標準入力から読む",
-            "when": "AI が作った JSON ドキュメントを渡すとき",
             "rules": []
           }
         },
@@ -332,14 +319,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "このドキュメントを作る理由。ルートを含むすべての位置の変更に付く",
-            "when": "AI が作った JSON ドキュメントを渡すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "AI が作った JSON ドキュメントを受け取って作るコマンドの引数",
-        "when": "create を実行して、AI が作った JSON ドキュメントを書くとき",
         "rules": []
       }
     },
@@ -357,14 +342,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。semantic-update と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -377,7 +360,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -391,14 +373,12 @@
           "description": "更新する JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "更新する JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "更新の prompt を依頼するコマンドの引数",
-        "when": "semantic update を実行して、更新の prompt を依頼するとき",
         "rules": []
       }
     },
@@ -416,14 +396,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。update と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -436,7 +414,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -450,7 +427,6 @@
           "description": "更新する JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "更新する JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -460,14 +436,12 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "JSON Patch の文字列。- なら標準入力から読む",
-            "when": "AI が作った JSON Patch を渡すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "AI が作った JSON Patch を受け取って更新するコマンドの引数",
-        "when": "update を実行して、AI が作った JSON Patch を当てるとき",
         "rules": []
       }
     },
@@ -485,14 +459,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。semantic-validate と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -505,7 +477,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -519,14 +490,12 @@
           "description": "判定する JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "判定する JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "判定の prompt を依頼するコマンドの引数",
-        "when": "semantic validate を実行して、判定の prompt を依頼するとき",
         "rules": []
       }
     },
@@ -543,14 +512,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。validate と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -563,7 +530,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -576,7 +542,6 @@
           "description": "検証する JSON ドキュメントの path（--judgments のときは1つ）",
           "x-prompt": {
             "meaning": "検証する JSON ドキュメントの path。--judgments のときは1つ",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -586,7 +551,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "判定の response の文字列。- なら標準入力から読む",
-            "when": "AI が判定した judgments を渡すとき",
             "rules": []
           }
         }
@@ -604,7 +568,6 @@
                 "maxItems": 1,
                 "x-prompt": {
                   "meaning": "--judgments を渡すときは、判定する JSON ドキュメントを1つに絞る",
-                  "when": "--judgments を渡すとき",
                   "rules": []
                 }
               }
@@ -614,7 +577,6 @@
       ],
       "x-prompt": {
         "meaning": "機械的な検証、または AI が判定した judgments を受け取って記録するコマンドの引数",
-        "when": "validate を実行して、検証するとき、または判定を記録するとき",
         "rules": []
       }
     },
@@ -629,7 +591,6 @@
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。log と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -641,7 +602,6 @@
           "description": "絞る path（無ければすべて）",
           "x-prompt": {
             "meaning": "絞る path。無ければすべて",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -651,7 +611,6 @@
           "minimum": 1,
           "x-prompt": {
             "meaning": "返す件数の上限",
-            "when": "返す件数を絞るとき",
             "rules": []
           }
         },
@@ -661,7 +620,6 @@
           "pattern": "^(create|update|validate):[1-9][0-9]*$",
           "x-prompt": {
             "meaning": "<command>:<id> の形で、操作の記録の1件を指す",
-            "when": "操作の記録の1件を見るとき",
             "rules": []
           }
         }
@@ -678,7 +636,6 @@
             "maxItems": 0,
             "x-prompt": {
               "meaning": "--operation で1件を指すときは、path を渡さない",
-              "when": "--operation で1件を指すとき",
               "rules": []
             }
           }
@@ -691,7 +648,6 @@
       },
       "x-prompt": {
         "meaning": "操作の記録を新しい順に返すコマンドの引数",
-        "when": "log を実行して、操作の記録を見るとき",
         "rules": []
       }
     },
@@ -709,14 +665,12 @@
         "semantic": {
           "x-prompt": {
             "meaning": "semantic <ユースケース> のとき true",
-            "when": "意味的な操作として prompt を依頼するとき",
             "rules": []
           }
         },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。semantic-search と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -729,7 +683,6 @@
           "description": "範囲の JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "範囲の JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -739,14 +692,12 @@
           "description": "検索の問い",
           "x-prompt": {
             "meaning": "検索の問い",
-            "when": "問いで探すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "問いで探す prompt を依頼するコマンドの引数",
-        "when": "semantic search を実行して、問いで探す prompt を依頼するとき",
         "rules": []
       }
     },
@@ -762,7 +713,6 @@
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。search と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -775,7 +725,6 @@
           "description": "範囲の JSON ドキュメントの path",
           "x-prompt": {
             "meaning": "範囲の JSON ドキュメントの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -796,7 +745,6 @@
                 "description": "条件の instance location",
                 "x-prompt": {
                   "meaning": "条件の instance location",
-                  "when": "条件の位置を書くとき",
                   "rules": []
                 }
               },
@@ -804,7 +752,6 @@
                 "description": "条件の値（JSON）",
                 "x-prompt": {
                   "meaning": "条件の値（JSON）",
-                  "when": "条件の値を書くとき",
                   "rules": []
                 }
               }
@@ -813,7 +760,6 @@
           "description": "<JSON Pointer>=<JSON>。その instance location の値が JSON と同じもの（繰り返せる。すべてを満たすもの）",
           "x-prompt": {
             "meaning": "<JSON Pointer>=<JSON> の条件。繰り返して複数渡せる。すべてを満たすものを探す",
-            "when": "条件で探すとき",
             "rules": []
           }
         },
@@ -823,7 +769,6 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "AI が問いで探した matches の文字列。- なら標準入力から読む",
-            "when": "AI が見つけた matches を渡すとき",
             "rules": []
           }
         }
@@ -842,7 +787,6 @@
       ],
       "x-prompt": {
         "meaning": "条件で探す、または AI が問いで探した matches を受け取るコマンドの引数",
-        "when": "search を実行して、条件で探すとき、または見つけた matches を渡すとき",
         "rules": []
       }
     },
@@ -861,7 +805,6 @@
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。render と書く",
-            "when": "コマンドを実行するとき",
             "rules": []
           }
         },
@@ -874,7 +817,6 @@
           "description": "描くインスタンスの path",
           "x-prompt": {
             "meaning": "描くインスタンスの path",
-            "when": "対象の JSON ドキュメントを指すとき",
             "rules": []
           }
         },
@@ -887,7 +829,6 @@
           "description": "Concrete を探すディレクトリ（繰り返せる）",
           "x-prompt": {
             "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "when": "Concrete を持つディレクトリを渡すとき",
             "rules": []
           }
         },
@@ -896,7 +837,6 @@
           "description": "デザインシステムの path",
           "x-prompt": {
             "meaning": "デザインシステムの path",
-            "when": "描画に使うデザインシステムを指すとき",
             "rules": []
           }
         },
@@ -905,21 +845,18 @@
           "description": "HTML を書き出すディレクトリ",
           "x-prompt": {
             "meaning": "HTML を書き出すディレクトリ",
-            "when": "HTML の書き出し先を指すとき",
             "rules": []
           }
         }
       },
       "x-prompt": {
         "meaning": "インスタンスをデザインシステムで HTML にするコマンドの引数",
-        "when": "render を実行して、インスタンスを HTML に描くとき",
         "rules": []
       }
     }
   },
   "x-prompt": {
     "meaning": "semantic-agent-schema のコマンド行を JSON にした引数。command と semantic の組で、どのコマンドの形かが決まる",
-    "when": "コマンドを実行する前に、引数をこのスキーマで検証するとき",
     "rules": []
   }
 }

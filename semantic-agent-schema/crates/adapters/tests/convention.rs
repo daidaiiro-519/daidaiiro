@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 const BRANCH: &str = "urn:test:branch:v1";
 
 fn rule(id: &str, related: &[&str]) -> Value {
-    json!({"id": id, "rule": "r", "why": "w", "check": "c",
-        "related_fields": related, "bad": [], "good": [{"value": "x"}]})
+    json!({"id": id, "rule": "r", "why": "w",
+        "related_fields": related, "bad": [{"value": "z"}], "good": [{"value": "x"}]})
 }
 
 fn prompt(rules: Vec<Value>) -> Value {
-    json!({"meaning": "m", "when": "w", "rules": rules})
+    json!({"meaning": "m", "rules": rules})
 }
 
 /// kind が a なら then の ra、b なら else の rb が当たる。名前が日本語の property の rule も持つ。

@@ -9,6 +9,7 @@ use crate::support::ids;
 use crate::values::hash::ContentHash;
 use crate::values::pointer::Pointer;
 use crate::values::prompt_pair::PromptPair;
+use crate::values::related_field::RelatedField;
 use crate::values::rule::Rule;
 use crate::values::schema_definition::SchemaDefinition;
 
@@ -57,7 +58,7 @@ impl RulePair {
 /// 守る不変条件は、rule の id が重ならないこと。参照先の定義（`SchemaDefinition`）の rule も同じ集まりに入れる。
 ///
 /// 範囲の決め。読む rule の形は vocabulary の `x-prompt.rules` の要素（id ・ related_fields ・ bad ・ good の
-/// related）までで、文面（rule ・ why ・ check）は読まない。文面の形は、スキーマの検査（vocabulary）が見る。
+/// related）までで、文面（rule ・ why）は読まない。文面の形は、スキーマの検査（vocabulary）が見る。
 ///
 /// 内容のハッシュ（`digest`）は、判定の対象が「尋ねた内容」を識別するために使う。具体スキーマ全体と、参照先の定義の全部
 /// （推移的）を、`$id` の昇順に、正規化して連結したもののハッシュである。サブスキーマ単位には狭めない。
@@ -483,7 +484,7 @@ fn read_related_fields(
     related_at: &Pointer,
     rule: &Value,
     problems: &mut Vec<Problem>,
-) -> Option<Vec<Pointer>> {
+) -> Option<Vec<RelatedField>> {
     let Some(fields) = rule.get("related_fields").and_then(Value::as_array) else {
         problems.push(Problem::new(
             related_at.clone(),
@@ -493,12 +494,12 @@ fn read_related_fields(
         ));
         return None;
     };
-    let parsed: Result<Vec<Pointer>, &Value> = fields
+    let parsed: Result<Vec<RelatedField>, &Value> = fields
         .iter()
         .map(|field| {
             field
                 .as_str()
-                .and_then(|text| Pointer::new(text).ok())
+                .and_then(|text| RelatedField::new(text).ok())
                 .ok_or(field)
         })
         .collect();
@@ -507,8 +508,8 @@ fn read_related_fields(
             problems.push(Problem::new(
                 related_at.clone(),
                 place,
-                format!("{place} の related_fields に、JSON Pointer でない値 {field} がある"),
-                "related_fields を、インスタンスの JSON Pointer（例 /start）の文字列にする",
+                format!("{place} の related_fields に、JSON Pointer でも相対 JSON Pointer でもない値 {field} がある"),
+                "related_fields を、インスタンスの JSON Pointer（例 /start）か、相対 JSON Pointer（例 1/start）の文字列にする",
             ));
         })
         .ok()
@@ -573,7 +574,7 @@ mod tests {
 
     #[test]
     fn rule_の_id_の重なりの表() {
-        let shared = json!({"$id": "urn:test:shared:v1", "x-prompt": {"meaning": "m", "when": "w",
+        let shared = json!({"$id": "urn:test:shared:v1", "x-prompt": {"meaning": "m",
             "rules": [rule("s", &[], &[])]}});
         let cases = [
             (
@@ -651,6 +652,20 @@ mod tests {
                 bad_pointer,
                 vec![],
                 false,
+            ),
+            (
+                "related_fields が末尾 # の相対 JSON Pointer",
+                json!({"$schema": ids::ABSTRACT, "$id": ID,
+                    "x-prompt": {"rules": [{"id": "a", "related_fields": ["1#"]}]}}),
+                vec![],
+                false,
+            ),
+            (
+                "related_fields が相対 JSON Pointer",
+                json!({"$schema": ids::ABSTRACT, "$id": ID,
+                    "x-prompt": {"rules": [{"id": "a", "related_fields": ["1/start"]}]}}),
+                vec![],
+                true,
             ),
             ("$id が無い", no_schema_id, vec![], false),
         ];
@@ -782,7 +797,7 @@ mod tests {
     #[test]
     fn 参照先の定義の位置の組も_定義を渡せば作る() {
         let shared = json!({"$id": "urn:test:shared:v1",
-            "properties": {"city": {"x-prompt": {"meaning": "m", "when": "w",
+            "properties": {"city": {"x-prompt": {"meaning": "m",
                 "rules": [rule("city", &[], &[])]}}}});
         let c = Concrete::new(
             &concrete(ID, vec![], vec![]),
@@ -799,7 +814,7 @@ mod tests {
     #[test]
     fn 位置の断片はパーセントエンコードを戻してから引く() {
         let root = json!({"$schema": ids::ABSTRACT, "$id": ID,
-            "properties": {"題名": {"x-prompt": {"meaning": "m", "when": "w",
+            "properties": {"題名": {"x-prompt": {"meaning": "m",
                 "rules": [rule("t", &[], &[])]}}}});
         let c = Concrete::new(&root, &[]).unwrap();
         let pairs = [
@@ -812,7 +827,7 @@ mod tests {
     #[test]
     fn 名前が_キーワードと同じ_property_の_x_prompt_も位置を取れる() {
         let root = json!({"$schema": ids::ABSTRACT, "$id": ID,
-            "properties": {"enum": {"x-prompt": {"meaning": "m", "when": "w",
+            "properties": {"enum": {"x-prompt": {"meaning": "m",
                 "rules": [rule("e", &[], &[])]}}}});
         let c = Concrete::new(&root, &[]).unwrap();
         let pairs = [prompt_pair("urn:test:c:v1#/properties/enum", "/enum")];

@@ -14,7 +14,6 @@ pub(crate) fn rule(id: &str, related: &[&str], bad_keys: &[&str]) -> Value {
         "id": id,
         "rule": "r",
         "why": "w",
-        "check": "c",
         "related_fields": related,
         "bad": [{"value": "x", "related": related_of}],
         "good": [{"value": "y"}]
@@ -22,7 +21,7 @@ pub(crate) fn rule(id: &str, related: &[&str], bad_keys: &[&str]) -> Value {
 }
 
 pub(crate) fn prompt(rules: Vec<Value>) -> Value {
-    json!({"meaning": "m", "when": "w", "rules": rules})
+    json!({"meaning": "m", "rules": rules})
 }
 
 /// ルートに `root_rules`、`/properties/p` に `property_rules` を持つ具体スキーマ。

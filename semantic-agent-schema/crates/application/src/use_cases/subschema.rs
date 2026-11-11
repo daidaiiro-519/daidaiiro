@@ -242,7 +242,7 @@ mod tests {
     use super::*;
 
     fn prompt() -> Value {
-        json!({"meaning": "m", "when": "w", "rules": []})
+        json!({"meaning": "m", "rules": []})
     }
 
     fn resource(id: &str, value: Value) -> Resource {

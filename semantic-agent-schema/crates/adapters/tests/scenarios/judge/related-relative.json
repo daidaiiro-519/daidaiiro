@@ -1,0 +1,193 @@
+{
+  "title": "rule の related_fields に相対 JSON Pointer（1/start：配列の要素の中の兄弟）を書くと、その rule が当たる値の位置から数えて関連する値を決める。ある要素の出発の日を直すと、その要素の帰着の日の組だけを判定し直し、別の要素の組の judgment は引き継ぐ",
+  "files": {
+    "schemas/trip.json": {
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
+      "$id": "urn:example:trip:v1",
+      "title": "出張",
+      "type": "object",
+      "required": [
+        "$schema",
+        "legs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "$schema": {
+          "const": "urn:example:trip:v1"
+        },
+        "legs": {
+          "type": "array",
+          "x-prompt": {
+            "meaning": "出張の区間の一覧。出張を申請する人が、区間ごとの日付を並べる",
+            "rules": []
+          },
+          "items": {
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false,
+            "x-prompt": {
+              "meaning": "出張の1区間。出発の日と帰着の日を持つ",
+              "rules": []
+            },
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date",
+                "x-prompt": {
+                  "meaning": "区間の出発の日",
+                  "rules": []
+                }
+              },
+              "end": {
+                "type": "string",
+                "format": "date",
+                "x-prompt": {
+                  "meaning": "区間の帰着の日",
+                  "rules": [
+                    {
+                      "id": "leg-end-after-start",
+                      "rule": "帰着の日は、同じ区間の出発の日より後にする",
+                      "why": "経理が日数を数えるとき、帰着が出発より前だと区間の日数が負になる",
+                      "related_fields": [
+                        "1/start"
+                      ],
+                      "bad": [
+                        {
+                          "value": "2026-04-01",
+                          "related": {
+                            "1/start": "2026-04-05"
+                          }
+                        }
+                      ],
+                      "good": [
+                        {
+                          "value": "2026-04-08",
+                          "related": {
+                            "1/start": "2026-04-05"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "出張の申請。経理の担当者が、区間ごとの日付を見て日数を数える",
+        "rules": []
+      }
+    },
+    "trip.json": {
+      "$schema": "urn:example:trip:v1",
+      "legs": [
+        {
+          "start": "2026-04-01",
+          "end": "2026-04-03"
+        },
+        {
+          "start": "2026-05-01",
+          "end": "2026-05-02"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "semantic",
+        "validate",
+        "trip.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judgment_requested",
+          "/counts/not-judged": 2,
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する組（rule と位置の組）は 2 件ある。",
+              "## `leg-end-after-start`\n",
+              "- 対象の位置（2 件）:\n  - `/legs/0/end`\n  - `/legs/1/end`\n",
+              "- 関連する欄（related_fields。この欄の値も読む）:\n  - `1/start`（相対 JSON Pointer。対象の位置から数える）\n"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "trip.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 trip.json}\", \"judgments\": [{\"rule\": \"leg-end-after-start\", \"instanceLocation\": \"/legs/0/end\", \"verdict\": \"verified\", \"reason\": \"はい。/legs/0/end の値は同じ区間の出発の日より後\"}, {\"rule\": \"leg-end-after-start\", \"instanceLocation\": \"/legs/1/end\", \"verdict\": \"verified\", \"reason\": \"はい。/legs/1/end の値は同じ区間の出発の日より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/counts/verified": 2
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "trip.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/legs/0/start\", \"value\": \"2026-04-02\", \"reason\": \"/legs/0/start を直す\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "not-judged": 1,
+            "unverified": 0,
+            "verified": 1,
+            "violated": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "semantic",
+        "validate",
+        "trip.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judgment_requested",
+          "/counts/verified": 1,
+          "/counts/not-judged": 1,
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する組（rule と位置の組）は 1 件ある。",
+              "- 対象の位置（1 件）:\n  - `/legs/0/end`\n"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

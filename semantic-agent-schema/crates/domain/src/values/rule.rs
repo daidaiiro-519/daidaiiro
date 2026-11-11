@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::failure::{ErrorCode, Failure};
-use crate::values::pointer::Pointer;
+use crate::values::related_field::RelatedField;
 
 /// 値オブジェクト Rule。具体スキーマ（Concrete）の x-prompt の rules の 1 件のうち、作法の確認と
 /// 組の作成に要る部分（id と related_fields）だけを持つ。
@@ -10,7 +10,7 @@ use crate::values::pointer::Pointer;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     id: Arc<str>,
-    related_fields: Vec<Pointer>,
+    related_fields: Vec<RelatedField>,
 }
 
 impl Rule {
@@ -18,7 +18,7 @@ impl Rule {
     /// id が空、またはキーが related_fields に無ければ、`convention_violation` の Failure を返す。
     pub fn new(
         id: &str,
-        related_fields: Vec<Pointer>,
+        related_fields: Vec<RelatedField>,
         example_related_keys: &[&str],
     ) -> Result<Self, Failure> {
         if id.is_empty() {
@@ -58,7 +58,7 @@ impl Rule {
     }
 
     /// rule の判定に関わるほかの値の位置。
-    pub fn related_fields(&self) -> &[Pointer] {
+    pub fn related_fields(&self) -> &[RelatedField] {
         &self.related_fields
     }
 }
@@ -75,8 +75,11 @@ mod tests {
         bool,
     );
 
-    fn pointers(values: &[&str]) -> Vec<Pointer> {
-        values.iter().map(|v| Pointer::new(v).unwrap()).collect()
+    fn pointers(values: &[&str]) -> Vec<RelatedField> {
+        values
+            .iter()
+            .map(|v| RelatedField::new(v).unwrap())
+            .collect()
     }
 
     /// 表のうち、期待と食い違った行の説明。空なら表のとおり。
@@ -97,7 +100,7 @@ mod tests {
 
     #[test]
     fn 作法の違反の表() {
-        let cases: [Case; 8] = [
+        let cases: [Case; 10] = [
             ("r", &[], &[], true),
             ("r", &["/start"], &["/start"], true),
             ("r", &["/start", "/end"], &["/end"], true),
@@ -106,6 +109,8 @@ mod tests {
             ("r", &["/start"], &["/end"], false),
             ("r", &["/start"], &["/start", "/end"], false),
             ("r", &["/a"], &["/a/b"], false),
+            ("r", &["1/start"], &["1/start"], true),
+            ("r", &["1/start"], &["/start"], false),
         ];
         assert_eq!(mismatches(&cases), Vec::<String>::new());
     }

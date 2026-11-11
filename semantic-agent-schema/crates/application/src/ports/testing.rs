@@ -531,8 +531,8 @@ impl Clock for FixedClock {
 pub const MEMO: &str = "urn:example:memo:v1";
 
 fn rule(id: &str) -> Value {
-    json!({"id": id, "rule": "r", "why": "w", "check": "c",
-        "related_fields": [], "bad": [], "good": [{"value": "x"}]})
+    json!({"id": id, "rule": "r", "why": "w",
+        "related_fields": [], "bad": [{"value": "z"}], "good": [{"value": "x"}]})
 }
 
 /// 題名に rule `title-short` を持つ具体スキーマ。
@@ -545,10 +545,10 @@ pub fn memo_schema() -> Value {
             "title": {
                 "type": "string",
                 "title": "題名",
-                "x-prompt": {"meaning": "メモの題名", "when": "メモを書くとき", "rules": [rule("title-short")]}
+                "x-prompt": {"meaning": "メモの題名", "rules": [rule("title-short")]}
             }
         },
-        "x-prompt": {"meaning": "メモ 1 件", "when": "メモを残すとき", "rules": []}
+        "x-prompt": {"meaning": "メモ 1 件", "rules": []}
     })
 }
 

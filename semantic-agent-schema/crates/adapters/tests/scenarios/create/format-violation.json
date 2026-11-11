@@ -2,7 +2,7 @@
   "title": "JSON ドキュメントの値が Concrete の format（date ・ email ・ json-pointer）に違反すると rejected を返し、ファイルを作らない",
   "files": {
     "schemas/contact.json": {
-      "$schema": "urn:semantic-agent-schema:abstract:v1",
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
       "$id": "urn:example:contact:v1",
       "required": [
         "$schema"
@@ -11,7 +11,6 @@
       "additionalProperties": false,
       "x-prompt": {
         "meaning": "テスト用の項目",
-        "when": "テストを書くとき",
         "rules": []
       },
       "properties": {
@@ -23,7 +22,6 @@
           "format": "date",
           "x-prompt": {
             "meaning": "誕生日",
-            "when": "連絡先を書くとき",
             "rules": []
           }
         },
@@ -32,7 +30,6 @@
           "format": "email",
           "x-prompt": {
             "meaning": "連絡先のメール",
-            "when": "連絡先を書くとき",
             "rules": []
           }
         },
@@ -41,7 +38,6 @@
           "format": "json-pointer",
           "x-prompt": {
             "meaning": "参照する位置",
-            "when": "連絡先を書くとき",
             "rules": []
           }
         }

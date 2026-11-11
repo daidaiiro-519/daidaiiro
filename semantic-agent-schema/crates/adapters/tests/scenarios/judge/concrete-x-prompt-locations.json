@@ -1,5 +1,5 @@
 {
-  "title": "Concrete への意味的な検証では、Abstract の rule を、それを置いた x-prompt の骨組みのサブスキーマが当たる Concrete の位置（x-prompt の meaning ・ when ・ rules の1件）ごとに step にし、x-prompt の無いサブスキーマには当てない。判定し終えた後に rules の1件を直すと、判定し直すのはその位置の組だけになる",
+  "title": "Concrete への意味的な検証では、Abstract の rule を、それを置いた x-prompt の骨組みのサブスキーマが当たる Concrete の位置（x-prompt の meaning ・ rules の1件）。ルートの rule は、ルートの x-prompt の meaning の位置（/x-prompt/meaning）に当たるごとに step にし、x-prompt の無いサブスキーマには当てない。判定し終えた後に rules の1件を直すと、判定し直すのはその位置の組だけになる（ルートの rule は自分の値だけを読むので、ほかの所を直しても判定し直さない）",
   "files": {
     "schemas/schedule.json": {
       "$fixture": "schedule.schema.json"
@@ -18,22 +18,21 @@
       "events": [
         {
           "/event": "judgment_requested",
-          "/counts/not-judged": 30,
+          "/counts/not-judged": 22,
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
-              "判定する組（rule と位置の組）は 30 件ある。",
+              "判定する組（rule と位置の組）は 22 件ある。",
               "## `meaning-domain`\n",
               "- 対象の位置（6 件）:\n  - `/properties/start/x-prompt/meaning`\n  - `/properties/tasks/items/properties/name/x-prompt/meaning`\n  - `/properties/tasks/items/x-prompt/meaning`\n  - `/properties/tasks/x-prompt/meaning`\n  - `/properties/title/x-prompt/meaning`\n  - `/x-prompt/meaning`\n",
-              "## `when-situation`\n",
-              "- 対象の位置（6 件）:\n  - `/properties/start/x-prompt/when`\n  - `/properties/tasks/items/properties/name/x-prompt/when`\n  - `/properties/tasks/items/x-prompt/when`\n  - `/properties/tasks/x-prompt/when`\n  - `/properties/title/x-prompt/when`\n  - `/x-prompt/when`\n",
               "## `schema-first`\n",
               "- 対象の位置（3 件）:\n  - `/properties/tasks/items/properties/name/x-prompt/rules/0`\n  - `/properties/title/x-prompt/rules/0`\n  - `/properties/title/x-prompt/rules/1`\n",
               "## `rule-judgeable`\n",
-              "## `check-question`\n",
               "## `why-purpose`\n",
               "## `examples-match`\n",
-              "## `related-fields-exact`\n"
+              "## `related-fields-exact`\n",
+              "## `root-meaning-document`\n",
+              "- 対象の位置（1 件）:\n  - `/x-prompt/meaning`\n"
             ]
           }
         }
@@ -46,13 +45,13 @@
         "--schemas",
         "schemas",
         "--judgments",
-        "{\"hash\": \"{sha256 schemas/schedule.json}\", \"judgments\": [{\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/start/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/properties/start/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"check-question\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/items/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/properties/tasks/items/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/properties/tasks/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/title/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"check-question\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"check-question\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/properties/title/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}, {\"rule\": \"when-situation\", \"instanceLocation\": \"/x-prompt/when\", \"verdict\": \"verified\", \"reason\": \"rule の check に照らした\"}]}"
+        "{\"contentHash\": \"{sha256 schemas/schedule.json}\", \"judgments\": [{\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/start/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/tasks/items/properties/name/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/items/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/tasks/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/title/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/title/x-prompt/rules/1\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"meaning-domain\", \"instanceLocation\": \"/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"root-meaning-document\", \"instanceLocation\": \"/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
       ],
       "exit": 0,
       "events": [
         {
           "/event": "judged",
-          "/counts/verified": 30
+          "/counts/verified": 22
         }
       ]
     },
@@ -73,9 +72,9 @@
         {
           "/event": "judgment_requested",
           "/counts": {
-            "not-judged": 6,
+            "not-judged": 5,
             "unverified": 0,
-            "verified": 24,
+            "verified": 17,
             "violated": 0
           }
         }
@@ -93,16 +92,15 @@
       "events": [
         {
           "/event": "judgment_requested",
-          "/counts/verified": 24,
-          "/counts/not-judged": 6,
+          "/counts/verified": 17,
+          "/counts/not-judged": 5,
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
-              "判定する組（rule と位置の組）は 6 件ある。",
+              "判定する組（rule と位置の組）は 5 件ある。",
               "## `schema-first`\n",
               "- 対象の位置（1 件）:\n  - `/properties/title/x-prompt/rules/1`\n",
               "## `rule-judgeable`\n",
-              "## `check-question`\n",
               "## `why-purpose`\n",
               "## `examples-match`\n",
               "## `related-fields-exact`\n"

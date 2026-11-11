@@ -1,5 +1,5 @@
 {
-  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2",
   "$id": "urn:example:order:v1",
   "title": "注文",
   "x-view": "order",
@@ -25,15 +25,17 @@
             "minimum": 0,
             "x-prompt": {
               "meaning": "1つの品の値段",
-              "when": "注文を書くとき",
               "rules": [
                 {
                   "id": "price-tax",
                   "rule": "税込みで書く",
                   "why": "請求の値と同じにする",
-                  "check": "税込みの値か",
                   "related_fields": [],
-                  "bad": [],
+                  "bad": [
+                    {
+                      "value": 100
+                    }
+                  ],
                   "good": [
                     {
                       "value": 110
@@ -46,21 +48,18 @@
         },
         "x-prompt": {
           "meaning": "itemsの1件の値",
-          "when": "JSON ドキュメントを書くとき",
           "rules": []
         },
         "additionalProperties": false
       },
       "x-prompt": {
         "meaning": "itemsの値",
-        "when": "JSON ドキュメントを書くとき",
         "rules": []
       }
     }
   },
   "x-prompt": {
     "meaning": "注文の値",
-    "when": "JSON ドキュメントを書くとき",
     "rules": []
   },
   "additionalProperties": false

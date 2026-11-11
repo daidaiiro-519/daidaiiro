@@ -1,6 +1,6 @@
 {
-  "$schema": "urn:semantic-agent-schema:dialect:v1",
-  "$id": "urn:semantic-agent-schema:shared-definitions:v1",
+  "$schema": "urn:semantic-agent-schema:dialect:v2",
+  "$id": "urn:semantic-agent-schema:shared-definitions:v2",
   "title": "共有の定義",
   "description": "複数の Concrete が参照する定義だけを持つファイルのメタスキーマ。ファイルは $schema にこの $id を、$id に自分の $id を書き、$defs に定義を並べる。ルートに x-prompt は書かない。$defs の値は、Concrete の値を書く所と同じ決まりに従い、x-prompt を書く。Concrete は urn:…#/$defs/<名前> の形で参照する。",
   "$vocabulary": {
@@ -11,15 +11,15 @@
     "https://json-schema.org/draft/2020-12/vocab/meta-data": true,
     "https://json-schema.org/draft/2020-12/vocab/format-annotation": true,
     "https://json-schema.org/draft/2020-12/vocab/content": true,
-    "urn:semantic-agent-schema:vocabulary:v1": false
+    "urn:semantic-agent-schema:vocabulary:v2": false
   },
   "$defs": {
     "subschema": {
       "$dynamicAnchor": "meta",
-      "$ref": "urn:semantic-agent-schema:dialect:v1",
+      "$ref": "urn:semantic-agent-schema:dialect:v2",
       "allOf": [
         {
-          "$ref": "urn:semantic-agent-schema:abstract:v1#/$defs/keywords"
+          "$ref": "urn:semantic-agent-schema:abstract:v2#/$defs/keywords"
         }
       ]
     }
@@ -29,13 +29,13 @@
       "$ref": "https://json-schema.org/draft/2020-12/schema"
     },
     {
-      "$ref": "urn:semantic-agent-schema:vocabulary:v1"
+      "$ref": "urn:semantic-agent-schema:vocabulary:v2"
     },
     {
-      "$ref": "urn:semantic-agent-schema:abstract:v1#/$defs/keywords"
+      "$ref": "urn:semantic-agent-schema:abstract:v2#/$defs/keywords"
     },
     {
-      "$ref": "urn:semantic-agent-schema:abstract:v1#/$defs/writing"
+      "$ref": "urn:semantic-agent-schema:abstract:v2#/$defs/writing"
     }
   ],
   "type": "object",
@@ -47,7 +47,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {
-      "const": "urn:semantic-agent-schema:shared-definitions:v1"
+      "const": "urn:semantic-agent-schema:shared-definitions:v2"
     },
     "$id": {
       "type": "string",

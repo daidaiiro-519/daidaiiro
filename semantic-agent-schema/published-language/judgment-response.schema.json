@@ -1,35 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:semantic-agent-schema:judgment-response:v1",
+  "$id": "urn:semantic-agent-schema:judgment-response:v2",
   "title": "判定の response",
-  "description": "AI が判定の prompt に従って作り、validate --judgments で渡す JSON。prompt の hash を写し、prompt の step（rule と instance location の組）ごとに judgment を1つ持つ。",
+  "description": "AI が判定の prompt に従って作り、validate --judgments で渡す JSON。prompt の contentHash を写し、prompt の step（rule と instance location の組）ごとに judgment を1つ持つ。",
   "examples": [
     {
-      "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "judgments": [
         {
           "rule": "end-after-start",
           "instanceLocation": "/end",
           "verdict": "verified",
-          "reason": "/end の 2026-03-01 は /start の 2026-02-01 より後なので、check を満たす"
+          "reason": "/end の値 2026-03-01 は、/start の値 2026-02-01 より後なので、rule を満たす。はい"
         }
       ]
     }
   ],
   "type": "object",
   "required": [
-    "hash",
+    "contentHash",
     "judgments"
   ],
   "additionalProperties": false,
   "properties": {
-    "hash": {
-      "description": "prompt の hash をそのまま写す。判定した内容のハッシュ",
+    "contentHash": {
+      "description": "prompt の contentHash をそのまま写す。判定した内容のハッシュ",
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$",
       "x-prompt": {
-        "meaning": "prompt の hash をそのまま写す。判定した内容のハッシュ",
-        "when": "判定を終えて、response を作るとき",
+        "meaning": "prompt の contentHash をそのまま写す。判定した内容のハッシュ",
         "rules": []
       }
     },
@@ -51,7 +50,6 @@
             "minLength": 1,
             "x-prompt": {
               "meaning": "steps の rule の id",
-              "when": "判定を終えて、response を作るとき",
               "rules": []
             }
           },
@@ -61,7 +59,6 @@
             "pattern": "^(/([^~/]|~[01])*)*$",
             "x-prompt": {
               "meaning": "steps の instance location",
-              "when": "判定を終えて、response を作るとき",
               "rules": []
             }
           },
@@ -73,17 +70,15 @@
             ],
             "x-prompt": {
               "meaning": "判定の結果。満たしたら verified、違反したら violated、確かめられなかったら unverified",
-              "when": "判定を終えて、response を作るとき",
               "rules": []
             }
           },
           "reason": {
-            "description": "verdict の理由。rule の check に照らして書く",
+            "description": "verdict の理由。値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く",
             "type": "string",
             "minLength": 1,
             "x-prompt": {
-              "meaning": "verdict の理由。rule の check に照らして書く",
-              "when": "判定を終えて、response を作るとき",
+              "meaning": "verdict の理由。値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く",
               "rules": []
             }
           }
@@ -91,29 +86,26 @@
       },
       "x-prompt": {
         "meaning": "prompt の steps ごとの judgment の並び",
-        "when": "判定を終えて、response を作るとき",
         "rules": []
       }
     }
   },
   "x-prompt": {
-    "meaning": "AI が判定の prompt に従って作る response。prompt の hash を写し、prompt の steps の rule と instance location の組ごとに judgment を1つ持つ",
-    "when": "判定の prompt を受け取り、判定を終えて validate --judgments で渡すとき",
+    "meaning": "AI が判定の prompt に従って作る response。prompt の contentHash を写し、prompt の steps の rule と instance location の組ごとに judgment を1つ持つ",
     "rules": [
       {
-        "id": "hash-copy",
-        "rule": "hash は、prompt の hash を一字も変えずに写す",
+        "id": "content-hash-copy",
+        "rule": "contentHash は、prompt の contentHash を一字も変えずに写す",
         "why": "別の内容について判定した結果を、記録に混ぜないため",
-        "check": "この hash は、prompt の hash と一字も違わないか",
         "related_fields": [],
         "bad": [
           {
-            "value": "sha256:0000（prompt の hash を縮めた値）"
+            "value": "sha256:0000（prompt の contentHash を縮めた値）"
           }
         ],
         "good": [
           {
-            "value": "prompt に書かれていた hash をそのまま写した値"
+            "value": "prompt に書かれていた contentHash をそのまま写した値"
           }
         ]
       }

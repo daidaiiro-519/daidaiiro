@@ -2,7 +2,7 @@
   "title": "Concrete が作法に違反する：$schema の const が $id と違う ・ rule の id が重なる ・ 例の related のキーが related_fields に無い。違反の位置は、例の related でなく同じ rule の related_fields で、bad と good の例の両方に無いキーがあっても rule ごとに1件。next の update は JSON Patch で直す形。続く更新の prompt の steps は、違反の instance location と、その位置か一番深い親の Abstract のサブスキーマの keyword location になる",
   "files": {
     "schemas/a.json": {
-      "$schema": "urn:semantic-agent-schema:abstract:v1",
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
       "$id": "urn:example:a:v1",
       "required": [
         "$schema"
@@ -11,7 +11,6 @@
       "additionalProperties": false,
       "x-prompt": {
         "meaning": "テスト用の項目",
-        "when": "テストを書くとき",
         "rules": []
       },
       "properties": {
@@ -22,13 +21,11 @@
           "type": "string",
           "x-prompt": {
             "meaning": "終わりの日",
-            "when": "予定を書くとき",
             "rules": [
               {
                 "id": "r1",
                 "rule": "始まりの日より後",
                 "why": "期間にする",
-                "check": "start より後か",
                 "related_fields": [
                   "/start"
                 ],
@@ -58,16 +55,22 @@
           "type": "string",
           "x-prompt": {
             "meaning": "始まりの日",
-            "when": "予定を書くとき",
             "rules": [
               {
                 "id": "r1",
                 "rule": "日付で書く",
                 "why": "比べられるようにする",
-                "check": "日付か",
                 "related_fields": [],
-                "bad": [],
-                "good": []
+                "bad": [
+                  {
+                    "value": "2026年2月1日"
+                  }
+                ],
+                "good": [
+                  {
+                    "value": "2026-02-01"
+                  }
+                ]
               }
             ]
           }
@@ -99,7 +102,7 @@
         {
           "/event": "judgment_requested",
           "/counts": {
-            "not-judged": 18,
+            "not-judged": 14,
             "unverified": 0,
             "verified": 0,
             "violated": 3

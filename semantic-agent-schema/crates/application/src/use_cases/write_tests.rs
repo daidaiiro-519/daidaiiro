@@ -188,14 +188,14 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
             "判定の依頼の材料が、書いた内容のハッシュを持つ",
             requested_json
                 .as_ref()
-                .is_some_and(|json| material(json)["hash"] == hash.as_str()),
+                .is_some_and(|json| material(json)["content_hash"] == hash.as_str()),
         ),
         (
             "text に hash と next が入る",
             requested_json.as_ref().is_some_and(|json| {
                 let request = material(json);
                 json["text"].as_str().is_some_and(|text| {
-                    request["hash"]
+                    request["content_hash"]
                         .as_str()
                         .is_some_and(|hash| text.contains(hash))
                         && request["next"]

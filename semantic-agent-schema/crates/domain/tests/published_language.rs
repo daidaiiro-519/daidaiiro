@@ -142,7 +142,7 @@ fn errorcode_を1つ欠くと不一致が見つかる() {
 #[test]
 fn ids_の定数を1つ変えると不一致が見つかる() {
     let mut changed = ids::SCHEMA_NAMES_AND_IDS;
-    changed[0].1 = "urn:semantic-agent-schema:abstract:v2";
+    changed[0].1 = "urn:semantic-agent-schema:abstract:v3";
     assert_eq!(id_differences(&changed, &listed_ids()).len(), 2);
 }
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:semantic-agent-schema:vocabulary:v1",
+  "$id": "urn:semantic-agent-schema:vocabulary:v2",
   "title": "拡張項目",
   "description": "JSON Schema に足した、AI が読むことを前提にしたキーワード。x-prompt ・ x-view の2つで閉じている。",
   "propertyNames": {
@@ -24,35 +24,46 @@
       "type": "string",
       "pattern": "^(/([^~/]|~[01])*)*$"
     },
+    "relative-pointer": {
+      "description": "rule を置いたサブスキーマが当たる値の位置から数える相対 JSON Pointer（例 1/start。配列の要素の中の兄弟）。先頭は、上へ上がる段数（0 か正の整数）。末尾が # のものは書けない",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(/([^~/]|~[01])*)*$",
+      "not": { "pattern": "#$" }
+    },
+    "location": {
+      "description": "ルートからの JSON Pointer か、相対 JSON Pointer",
+      "anyOf": [
+        { "$ref": "#/$defs/pointer" },
+        { "$ref": "#/$defs/relative-pointer" }
+      ]
+    },
     "x-prompt": {
       "description": "サブスキーマの値を何として読み、どう書くか。生成にも判定にも同じものを使う。",
       "type": "object",
-      "required": ["meaning", "when", "rules"],
+      "required": ["meaning", "rules"],
       "additionalProperties": false,
       "properties": {
         "meaning": { "type": "string", "minLength": 1 },
-        "when": { "type": "string", "minLength": 1 },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } }
       }
     },
     "rule": {
       "description": "x-prompt の rules の1件。",
       "type": "object",
-      "required": ["id", "rule", "why", "check", "related_fields", "bad", "good"],
+      "required": ["id", "rule", "why", "related_fields", "bad", "good"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "rule": { "type": "string", "minLength": 1 },
         "why": { "type": "string", "minLength": 1 },
-        "check": { "type": "string", "minLength": 1 },
         "related_fields": {
-          "description": "rule の判定に関わるほかの値。インスタンスのルートからの絶対の JSON Pointer。その値が変わったら、この rule の judgment を引き継がない",
+          "description": "rule の判定に関わるほかの値。インスタンスのルートからの JSON Pointer（例 /start）か、この rule が当たる値の位置から数える相対 JSON Pointer（例 1/start）。その値が変わったら、この rule の judgment を引き継がない",
           "type": "array",
-          "items": { "$ref": "#/$defs/pointer" },
+          "items": { "$ref": "#/$defs/location" },
           "uniqueItems": true
         },
-        "bad": { "type": "array", "items": { "$ref": "#/$defs/example" } },
-        "good": { "type": "array", "items": { "$ref": "#/$defs/example" } }
+        "bad": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/example" } },
+        "good": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/example" } }
       }
     },
     "example": {
@@ -62,9 +73,9 @@
       "properties": {
         "value": true,
         "related": {
-          "description": "例のときの related_fields の値。キーは related_fields の JSON Pointer",
+          "description": "例のときの related_fields の値。キーは related_fields の位置（JSON Pointer か相対 JSON Pointer）",
           "type": "object",
-          "propertyNames": { "$ref": "#/$defs/pointer" }
+          "propertyNames": { "$ref": "#/$defs/location" }
         }
       }
     }

@@ -93,7 +93,7 @@ fn run_semantic_validate(
         SemanticValidateInput {
             path: path(),
             response: JudgmentResponse {
-                hash,
+                content_hash: hash,
                 judgments: received_judgments,
             },
             next_commands: next_commands(),
@@ -183,7 +183,7 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
             {
                 let request = crate::ports::testing::material(&shown[1]);
                 let text = shown[1]["text"].as_str().unwrap_or_default();
-                request["hash"] == document_hash().as_str()
+                request["content_hash"] == document_hash().as_str()
                     && text.contains(document_hash().as_str())
                     && request["next"]
                         .as_str()
@@ -589,14 +589,14 @@ fn 求めた組と照合できない判定は_保存されず_拒否される() 
 #[test]
 fn 判定の_response_を_json_の文字列から読む() {
     let text = format!(
-        r#"{{"hash": "{}", "judgments": [{{"rule": "title-short", "instanceLocation": "/title", "verdict": "verified", "reason": "r"}}]}}"#,
+        r#"{{"contentHash": "{}", "judgments": [{{"rule": "title-short", "instanceLocation": "/title", "verdict": "verified", "reason": "r"}}]}}"#,
         document_hash()
     );
     let parsed = JudgmentResponse::parse(&text).unwrap();
     assert_eq!(
         parsed,
         JudgmentResponse {
-            hash: document_hash(),
+            content_hash: document_hash(),
             judgments: vec![title_received(Verdict::Verified, "r")],
         }
     );
@@ -607,13 +607,13 @@ fn unreadable_responses_with_wrong_code() -> Vec<&'static str> {
     let cases = [
         ("JSON でない", "{", ErrorCode::InvalidJson),
         (
-            "hash が無い",
+            "contentHash が無い",
             r#"{"judgments": []}"#,
             ErrorCode::ResponseMismatch,
         ),
         (
             "verdict が表に無い",
-            r#"{"hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "judgments": [{"rule": "r", "instanceLocation": "", "verdict": "ok", "reason": "r"}]}"#,
+            r#"{"contentHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "judgments": [{"rule": "r", "instanceLocation": "", "verdict": "ok", "reason": "r"}]}"#,
             ErrorCode::ResponseMismatch,
         ),
     ];
@@ -707,7 +707,7 @@ fn 問いで探す_prompt_は_範囲の_path_とハッシュだけを渡す() {
         ),
         (
             "response は search-response のスキーマ",
-            shown["prompt"]["response"]["$id"] == "urn:semantic-agent-schema:search-response:v1",
+            shown["prompt"]["response"]["$id"] == "urn:semantic-agent-schema:search-response:v2",
         ),
         (
             "文書の内容は貼らない",

@@ -22,7 +22,6 @@ fn rule(id: &str) -> RuleSection {
         id: id.to_owned(),
         rule: "題名は 20 文字以内にする".to_owned(),
         why: "一覧で読めるようにするため".to_owned(),
-        check: "題名が 20 文字以内か".to_owned(),
         meaning: "メモの題名".to_owned(),
         locations: vec!["/title".to_owned()],
         related_fields: Vec::new(),
@@ -37,7 +36,7 @@ fn rule(id: &str) -> RuleSection {
 fn judgment(rules: Vec<RuleSection>, carried: usize) -> JudgmentRequest {
     JudgmentRequest {
         path: "memo.json".to_owned(),
-        hash: HASH.to_owned(),
+        content_hash: HASH.to_owned(),
         next: NEXT.to_owned(),
         mcp: false,
         pair_count: rules.iter().map(|rule| rule.locations.len()).sum(),
@@ -101,11 +100,13 @@ fn 判定の依頼は_先頭の見出しと_読む文書と_判定する組の�
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
     assert!(text.starts_with("# 判定の依頼（judgment request）\n\n機械の検証は通った。"));
     assert!(text.contains("読む文書は `memo.json` である。"));
-    assert!(text.contains("各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は 1 件ある。"));
+    assert!(text.contains(
+        "各位置の値を、rule に当てて判定する。判定する組（rule と位置の組）は 1 件ある。"
+    ));
 }
 
 #[test]
-fn rule_ごとの節は_rule_理由_確かめること_欄の意味_位置_満たす例を持つ() {
+fn rule_ごとの節は_rule_理由_欄の意味_位置_満たす例を持つ() {
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
     assert_eq!(
         section(&text, "## `title-short`"),
@@ -113,7 +114,6 @@ fn rule_ごとの節は_rule_理由_確かめること_欄の意味_位置_満�
 \n\
 - rule: `題名は 20 文字以内にする`\n\
 - 理由（why）: `一覧で読めるようにするため`\n\
-- 確かめること（check）: `題名が 20 文字以内か`\n\
 - この欄の意味（meaning）: `メモの題名`\n\
 - 対象の位置（1 件）:\n\
 \x20 - `/title`\n\
@@ -153,6 +153,16 @@ fn 違反する例と関連する欄は_あるときだけ出す() {
 }
 
 #[test]
+fn 相対_json_pointer_の関連する欄には_対象の位置から数える注を添える() {
+    let mut relative = rule("end-after-start");
+    relative.related_fields = vec!["1/start".to_owned(), "/title".to_owned()];
+    let text = judgment_text(&judgment(vec![relative], 0));
+    assert!(text.contains(
+        "- 関連する欄（related_fields。この欄の値も読む）:\n  - `1/start`（相対 JSON Pointer。対象の位置から数える）\n  - `/title`\n"
+    ));
+}
+
+#[test]
 fn 違反する例と関連する欄が空なら_節ごと出さない() {
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
     assert!(!text.contains("違反する例（bad）") && !text.contains("関連する欄"));
@@ -171,14 +181,16 @@ fn 引き継いでいる組が無ければ_引き継ぎの文を出さない() {
 }
 
 #[test]
-fn 返し方は_hash_を一字も変えずに書き_verdict_の意味と_次のコマンドを持つ() {
+fn 返し方は_contenthash_を一字も変えずに書き_verdict_の意味と_次のコマンドを持つ() {
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
     let how = section(&text, "## 返し方");
     assert!(how.contains(&format!(
-        "判定した文書の hash `{HASH}` を、一字も変えずに response の `hash` へ写す。"
+        "判定した文書の contentHash `{HASH}` を、一字も変えずに response の `contentHash` へ写す。"
     )));
-    assert!(how.contains("   - `verified`: rule の check を満たす\n   - `violated`: rule の check に違反する\n   - `unverified`: 文書の値からは、check を確かめられない\n"));
-    assert!(how.contains("4. `reason` は、rule の check に照らして書く。"));
+    assert!(how.contains("   - `verified`: rule を満たす\n   - `violated`: rule に違反する\n   - `unverified`: この x-prompt（rule と例）からは決められない。何が決まらないかを reason に書く\n"));
+    assert!(how.contains(
+        "4. `reason` は、値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く。"
+    ));
     assert!(how.contains(&format!("```sh\n{NEXT}\n```\n")));
 }
 
@@ -257,7 +269,7 @@ fn 位置と例の値の記号も_包んで差し込む() {
 // ---- 直す依頼 ----
 
 #[test]
-fn 直す依頼は_違反の一覧と直す位置と_rule_の確かめることと返し方を持つ() {
+fn 直す依頼は_違反の一覧と直す位置と守る_rule_と返し方を持つ() {
     let request = update(
         vec![violation("ai", "title-short", "長すぎる")],
         vec![step("/title")],
@@ -267,7 +279,7 @@ fn 直す依頼は_違反の一覧と直す位置と_rule_の確かめること�
     assert!(text.starts_with("# 直す依頼（update request）\n\n読む文書は `memo.json` である。文書を読み、下の違反を直す。"));
     assert!(text.contains("## 違反（1 件）\n\n### 1. `/title`\n\n- 判定した者: AI の判定\n- 違反した rule: `title-short`\n- 理由（reason）: `長すぎる`\n"));
     assert!(text.contains("## 直す位置\n\n- `/title` の欄の意味（meaning）: `メモの題名`\n"));
-    assert!(text.contains("## 確かめること: `title-short`\n"));
+    assert!(text.contains("## 守る rule: `title-short`\n"));
     assert!(text.contains("## 返し方\n"));
 }
 
@@ -284,7 +296,7 @@ fn 機械的な違反は_キーワードの位置で示し_rule_の節を持た�
     );
     let text = texts().update_request(&request).unwrap();
     assert!(text.contains("- 判定した者: 機械的な検証\n- 違反したキーワードの位置: `urn:x#/properties/title/minLength`\n"));
-    assert!(!text.contains("確かめること:"));
+    assert!(!text.contains("守る rule:"));
 }
 
 #[test]

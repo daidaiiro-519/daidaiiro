@@ -75,7 +75,7 @@ fn judged(dir: &TestDir, hash: ContentHash, reason: &str) -> Result<Vec<Event>, 
         SemanticValidateInput {
             path: path(),
             response: JudgmentResponse {
-                hash,
+                content_hash: hash,
                 judgments: vec![ReceivedJudgment {
                     rule_id: "title-short".to_owned(),
                     instance_location: Pointer::new("/title").unwrap(),
@@ -268,7 +268,7 @@ fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記
         (
             "prompt の response は search-response のスキーマ",
             prompt.to_json()["prompt"]["response"]["$id"]
-                == "urn:semantic-agent-schema:search-response:v1",
+                == "urn:semantic-agent-schema:search-response:v2",
         ),
         (
             "問いで探した位置が返る",

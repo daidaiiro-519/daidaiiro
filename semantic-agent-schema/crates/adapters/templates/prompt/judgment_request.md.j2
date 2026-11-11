@@ -3,7 +3,7 @@
 
 機械の検証は通った。ここは、機械では決められない意味を AI が判定する段階である。
 
-読む文書は {{ code(path) }} である。文書を読み、各位置の値を、rule の確かめること（check）に当てて判定する。判定する組（rule と位置の組）は {{ pair_count }} 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。
+読む文書は {{ code(path) }} である。文書を読み、各位置の値を、rule に当てて判定する。判定する組（rule と位置の組）は {{ pair_count }} 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。
 
 {% for r in rules %}
 ## {{ code(r.id) }}
@@ -17,13 +17,13 @@
 {% endif %}
 ## 返し方
 
-1. 判定した文書の hash {{ code(hash) }} を、一字も変えずに response の `hash` へ写す。
+1. 判定した文書の contentHash {{ code(content_hash) }} を、一字も変えずに response の `contentHash` へ写す。
 2. 上の組ごとに、`judgments` へ judgment を 1 つ持たせる（{{ pair_count }} 件）。`rule` と `instanceLocation` は、組のとおりに写す。
 3. `verdict` は 3 つから選ぶ。
-   - `verified`: rule の check を満たす
-   - `violated`: rule の check に違反する
-   - `unverified`: 文書の値からは、check を確かめられない
-4. `reason` は、rule の check に照らして書く。
+   - `verified`: rule を満たす
+   - `violated`: rule に違反する
+   - `unverified`: この x-prompt（rule と例）からは決められない。何が決まらないかを reason に書く
+4. `reason` は、値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を書く。
 
 返す JSON の最小の例（先頭の組を使った 1 件）:
 

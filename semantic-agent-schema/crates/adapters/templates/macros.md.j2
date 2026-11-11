@@ -59,11 +59,10 @@
 {% endfor %}
 {%- endmacro -%}
 
-{#- rule 1 件の説明（rule の文 ・ 理由 ・ 確かめること ・ 欄の意味（with_meaning のとき）・ 位置 ・ 関連する欄 ・ 例）。 -#}
+{#- rule 1 件の説明（rule の文 ・ 理由 ・ 欄の意味（with_meaning のとき）・ 位置 ・ 関連する欄 ・ 例）。 -#}
 {%- macro rule_section(r, with_meaning) -%}
 {{ entry("rule", r.rule) }}
 {{ entry("理由（why）", r.why) }}
-{{ entry("確かめること（check）", r.check) }}
 {% if with_meaning %}
 {{ entry("この欄の意味（meaning）", r.meaning) }}
 {% endif %}
@@ -78,7 +77,8 @@
 {% if r.related_fields %}
 - 関連する欄（related_fields。この欄の値も読む）:
 {% for f in r.related_fields %}
-  {{ bullet(f) | indent(2) }}
+  {{ bullet(f) | indent(2) }}{% if f and f[0] in "0123456789" %}（相対 JSON Pointer。対象の位置から数える）{% endif %}
+
 {% endfor %}
 {% endif %}
 {% if r.good %}

@@ -1,5 +1,5 @@
 {
-  "$schema": "urn:semantic-agent-schema:abstract:v1",
+  "$schema": "urn:semantic-agent-schema:abstract:v2",
   "$id": "urn:example:review:v1",
   "title": "レビュー",
   "description": "d",
@@ -18,15 +18,17 @@
       "$ref": "#/$defs/person",
       "x-prompt": {
         "meaning": "記事の著者（使う所1）",
-        "when": "記事を書き終えたとき",
         "rules": [
           {
             "id": "author-rule",
             "rule": "著者は社内の人にする",
             "why": "目的 author-rule",
-            "check": "著者は社内の人にするか",
             "related_fields": [],
-            "bad": [],
+            "bad": [
+              {
+                "value": "社外の人"
+              }
+            ],
             "good": [
               {
                 "value": "x"
@@ -40,17 +42,22 @@
       "$ref": "#/$defs/person",
       "x-prompt": {
         "meaning": "記事の査読者（使う所2）",
-        "when": "査読を引き受けたとき",
         "rules": [
           {
             "id": "reviewer-rule",
             "rule": "査読者は著者と別の人にする",
             "why": "目的 reviewer-rule",
-            "check": "査読者は著者と別の人にするか",
             "related_fields": [
               "/author/name"
             ],
-            "bad": [],
+            "bad": [
+              {
+                "value": "田中",
+                "related": {
+                  "/author/name": "田中"
+                }
+              }
+            ],
             "good": [
               {
                 "value": "x"
@@ -78,7 +85,6 @@
   },
   "x-prompt": {
     "meaning": "レビュー1件",
-    "when": "レビューを記録するとき",
     "rules": []
   }
 }

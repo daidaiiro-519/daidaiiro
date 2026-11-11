@@ -1,7 +1,7 @@
 //! 作法（convention）の確認。具体スキーマ（Concrete）の rule の決まりを、書く前に確かめる。
 //!
 //! 確かめるのは、`$schema` の const が自分の `$id` と同じこと、rule の id が重ならないこと、例の related のキーが
-//! related_fields に在ることの 3 つ。rule の文面の形（rule ・ why ・ check が空でない など）は、
+//! related_fields に在ることの 3 つ。rule の文面の形（rule ・ why が空でない など）は、
 //! vocabulary.schema.json に照らすスキーマの検査が見るので、ここでは見ない。同じ責務を 2 か所に置かないため。
 //! 具体スキーマでない文書（`$schema` が Abstract の `$id` でない JSON）は、確かめることが無いので、空で通る。
 

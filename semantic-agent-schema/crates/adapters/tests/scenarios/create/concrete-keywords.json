@@ -13,7 +13,7 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:ref:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:ref:v1\"}, \"memo\": {\"$ref\": \"urn:example:memo:v1\", \"x-prompt\": {\"meaning\": \"メモ\", \"when\": \"書くとき\", \"rules\": []}}}}",
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v2\", \"$id\": \"urn:example:ref:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:ref:v1\"}, \"memo\": {\"$ref\": \"urn:example:memo:v1\", \"x-prompt\": {\"meaning\": \"メモ\", \"rules\": []}}}}",
         "--reason",
         "スキーマを作る"
       ],
@@ -23,7 +23,7 @@
           "/event": "rejected",
           "/code": "schema_violation",
           "/instanceLocation": "/properties/memo/$ref",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:abstract:v1#/$defs/keywords/properties/$ref/pattern"
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:abstract:v2#/$defs/keywords/properties/$ref/pattern"
         }
       ],
       "files": {
@@ -37,7 +37,7 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:fmt:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:fmt:v1\"}, \"phone\": {\"type\": \"string\", \"format\": \"phone\", \"x-prompt\": {\"meaning\": \"電話番号\", \"when\": \"書くとき\", \"rules\": []}}}}",
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v2\", \"$id\": \"urn:example:fmt:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:fmt:v1\"}, \"phone\": {\"type\": \"string\", \"format\": \"phone\", \"x-prompt\": {\"meaning\": \"電話番号\", \"rules\": []}}}}",
         "--reason",
         "スキーマを作る"
       ],
@@ -47,7 +47,7 @@
           "/event": "rejected",
           "/code": "schema_violation",
           "/instanceLocation": "/properties/phone/format",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:abstract:v1#/$defs/keywords/properties/format/enum"
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:abstract:v2#/$defs/keywords/properties/format/enum"
         }
       ],
       "files": {
@@ -61,7 +61,7 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:cond:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:cond:v1\"}, \"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}, \"if\": {\"properties\": {\"kind\": {\"const\": \"a\"}}}, \"then\": {\"required\": [\"place\"], \"properties\": {\"place\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"会場の名前\", \"when\": \"書くとき\", \"rules\": []}}}, \"x-prompt\": {\"meaning\": \"a の形\", \"when\": \"書くとき\", \"rules\": []}}, \"unevaluatedProperties\": false}",
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v2\", \"$id\": \"urn:example:cond:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:cond:v1\"}, \"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"rules\": []}}}, \"if\": {\"properties\": {\"kind\": {\"const\": \"a\"}}}, \"then\": {\"required\": [\"place\"], \"properties\": {\"place\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"会場の名前\", \"rules\": []}}}, \"x-prompt\": {\"meaning\": \"a の形\", \"rules\": []}}, \"unevaluatedProperties\": false}",
         "--reason",
         "スキーマを作る"
       ],
@@ -73,7 +73,7 @@
         {
           "/event": "judgment_requested",
           "/counts": {
-            "not-judged": 8,
+            "not-judged": 5,
             "unverified": 0,
             "verified": 0,
             "violated": 0
@@ -88,7 +88,7 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:items:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:items:v1\"}, \"items\": {\"type\": \"array\", \"x-prompt\": {\"meaning\": \"品の一覧\", \"when\": \"書くとき\", \"rules\": []}, \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"品\", \"when\": \"書くとき\", \"rules\": []}, \"properties\": {\"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}}}}}",
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v2\", \"$id\": \"urn:example:items:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:items:v1\"}, \"items\": {\"type\": \"array\", \"x-prompt\": {\"meaning\": \"品の一覧\", \"rules\": []}, \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"品\", \"rules\": []}, \"properties\": {\"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"rules\": []}}}}}}}",
         "--reason",
         "スキーマを作る"
       ],
@@ -100,7 +100,7 @@
         {
           "/event": "judgment_requested",
           "/counts": {
-            "not-judged": 8,
+            "not-judged": 5,
             "unverified": 0,
             "verified": 0,
             "violated": 0

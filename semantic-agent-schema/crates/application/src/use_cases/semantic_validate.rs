@@ -18,7 +18,7 @@ use crate::use_cases::validation_report::{Identity, build_report};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgmentResponse {
     /// prompt から写した、判定した内容のハッシュ。
-    pub hash: ContentHash,
+    pub content_hash: ContentHash,
     pub judgments: Vec<ReceivedJudgment>,
 }
 
@@ -34,10 +34,10 @@ impl JudgmentResponse {
                 "JSON の文法を直して、同じコマンドをもう一度実行する",
             )
         })?;
-        let hash = value
-            .get("hash")
+        let content_hash = value
+            .get("contentHash")
             .and_then(Value::as_str)
-            .ok_or_else(|| shape("hash が無い"))?;
+            .ok_or_else(|| shape("contentHash が無い"))?;
         let items = value
             .get("judgments")
             .and_then(Value::as_array)
@@ -47,7 +47,7 @@ impl JudgmentResponse {
             .map(received_judgment_of)
             .collect::<Result<Vec<ReceivedJudgment>, Failure>>()?;
         Ok(Self {
-            hash: ContentHash::parse(hash)?,
+            content_hash: ContentHash::parse(content_hash)?,
             judgments,
         })
     }
@@ -117,7 +117,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         Some(concrete) => receive_judgments(
             &concrete,
             &document,
-            &input.response.hash,
+            &input.response.content_hash,
             unjudged,
             &input.response.judgments,
             JudgedBy::Ai,
@@ -167,7 +167,7 @@ fn accept_without_pairs(
     document: &Document,
     response: &JudgmentResponse,
 ) -> Result<Vec<semantic_agent_schema_domain::Judgment>, Failure> {
-    document.verify_hash(&response.hash)?;
+    document.verify_hash(&response.content_hash)?;
     if response.judgments.is_empty() {
         return Ok(Vec::new());
     }

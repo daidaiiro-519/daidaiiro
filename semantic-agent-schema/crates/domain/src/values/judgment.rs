@@ -112,7 +112,7 @@ impl Judgment {
                 ErrorCode::ResponseMismatch,
                 "",
                 "判定の reason が空である".to_owned(),
-                "rule の check に照らした理由を reason に書いて、同じコマンドをもう一度実行する",
+                "値を引用し、rule を満たすかに「はい ・ いいえ」で答え、根拠を reason に書いて、同じコマンドをもう一度実行する",
             ));
         }
         Ok(Self {

@@ -2,7 +2,7 @@
   "title": "インスタンスの Concrete が Abstract に違反すると、Concrete のファイルの path を持つ schema_violation の rejected を返す",
   "files": {
     "schemas/a.json": {
-      "$schema": "urn:semantic-agent-schema:abstract:v1",
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
       "$id": "urn:example:a:v1",
       "required": [
         "$schema"
@@ -11,7 +11,6 @@
       "additionalProperties": false,
       "x-prompt": {
         "meaning": "テスト用の項目",
-        "when": "テストを書くとき",
         "rules": []
       },
       "properties": {
@@ -23,7 +22,6 @@
           "x-view": "name",
           "x-prompt": {
             "meaning": "名前",
-            "when": "名前を書くとき",
             "rules": []
           }
         }
@@ -48,9 +46,9 @@
           "/event": "rejected",
           "/code": "schema_violation",
           "/instanceLocation": "/properties/name/x-view",
-          "/absoluteKeywordLocation": "urn:semantic-agent-schema:dialect:v1#/properties/x-view",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:dialect:v2#/properties/x-view",
           "/instruction": {
-            "$prefix": "schemas/a.json の \"/properties/name/x-view\" を urn:semantic-agent-schema:dialect:v1#/properties/x-view に合うように直す"
+            "$prefix": "schemas/a.json の \"/properties/name/x-view\" を urn:semantic-agent-schema:dialect:v2#/properties/x-view に合うように直す"
           }
         }
       ]

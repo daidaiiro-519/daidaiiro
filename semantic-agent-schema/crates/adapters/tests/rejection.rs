@@ -192,7 +192,7 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
 fn 渡した差分が形に違反すると_シナリオの_instruction_の書き出しと位置が出る() {
     let violation = Violation::new(
         Pointer::new("/0").unwrap(),
-        "urn:semantic-agent-schema:patch:v1#/items/allOf/0/then/required".to_owned(),
+        "urn:semantic-agent-schema:patch:v2#/items/allOf/0/then/required".to_owned(),
         "required: missing value".to_owned(),
     );
     let failure = Failure::schema_violation("渡した --patch の JSON", &violation);

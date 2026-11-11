@@ -378,7 +378,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
             SemanticValidateInput {
                 path: path(),
                 response: JudgmentResponse {
-                    hash: hash.clone(),
+                    content_hash: hash.clone(),
                     judgments: vec![ReceivedJudgment {
                         rule_id: "title-short".to_owned(),
                         instance_location: Pointer::new("/title").unwrap(),

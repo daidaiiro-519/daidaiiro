@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use crate::values::hash::ContentHash;
 use crate::values::judgment::push_field;
 use crate::values::path::Path;
 use crate::values::pointer::Pointer;
+use crate::values::related_field::RelatedField;
 
 /// 識別関数の版。判定の対象のハッシュの作り方（何を ・ どの順で ・ どう正規化して混ぜるか）を変えるときは、上げる。
 /// 版が違えば、同じ入力でも別の対象になり、古い判定は合わなくなる。
@@ -149,7 +151,7 @@ pub fn judgment_targets(
     pairs: Vec<RulePair>,
 ) -> Result<Vec<(RulePair, JudgmentTarget)>, Failure> {
     let rules = concrete.rules_by_id();
-    let mut related: Vec<&[Pointer]> = Vec::with_capacity(pairs.len());
+    let mut related: Vec<&[RelatedField]> = Vec::with_capacity(pairs.len());
     for pair in &pairs {
         let rule = rules.get(pair.rule_id()).ok_or_else(|| {
             Failure::new(
@@ -192,24 +194,36 @@ pub fn judgment_targets(
 fn value_hashes(
     document: &Document,
     pairs: &[RulePair],
-    related: &[&[Pointer]],
+    related: &[&[RelatedField]],
 ) -> Result<Vec<[u8; 32]>, Failure> {
     let root = document.json()?;
-    let wanted = pairs
-        .iter()
-        .zip(related)
-        .flat_map(|(pair, fields)| std::iter::once(pair.instance_location()).chain(fields.iter()));
-    let subtrees = Subtrees::collect(&root, wanted, pairs.len());
-    let mut related_digests: HashMap<&Pointer, Option<[u8; 32]>> = HashMap::new();
-    Ok(pairs
+    // 相対の位置は、組の値の位置から、ルートからの位置に解決する。解決できない位置は、文書に無い位置として扱う。
+    let resolved: Vec<Vec<Option<Cow<'_, Pointer>>>> = pairs
         .iter()
         .zip(related)
         .map(|(pair, fields)| {
+            fields
+                .iter()
+                .map(|field| field.resolve(pair.instance_location()))
+                .collect()
+        })
+        .collect();
+    let wanted = pairs.iter().zip(&resolved).flat_map(|(pair, places)| {
+        std::iter::once(pair.instance_location()).chain(places.iter().flatten().map(AsRef::as_ref))
+    });
+    let subtrees = Subtrees::collect(&root, wanted, pairs.len());
+    let mut related_digests: HashMap<&str, Option<[u8; 32]>> = HashMap::new();
+    Ok(pairs
+        .iter()
+        .zip(related)
+        .zip(&resolved)
+        .map(|((pair, fields), places)| {
             value_hash(
                 &subtrees,
                 &mut related_digests,
                 pair.instance_location(),
                 fields,
+                places,
             )
         })
         .collect())
@@ -228,9 +242,10 @@ fn query_hash(concrete: &Concrete, rule_id: &str) -> [u8; 32] {
 /// 文書に無い位置は、無いことを 1 バイトで混ぜる（値が null の位置とは別になる）。
 fn value_hash<'p>(
     subtrees: &Subtrees<'_>,
-    related_digests: &mut HashMap<&'p Pointer, Option<[u8; 32]>>,
+    related_digests: &mut HashMap<&'p str, Option<[u8; 32]>>,
     location: &Pointer,
-    related: &'p [Pointer],
+    related: &[RelatedField],
+    places: &'p [Option<Cow<'_, Pointer>>],
 ) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update((location.as_str().len() as u32).to_be_bytes());
@@ -243,13 +258,15 @@ fn value_hash<'p>(
         }
         None => hasher.update([TAG_ABSENT]),
     }
-    for pointer in related {
-        hasher.update((pointer.as_str().len() as u32).to_be_bytes());
-        hasher.update(pointer.as_str().as_bytes());
-        let digest = *related_digests.entry(pointer).or_insert_with(|| {
-            subtrees
-                .get(pointer)
-                .map(|bytes| Sha256::digest(bytes).into())
+    for (field, place) in related.iter().zip(places) {
+        hasher.update((field.as_str().len() as u32).to_be_bytes());
+        hasher.update(field.as_str().as_bytes());
+        let digest = place.as_deref().and_then(|pointer| {
+            *related_digests.entry(pointer.as_str()).or_insert_with(|| {
+                subtrees
+                    .get(pointer)
+                    .map(|bytes| Sha256::digest(bytes).into())
+            })
         });
         match digest {
             Some(digest) => {
@@ -530,7 +547,60 @@ mod tests {
         let concrete = schema(vec![]);
         assert_eq!(
             id_of(&concrete, r#"{"p":"x","start":1}"#, "r1", "/p").as_str(),
-            "sha256:54baa5a2aee61b05b8e35660d855a832007bc7291eaee85f164a5cadaedc6e5d"
+            "sha256:85808ff6ea189b1760ef9e823a7477a136e25b70a66a979bcf2f1a0315acd8f6"
+        );
+    }
+
+    #[test]
+    fn 相対の位置は_組の値の位置から数えて関連する値になる() {
+        let concrete = Concrete::new(
+            &concrete(ID, vec![rule("r1", &["1/start"], &[])], vec![]),
+            &[],
+        )
+        .unwrap();
+        let id = |text: &str, location: &str| id_of(&concrete, text, "r1", location);
+        let before = r#"{"a":{"p":"x","start":1},"b":{"p":"x","start":9}}"#;
+        let cases: [(&str, &str, &str, bool); 3] = [
+            (
+                "同じ親の兄弟が変わる",
+                r#"{"a":{"p":"x","start":2},"b":{"p":"x","start":9}}"#,
+                "/a/p",
+                false,
+            ),
+            (
+                "別の親の兄弟が変わる",
+                r#"{"a":{"p":"x","start":1},"b":{"p":"x","start":8}}"#,
+                "/a/p",
+                true,
+            ),
+            (
+                "もう一方の位置では、その親の兄弟が変わると別の対象になる",
+                r#"{"a":{"p":"x","start":1},"b":{"p":"x","start":8}}"#,
+                "/b/p",
+                false,
+            ),
+        ];
+        let wrong: Vec<&str> = cases
+            .iter()
+            .filter(|(_, after, location, same)| {
+                (id(before, location) == id(after, location)) != *same
+            })
+            .map(|(name, ..)| *name)
+            .collect();
+        assert_eq!(wrong, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn ルートより上へ出る相対の位置は_文書に無い位置として扱う() {
+        let concrete = Concrete::new(
+            &concrete(ID, vec![rule("r1", &["2/start"], &[])], vec![]),
+            &[],
+        )
+        .unwrap();
+        let with = |text: &str| id_of(&concrete, text, "r1", "/p");
+        assert_eq!(
+            with(r#"{"p":"x","start":1}"#),
+            with(r#"{"p":"x","start":2}"#)
         );
     }
 

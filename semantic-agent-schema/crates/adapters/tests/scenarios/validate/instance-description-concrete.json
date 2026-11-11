@@ -2,7 +2,7 @@
   "title": "インスタンスが Concrete に違反するとき、violated の judgment の reason に、Concrete の作者が書いた description を続ける",
   "files": {
     "schemas/a.json": {
-      "$schema": "urn:semantic-agent-schema:abstract:v1",
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
       "$id": "urn:example:a:v1",
       "required": [
         "$schema",
@@ -12,7 +12,6 @@
       "additionalProperties": false,
       "x-prompt": {
         "meaning": "テスト用の項目",
-        "when": "テスト用の項目を書くとき",
         "rules": []
       },
       "properties": {
@@ -23,14 +22,12 @@
           "type": "array",
           "x-prompt": {
             "meaning": "タグ",
-            "when": "タグを書くとき",
             "rules": []
           },
           "items": {
             "type": "object",
             "x-prompt": {
               "meaning": "タグ1件",
-              "when": "タグ1件を書くとき",
               "rules": []
             },
             "additionalProperties": false,
@@ -41,7 +38,6 @@
                 "description": "タグの名前。空にしない",
                 "x-prompt": {
                   "meaning": "名前",
-                  "when": "名前を書くとき",
                   "rules": []
                 }
               }

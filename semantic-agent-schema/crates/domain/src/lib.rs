@@ -33,5 +33,6 @@ pub use values::pointer::Pointer;
 pub use values::prompt_pair::PromptPair;
 pub use values::reason::Reason;
 pub use values::record::{OperationRecord, Timestamp, UnconfirmedIntent, WriteIntent};
+pub use values::related_field::RelatedField;
 pub use values::rule::Rule;
 pub use values::schema_definition::SchemaDefinition;
