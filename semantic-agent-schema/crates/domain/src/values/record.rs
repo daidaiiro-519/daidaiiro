@@ -63,7 +63,7 @@ pub struct OperationRecord {
     pub unjudged: Vec<RulePair>,
 }
 
-/// 変更点を求める基準。直前の意味的な検証（judge）の操作と、その操作が残した内容。
+/// 変更点を求める基準。直前の判定（judge）の操作と、その操作が残した内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgedBaseline {
     pub operation: OperationRecord,

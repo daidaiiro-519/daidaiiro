@@ -1,5 +1,5 @@
 {
-  "title": "semantic update も、Concrete が Abstract に違反していれば、prompt を返さず、Concrete のファイルの path を持つ schema_violation の rejected を返す",
+  "title": "update も、Concrete が Abstract に違反していれば、書かずに、Concrete のファイルの path を持つ schema_violation の rejected を返す",
   "files": {
     "schemas/a.json": {
       "$schema": "urn:semantic-agent-schema:abstract:v2",
@@ -35,11 +35,12 @@
   "steps": [
     {
       "args": [
-        "semantic",
         "update",
         "a.json",
         "--schemas",
-        "schemas"
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/name\", \"value\": \"y\", \"reason\": \"/name を直す\"}]"
       ],
       "exit": 1,
       "events": [

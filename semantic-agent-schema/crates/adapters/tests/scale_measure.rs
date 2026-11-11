@@ -5,7 +5,7 @@
 //!
 //! 文書は、項目の数が 1000 ・ 10000 ・ 100000（およそ 67 KB ・ 690 KB ・ 7 MB）で、形は scale.schema.json
 //! （id は整数、label、note は 20 文字）。判定の組は項目の数の 2 倍になる。
-//! 7 MB の validate と意味的な検証（semantic validate）が、時間 1 秒以下 ・ メモリの係数（最大 RSS ÷ 入力のバイト数）45 以下。
+//! 7 MB の validate が、時間 1 秒以下 ・ メモリの係数（最大 RSS ÷ 入力のバイト数）45 以下。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -102,43 +102,39 @@ fn factor(measured: &Measured, input_bytes: usize) -> f64 {
 
 #[test]
 #[ignore = "release の実行ファイルと /usr/bin/time が要る測定。7 MB で 1 秒 ・ 係数 45 を確かめる"]
-fn validate_と_semantic_validate_は_7mb_で_1_秒以下_メモリの係数_45_以下() {
+fn validate_は_7mb_で_1_秒以下_メモリの係数_45_以下() {
     let mut table =
         String::from("項目数 | 入力 | コマンド | 時間(秒) | 最大 RSS(KB) | 係数 | 出力(バイト)\n");
     let mut failures: Vec<String> = Vec::new();
     for count in [1_000, 10_000, 100_000] {
         let text = document(count);
-        for (label, arguments) in [
-            ("validate", vec!["validate"]),
-            ("semantic validate", vec!["semantic", "validate"]),
-        ] {
-            let dir = workspace(&format!("scale-{count}"), &text);
-            let measured = run(&dir, &arguments);
-            let ratio = factor(&measured, text.len());
-            table.push_str(&format!(
-                "{count} | {} KB | {label} | {:.2} | {} | {ratio:.1} | {}\n",
-                text.len() / 1000,
-                measured.seconds,
-                measured.kilobytes,
-                measured.output_bytes
-            ));
-            assert!(
-                measured.exit_code == 0,
-                "{label}（{count} 項目）が終了コード {} で終わった",
-                measured.exit_code
-            );
-            let _ = fs::remove_dir_all(&dir);
-            if count == 100_000 {
-                if measured.seconds > seconds_limit() {
-                    failures.push(format!(
-                        "{label}: {:.2} 秒（上限 {} 秒）",
-                        measured.seconds,
-                        seconds_limit()
-                    ));
-                }
-                if ratio > FACTOR_LIMIT {
-                    failures.push(format!("{label}: 係数 {ratio:.1}（上限 {FACTOR_LIMIT}）"));
-                }
+        let (label, arguments) = ("validate", vec!["validate"]);
+        let dir = workspace(&format!("scale-{count}"), &text);
+        let measured = run(&dir, &arguments);
+        let ratio = factor(&measured, text.len());
+        table.push_str(&format!(
+            "{count} | {} KB | {label} | {:.2} | {} | {ratio:.1} | {}\n",
+            text.len() / 1000,
+            measured.seconds,
+            measured.kilobytes,
+            measured.output_bytes
+        ));
+        assert!(
+            measured.exit_code == 0,
+            "{label}（{count} 項目）が終了コード {} で終わった",
+            measured.exit_code
+        );
+        let _ = fs::remove_dir_all(&dir);
+        if count == 100_000 {
+            if measured.seconds > seconds_limit() {
+                failures.push(format!(
+                    "{label}: {:.2} 秒（上限 {} 秒）",
+                    measured.seconds,
+                    seconds_limit()
+                ));
+            }
+            if ratio > FACTOR_LIMIT {
+                failures.push(format!("{label}: 係数 {ratio:.1}（上限 {FACTOR_LIMIT}）"));
             }
         }
     }

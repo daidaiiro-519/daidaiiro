@@ -9,15 +9,24 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use semantic_agent_schema_domain::ContentHash;
 use serde_json::{Map, Value};
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
-const SCENARIO_COUNT: usize = 133;
+const SCENARIO_COUNT: usize = 119;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+/// すべてのシナリオが返した標準出力の行。次にすること（`next`）と、AI への指示を、9 つのコマンドの外を指していないか確かめるために集める。
+static OUTPUT_LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// コマンドは、この 9 つだけ。
+const COMMANDS: [&str; 9] = [
+    "describe", "create", "update", "validate", "judge", "render", "history", "improve", "review",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -214,6 +223,14 @@ fn execute(sandbox: &Sandbox, step: &Value) -> Run {
         .write_all(input.as_bytes())
         .unwrap();
     let output = child.wait_with_output().unwrap();
+    OUTPUT_LINES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .extend(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(str::to_owned),
+        );
     Run {
         exit: output.status.code(),
         lines: String::from_utf8_lossy(&output.stdout)
@@ -503,6 +520,57 @@ fn failures(outcomes: &BTreeMap<String, Outcome>) -> Vec<String> {
             Outcome::Passed => None,
         })
         .collect()
+}
+
+/// イベントの文字列（`next` ・ `instruction` ・ `text`）が指すコマンド（`semantic-agent-schema <コマンド>`）のうち、9 つの外のもの。
+/// `--help` のようなフラグは、コマンドでなく、一覧の呼び出しなので数えない。
+fn commands_outside(lines: &[String]) -> Vec<String> {
+    const PROGRAM: &str = "semantic-agent-schema ";
+    lines
+        .iter()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .flat_map(|event| {
+            ["next", "instruction", "text"]
+                .iter()
+                .filter_map(|key| event.get(*key).and_then(Value::as_str).map(str::to_owned))
+                .collect::<Vec<_>>()
+        })
+        .flat_map(|text| {
+            text.match_indices(PROGRAM)
+                .map(|(at, _)| {
+                    text[at + PROGRAM.len()..]
+                        .split(|c: char| c.is_whitespace() || c == '`' || c == '\'')
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned()
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|word| !word.starts_with("--") && !COMMANDS.contains(&word.as_str()))
+        .collect()
+}
+
+#[test]
+fn どのイベントの_next_も_instruction_も_text_も_9_つのコマンドの外を指さない() {
+    let outcomes = run_all();
+    assert_eq!(outcomes.len(), SCENARIO_COUNT);
+    let lines = OUTPUT_LINES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert!(lines.len() > 100, "集めた行が少ない: {}", lines.len());
+    assert_eq!(commands_outside(&lines), Vec::<String>::new());
+}
+
+#[test]
+fn 外のコマンドを指す文字列を見つける() {
+    let lines = vec![
+        r#"{"event":"rejected","next":"semantic-agent-schema semantic update a.json"}"#.to_owned(),
+        r#"{"event":"described","text":"実行する\n\n```sh\nsemantic-agent-schema log --limit 1\n```"}"#.to_owned(),
+        r#"{"event":"rejected","next":"semantic-agent-schema --help"}"#.to_owned(),
+        r#"{"event":"rejected","next":"semantic-agent-schema update a.json"}"#.to_owned(),
+    ];
+    assert_eq!(commands_outside(&lines), vec!["semantic", "log"]);
 }
 
 #[test]

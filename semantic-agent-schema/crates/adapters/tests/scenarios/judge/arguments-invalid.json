@@ -1,5 +1,5 @@
 {
-  "title": "引数が意味的な検証の引数の形に違反すると rejected を返す（path が2つ ・ semantic validate に --judgments ・ --all だけ ・ 知らないフラグ）",
+  "title": "引数が judge ・ validate の引数の形に違反すると rejected を返す（judge の path が2つ ・ validate に --judgments ・ --all だけ ・ 知らないフラグ）",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
@@ -14,12 +14,13 @@
   "steps": [
     {
       "args": [
-        "semantic",
-        "validate",
+        "judge",
         "plan.json",
         "plan.json",
         "--schemas",
-        "schemas"
+        "schemas",
+        "--judgments",
+        "{}"
       ],
       "exit": 1,
       "events": [
@@ -27,13 +28,12 @@
           "/event": "rejected",
           "/code": "arguments_invalid",
           "/instanceLocation": "/paths",
-          "/next": "semantic-agent-schema semantic validate <直した引数>"
+          "/next": "semantic-agent-schema judge <直した引数>"
         }
       ]
     },
     {
       "args": [
-        "semantic",
         "validate",
         "plan.json",
         "--schemas",
@@ -67,7 +67,6 @@
     },
     {
       "args": [
-        "semantic",
         "validate",
         "plan.json",
         "--schemas",

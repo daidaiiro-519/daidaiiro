@@ -33,6 +33,9 @@
             "unverified": 0,
             "not-judged": 0
           }
+        },
+        {
+          "/event": "update_requested"
         }
       ]
     },
@@ -87,7 +90,7 @@
               "`#/properties/end`",
               "- `plan.json` の `/end`（rule `end-after-start`）\n  - いまの値: `\"2026-03-01\"`",
               "Concrete の更新を実行する",
-              "つまずいたのが x-prompt でなく、文書の値の側だと見きわめた位置は、Concrete を直さない。その文書を更新で直すか、判定の依頼（意味的な検証）で判定し直す。",
+              "つまずいたのが x-prompt でなく、文書の値の側だと見きわめた位置は、Concrete を直さない。その文書を更新で直すか、validate が返す判定の依頼で判定し直す。",
               "semantic-agent-schema update schemas/plan.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
             ]
           }
@@ -96,19 +99,17 @@
     },
     {
       "args": [
-        "log"
+        "history"
       ],
       "exit": 0,
       "events": [
         {
-          "/event": "listed",
-          "/command": "validate",
-          "/id": 2
+          "/event": "operation_listed",
+          "/id": "judge:2"
         },
         {
-          "/event": "listed",
-          "/command": "validate",
-          "/id": 1
+          "/event": "operation_listed",
+          "/id": "judge:1"
         }
       ]
     }

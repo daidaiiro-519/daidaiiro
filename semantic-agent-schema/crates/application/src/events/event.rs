@@ -5,10 +5,8 @@ use semantic_agent_schema_domain::{ContentHash, Failure, Path};
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 
-use crate::events::prompt::GenerationPrompt;
 use crate::use_cases::history::{OperationEntry, Reviewed, Unrecorded};
 use crate::use_cases::rendering::Rendered;
-use crate::use_cases::search::{ListedOperation, SearchPrompt, SearchResult};
 use crate::use_cases::validation_report::{ReportEvent, ReportKind, ValidationReport};
 
 /// 判定の数。verdict ごとに数え、判定が無い組は `unjudged` に数える。
@@ -121,8 +119,6 @@ impl Rejection {
 /// イベント。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// 作成の prompt を返した。
-    GenerationRequested(GenerationPrompt),
     /// 生成の依頼を返した。中身は、AI が読む Markdown の文字列。
     Described(String),
     /// 更新の依頼を返した。中身は、AI が読む Markdown の文字列。
@@ -144,12 +140,6 @@ pub enum Event {
     Validated(ValidationReport),
     /// 判定の response を受け取って記録した。
     Judged(ValidationReport),
-    /// 問いで探す prompt を返した。
-    SearchRequested(SearchPrompt),
-    /// 範囲の中を探して、見つけた位置を返した。
-    Found(SearchResult),
-    /// 操作の記録の 1 件を返した。
-    Listed(ListedOperation),
     /// インスタンス 1 つを HTML にして書き出した。
     Rendered(Rendered),
     /// 操作の記録の 1 件を、change か判定と一緒に返した（history）。
@@ -163,7 +153,7 @@ pub enum Event {
 }
 
 impl Event {
-    /// 検証と意味的な検証の結果なら、書き出し用の形で返す。判定の一覧が大きいので、値の木にせず書き出すために使う。
+    /// 検証と判定の結果なら、書き出し用の形で返す。判定の一覧が大きいので、値の木にせず書き出すために使う。
     pub fn as_report(&self) -> Option<ReportEvent<'_>> {
         match self {
             Event::Validated(report) => Some(report.as_event(ReportKind::Validated)),
@@ -184,9 +174,6 @@ impl Event {
     /// event.schema.json に通る JSON の値にする。
     pub fn to_json(&self) -> Value {
         match self {
-            Event::GenerationRequested(prompt) => {
-                json!({"event": "generation_requested", "prompt": prompt.to_json()})
-            }
             Event::Described(text) => json!({"event": "described", "text": text}),
             Event::UpdateRequested(text) => {
                 json!({"event": "update_requested", "text": text})
@@ -211,11 +198,6 @@ impl Event {
             }),
             Event::Validated(report) => report.to_json(ReportKind::Validated),
             Event::Judged(report) => report.to_json(ReportKind::Judged),
-            Event::SearchRequested(prompt) => {
-                json!({"event": "search_requested", "prompt": prompt.to_json()})
-            }
-            Event::Found(found) => found.to_json(),
-            Event::Listed(listed) => listed.to_json(),
             Event::Rendered(rendered) => rendered.to_json(),
             Event::OperationListed(entry) => entry.to_json(),
             Event::Unrecorded(found) => found.to_json(),

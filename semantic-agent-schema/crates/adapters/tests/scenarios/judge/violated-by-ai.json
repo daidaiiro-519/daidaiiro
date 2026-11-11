@@ -1,5 +1,5 @@
 {
-  "title": "AI の判定に violated があると judged に、rule の id と instance location を並べた instruction と、更新の prompt の依頼（semantic update）の next を付ける。続く更新の prompt（semantic update）は、violated だった位置（/end）だけを steps にし、violations にその reason と rule の related_fields の位置を載せる。違反していない位置（空の位置 ・ /start ・ /title）は steps に入れない",
+  "title": "AI の判定に violated があると、judged に、rule の id と instance location を並べた instruction（続く直す依頼の next を実行する旨）を付け、続けて直す依頼（update_requested）を返す。直す依頼は、violated だった位置（/end）だけを steps にし、violations にその reason と rule の related_fields の位置を載せる。違反していない位置（空の位置 ・ /start ・ /title）は steps に入れない。実行するコマンドは update",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
@@ -30,21 +30,8 @@
           "/counts/verified": 1,
           "/judgments/0/by": "ai",
           "/judgments/0/verdict": "violated",
-          "/next": "semantic-agent-schema semantic update plan.json --schemas schemas",
-          "/instruction": "plan.json に violated がある。終了コード 1 は、violated があることを示す。エラーではない。judgments の reason を見て、next を実行し、直す依頼を受け取る"
-        }
-      ]
-    },
-    {
-      "args": [
-        "semantic",
-        "update",
-        "plan.json",
-        "--schemas",
-        "schemas"
-      ],
-      "exit": 0,
-      "events": [
+          "/instruction": "plan.json に violated がある。終了コード 1 は、violated があることを示す。エラーではない。続く update_requested の next を実行して直す"
+        },
         {
           "/event": "update_requested",
           "/text": {
@@ -57,7 +44,8 @@
               "- 理由（reason）: `はい。値は rule を満たす`\n",
               "- 関連する欄（この欄の値も読む）:\n  - `/start`\n",
               "## 直す位置\n",
-              "- `/end` の欄の意味（meaning）: "
+              "- `/end` の欄の意味（meaning）: ",
+              "semantic-agent-schema update plan.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
             ]
           }
         }

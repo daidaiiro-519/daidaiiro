@@ -1,8 +1,6 @@
 //! 次にすることとして AI へ返す呼び出し。入口（Surface）ごとに、コマンド行か、ツールの呼び出しにする。
 //! コマンド行の引数（--schemas）は、呼び出し側が渡す。
 
-use semantic_agent_schema_domain::Path;
-
 /// 入口の種類。次にすることの書き方を決める。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
@@ -70,7 +68,6 @@ impl Arg {
 /// 次にすることの呼び出し。コマンド（create ・ update など）と引数を持ち、入口ごとの文面にする。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
-    semantic: bool,
     command: &'static str,
     paths: Vec<Arg>,
     schemas: Vec<Arg>,
@@ -83,19 +80,12 @@ pub struct Call {
 impl Call {
     pub fn new(command: &'static str) -> Self {
         Self {
-            semantic: false,
             command,
             paths: Vec::new(),
             schemas: Vec::new(),
             flags: Vec::new(),
             free: None,
         }
-    }
-
-    #[must_use]
-    pub fn semantic(mut self) -> Self {
-        self.semantic = true;
-        self
     }
 
     #[must_use]
@@ -133,9 +123,6 @@ impl Call {
 
     fn cli(&self) -> String {
         let mut line = String::from(PROGRAM);
-        if self.semantic {
-            line.push_str(" semantic");
-        }
         line.push(' ');
         line.push_str(self.command);
         for path in &self.paths {
@@ -179,9 +166,6 @@ impl Call {
         }
         if !self.schemas.is_empty() {
             members.push(format!("\"schemas\":{}", list(&self.schemas)));
-        }
-        if self.semantic && matches!(self.command, "validate" | "search") {
-            members.push("\"semantic\":true".to_owned());
         }
         for (name, value) in &self.flags {
             let key = match *name {
@@ -248,45 +232,12 @@ impl NextCommands {
         )
     }
 
-    /// 書いたあとに意味的な検証へ進む呼び出し。
-    pub(crate) fn semantic_validate(&self, path: &str) -> String {
+    /// 書いたあとに、判定の依頼を受け取る呼び出し。
+    pub(crate) fn validate(&self, path: &str) -> String {
         self.call(
             Call::new("validate")
-                .semantic()
                 .paths([Arg::literal(path)])
                 .schemas(self.schemas()),
-        )
-    }
-
-    /// 更新の prompt の依頼（AI の判定の違反を直す）。
-    pub(crate) fn semantic_update(&self, path: &str) -> String {
-        self.call(
-            Call::new("update")
-                .semantic()
-                .paths([Arg::literal(path)])
-                .schemas(self.schemas()),
-        )
-    }
-
-    /// 機械的な違反を JSON Patch で直す update の呼び出し。
-    pub(crate) fn update_violated(&self, path: &str) -> String {
-        self.call(
-            Call::new("update")
-                .paths([Arg::literal(path)])
-                .schemas(self.schemas())
-                .flag(
-                    "patch",
-                    Arg::quoted_hole("<violated の instance location を直す JSON Patch>"),
-                ),
-        )
-    }
-
-    /// 検索の response（matches）を渡す呼び出し。
-    pub(crate) fn search_matches(&self, paths: &[Path]) -> String {
-        self.call(
-            Call::new("search")
-                .paths(paths.iter().map(|path| Arg::literal(path.as_str())))
-                .flag("matches", Arg::quoted_hole("<response の形に従う JSON>")),
         )
     }
 
@@ -345,35 +296,18 @@ mod tests {
     }
 
     #[test]
-    fn mcp_の入口では_直す依頼は_patch_を持たない_update() {
+    fn コマンド行の入口では_判定の依頼を受け取る呼び出しは_validate() {
         assert_eq!(
-            next(Surface::Mcp).semantic_update("a.json"),
-            r#"呼ぶツール: update ／ 引数: {"path":"a.json","schemas":["schemas","more"]}"#
+            next(Surface::Cli).validate("a.json"),
+            "semantic-agent-schema validate a.json --schemas schemas --schemas more"
         );
     }
 
     #[test]
-    fn コマンド行の入口では_判定の依頼は_semantic_validate() {
+    fn mcp_の入口では_判定の依頼を受け取る呼び出しは_validate_のツール名と_paths_を持つ引数() {
         assert_eq!(
-            next(Surface::Cli).semantic_validate("a.json"),
-            "semantic-agent-schema semantic validate a.json --schemas schemas --schemas more"
-        );
-    }
-
-    #[test]
-    fn mcp_の入口では_判定の依頼は_semantic_が真の_validate() {
-        assert_eq!(
-            next(Surface::Mcp).semantic_validate("a.json"),
-            r#"呼ぶツール: validate ／ 引数: {"paths":["a.json"],"schemas":["schemas","more"],"semantic":true}"#
-        );
-    }
-
-    #[test]
-    fn mcp_の入口では_検索の返し方は_matches_を持つ_search() {
-        let paths = [Path::new("a.json").unwrap(), Path::new("b.json").unwrap()];
-        assert_eq!(
-            next(Surface::Mcp).search_matches(&paths),
-            r#"呼ぶツール: search ／ 引数: {"paths":["a.json","b.json"],"matches": <response の形に従う JSON>}"#
+            next(Surface::Mcp).validate("a.json"),
+            r#"呼ぶツール: validate ／ 引数: {"paths":["a.json"],"schemas":["schemas","more"]}"#
         );
     }
 }

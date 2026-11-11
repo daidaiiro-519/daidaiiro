@@ -2,13 +2,15 @@
   "description": "拒否（rejected のイベント）の instruction に使う、code ごとの定型文と、その code を返しうるユースケース。code の値と意味は published-language/error-code.schema.json が持つ。製品の内部データで、公開された言葉ではない。",
   "version": 1,
   "use_case_names": {
+    "describe": "生成の依頼",
     "create": "作成",
     "update": "更新",
     "validate": "検証",
-    "semantic_validate": "意味的な検証",
-    "search": "検索",
+    "judge": "判定",
+    "improve": "改善",
     "render": "描画",
-    "log": "記録の参照"
+    "history": "記録の参照",
+    "review": "変更の確認"
   },
   "codes": {
     "arguments_invalid": {
@@ -16,10 +18,9 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render",
-        "log"
+        "history"
       ],
       "next_action": "違反した位置と理由を読み、引数を直して、同じコマンドをもう一度実行する"
     },
@@ -27,8 +28,7 @@
       "use_cases": [
         "create",
         "update",
-        "validate",
-        "search"
+        "judge"
       ],
       "next_action": "渡した文字列を JSON として正しい形に直して、同じコマンドをもう一度実行する"
     },
@@ -37,10 +37,9 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render",
-        "log"
+        "history"
       ],
       "next_action": "working tree の top-level directory からの相対の path に直して、同じコマンドをもう一度実行する"
     },
@@ -49,10 +48,9 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render",
-        "log"
+        "history"
       ],
       "next_action": "Git の working tree の中に移ってから、同じコマンドをもう一度実行する"
     },
@@ -60,11 +58,10 @@
       "use_cases": [
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render"
       ],
-      "next_action": "path が在るファイルを指すように直すか、先に create で作ってから、同じコマンドをもう一度実行する"
+      "next_action": "path が在るファイルを指すように直すか、先に describe で生成の依頼を受け取って create で作ってから、同じコマンドをもう一度実行する"
     },
     "file_exists": {
       "use_cases": [
@@ -75,25 +72,22 @@
     "hash_malformed": {
       "use_cases": [
         "update",
-        "semantic_validate",
-        "search"
+        "judge"
       ],
-      "next_action": "prompt に書かれたハッシュをそのまま写して、同じコマンドをもう一度実行する"
+      "next_action": "判定の依頼に書かれたハッシュをそのまま写して、同じコマンドをもう一度実行する"
     },
     "hash_mismatch": {
       "use_cases": [
         "update",
-        "semantic_validate",
-        "search"
+        "judge"
       ],
-      "next_action": "ドキュメントを読み直し、新しい prompt を依頼してから、その response でもう一度実行する"
+      "next_action": "ドキュメントを読み直し、validate で判定の依頼を受け取り直してから、その response でもう一度実行する"
     },
     "pointer_malformed": {
       "use_cases": [
         "update",
         "validate",
-        "semantic_validate",
-        "search"
+        "judge"
       ],
       "next_action": "JSON Pointer を RFC 6901 の形（先頭が / で、~ は ~0、/ は ~1 と書く）に直して、同じコマンドをもう一度実行する"
     },
@@ -102,7 +96,7 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
+        "judge",
         "render"
       ],
       "next_action": "その $id の Concrete を持つディレクトリを --schemas に渡すか、ドキュメントの $schema を直して、同じコマンドをもう一度実行する"
@@ -112,7 +106,7 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
+        "judge",
         "render"
       ],
       "next_action": "その $id の Concrete を1つだけ持つディレクトリを --schemas に渡して、同じコマンドをもう一度実行する"
@@ -142,10 +136,9 @@
     },
     "response_mismatch": {
       "use_cases": [
-        "semantic_validate",
-        "search"
+        "judge"
       ],
-      "next_action": "prompt をもう一度読み、求められた組だけに答える response を作って、同じコマンドをもう一度実行する"
+      "next_action": "判定の依頼をもう一度読み、求められた組だけに答える response を作って、同じコマンドをもう一度実行する"
     },
     "template_invalid": {
       "use_cases": [
@@ -191,17 +184,17 @@
     },
     "operation_not_found": {
       "use_cases": [
-        "log"
+        "history"
       ],
-      "next_action": "log を --operation なしで実行して、記録に在る <command>:<id> を確かめてから、指定し直す"
+      "next_action": "history を --operation なしで実行して、記録に在る <種類>:<番号> を確かめてから、指定し直す"
     },
     "record_unavailable": {
       "use_cases": [
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "log"
+        "judge",
+        "history"
       ],
       "next_action": "記録のあるディレクトリの権限と空き容量を確かめて、同じコマンドをもう一度実行する"
     },
@@ -210,8 +203,8 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "log"
+        "judge",
+        "history"
       ],
       "next_action": "少し待ってから、同じコマンドをもう一度実行する"
     },
@@ -219,8 +212,8 @@
       "use_cases": [
         "update",
         "validate",
-        "semantic_validate",
-        "log"
+        "judge",
+        "history"
       ],
       "next_action": "ドキュメントの内容を確かめ、意図した内容なら validate を実行して記録を確定し、違うなら update で直す"
     },
@@ -228,8 +221,7 @@
       "use_cases": [
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render"
       ],
       "next_action": "範囲を絞るか、ドキュメントを小さく分けてから、同じコマンドをもう一度実行する"
@@ -239,8 +231,7 @@
         "create",
         "update",
         "validate",
-        "semantic_validate",
-        "search",
+        "judge",
         "render"
       ],
       "next_action": "path が通常のファイルを指していることと、読む権限を確かめて、同じコマンドをもう一度実行する"

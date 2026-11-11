@@ -1,12 +1,8 @@
 {
-  "title": "更新の prompt を依頼し、prompt に従って作った JSON Patch を 渡すと、2文字の字下げと末尾の改行にそろえて書き換え、 change を返す",
+  "title": "生成の依頼に従って作った JSON ドキュメントを渡すと、2文字の字下げと末尾の改行にそろえて path に作り、 change を返す",
   "files": {
     "schemas/memo.json": {
       "$fixture": "memo.schema.json"
-    },
-    "memo.json": {
-      "$schema": "urn:example:memo:v1",
-      "title": "定例会議"
     }
   },
   "setup": [
@@ -25,41 +21,45 @@
   "steps": [
     {
       "args": [
-        "semantic",
-        "update",
-        "memo.json",
-        "--schemas",
-        "schemas"
-      ],
-      "exit": 0,
-      "events": [
-        {
-          "/event": "update_requested",
-          "/text": {
-            "$prefix": "# 直す依頼（update request）\n\n",
-            "$contains": [
-              "## 直す位置\n",
-              "- （空） の欄の意味（meaning）: ",
-              "- `/title` の欄の意味（meaning）: ",
-              "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "args": [
-        "update",
+        "describe",
         "memo.json",
         "--schemas",
         "schemas",
-        "--patch",
-        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\", \"reason\": \"/title を直す\"}]"
+        "--schema",
+        "urn:example:memo:v1"
       ],
       "exit": 0,
       "events": [
         {
-          "/event": "updated",
+          "/event": "described",
+          "/text": {
+            "$prefix": "# 生成の依頼（generation request）\n\n作る文書は `memo.json`、従う Concrete は `urn:example:memo:v1` である。",
+            "$contains": [
+              "### 3. `#/properties/title`\n",
+              "```sh\nsemantic-agent-schema create memo.json --schemas schemas --json '<response の形に従う JSON ドキュメント>' --reason '<作成の理由>'\n```"
+            ]
+          }
+        }
+      ],
+      "files": {
+        "memo.json": null
+      }
+    },
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created",
           "/id": 2,
           "/path": "memo.json",
           "/schemaId": "urn:example:memo:v1",
@@ -78,7 +78,7 @@
         }
       ],
       "files": {
-        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n"
+        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n"
       }
     },
     {

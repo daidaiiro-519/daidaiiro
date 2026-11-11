@@ -11,8 +11,8 @@ use crate::ports::testing::{
 };
 use crate::ports::{Patched, Records};
 use crate::{
-    CreateInput, Event, NextCommands, UpdateInput, create, describe, generation_requested,
-    unconfirmed_intent_failures, update, update_requested,
+    CreateInput, Event, NextCommands, UpdateInput, create, describe, unconfirmed_intent_failures,
+    update, update_requested,
 };
 
 fn path() -> Path {
@@ -707,53 +707,10 @@ fn 変えた位置に判定が無ければ_結び付かない() {
     assert_eq!(fixed_of_update(&world), vec![None]);
 }
 
-// ---- prompt ----
+// ---- 依頼 ----
 
 #[test]
-fn 作成の_prompt_は_具体スキーマの_x_prompt_を_位置つきの_steps_にして_response_に具体スキーマを持つ()
- {
-    let world = World::new();
-    let event = generation_requested(&world.schemas, &path(), MEMO, &next_commands()).unwrap();
-    let json = event.to_json();
-    let locations: Vec<&str> = json["prompt"]["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|step| step["keywordLocation"].as_str().unwrap())
-        .collect();
-    let problems = unmet(&[
-        (
-            "event が generation_requested",
-            json["event"] == "generation_requested",
-        ),
-        (
-            "steps が位置の順",
-            locations == vec!["#", "#/properties/title"],
-        ),
-        (
-            "step が意味 ・ いつ ・ 規則を持つ",
-            json["prompt"]["steps"][1]["x-prompt"]["rules"][0]["id"] == "title-short",
-        ),
-        (
-            "step が title を持つ",
-            json["prompt"]["steps"][1]["title"] == "題名",
-        ),
-        (
-            "response が具体スキーマ",
-            json["prompt"]["response"]["$id"] == MEMO,
-        ),
-        (
-            "next が response を渡すコマンド行",
-            json["prompt"]["next"].as_str().is_some_and(|next| {
-                next.starts_with("semantic-agent-schema create memo.json --schemas schemas --json")
-            }),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn 参照先の定義は_作成の_prompt_の_response_に_defs_として取り込まれる() {
+fn 参照先の定義は_生成の依頼の文書の形に_defs_として取り込まれ_x_prompt_は_steps_に入る() {
     let mut world = World::new();
     let schema = serde_json::json!({
         "$id": "urn:example:order:v1",
@@ -767,28 +724,30 @@ fn 参照先の定義は_作成の_prompt_の_response_に_defs_として取り�
         inner: world.schemas,
         reference: MEMO,
     };
-    let event = generation_requested(
+    let event = describe(
         &reference,
+        &world.texts,
         &path(),
         "urn:example:order:v1",
         &next_commands(),
     )
     .unwrap();
-    let json = event.to_json();
-    let problems = unmet(&[
-        (
-            "defs に参照先が $id で入る",
-            json["prompt"]["response"]["$defs"][MEMO]["$id"] == MEMO,
-        ),
-        (
-            "参照先の x-prompt が steps に入る",
-            json["prompt"]["steps"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|step| step["keywordLocation"] == format!("#/$defs/{MEMO}/properties/title")),
-        ),
-    ]);
+    let request = material(&event.to_json());
+    let shape: serde_json::Value =
+        serde_json::from_str(request["shape"].as_str().unwrap()).unwrap();
+    let problems =
+        unmet(&[
+            (
+                "defs に参照先が $id で入る",
+                shape["$defs"][MEMO]["$id"] == MEMO,
+            ),
+            (
+                "参照先の x-prompt が steps に入る",
+                request["steps"].as_array().unwrap().iter().any(|step| {
+                    step["keyword_location"] == format!("#/$defs/{MEMO}/properties/title")
+                }),
+            ),
+        ]);
     assert_eq!(problems, Vec::<String>::new());
 }
 
@@ -814,65 +773,6 @@ impl crate::ports::Schemas for ReferencingSchemas {
         let target = self.inner.definition(self.reference)?;
         Ok(vec![target].into_iter().filter(|_| !own).collect())
     }
-}
-
-#[test]
-fn 更新の_prompt_は_x_prompt_が当たった位置と_欄の_rule_を材料にする() {
-    let world = world_with_document();
-    let event = update_requested(
-        &world.documents,
-        &world.validator,
-        &world.schemas,
-        &world.records,
-        &world.texts,
-        &path(),
-        &[],
-        &next_commands(),
-    )
-    .unwrap();
-    let json = event.to_json();
-    let request = material(&json);
-    let problems = unmet(&[
-        (
-            "event が update_requested",
-            json["event"] == "update_requested",
-        ),
-        (
-            "イベントは event と text だけを持ち_prompt ・ hash ・ path ・ next のキーが無い",
-            json.as_object().is_some_and(|object| {
-                object.keys().map(String::as_str).collect::<Vec<_>>() == ["event", "text"]
-            }),
-        ),
-        (
-            "steps が位置と欄の意味",
-            request["steps"]
-                == serde_json::json!([{"instance_location": "/title", "meaning": "メモの題名"}]),
-        ),
-        (
-            "rules が欄の rule と位置",
-            request["rules"][0]["id"] == "title-short"
-                && request["rules"][0]["targets"][0]["location"] == "/title",
-        ),
-        (
-            "violations は無い",
-            request["violations"] == serde_json::json!([]),
-        ),
-        (
-            "材料の next は update のコマンド行",
-            request["next"]
-                .as_str()
-                .is_some_and(|next| next.starts_with("semantic-agent-schema update memo.json")),
-        ),
-        (
-            "text に next が入る",
-            json["text"].as_str().is_some_and(|text| {
-                request["next"]
-                    .as_str()
-                    .is_some_and(|next| text.contains(next))
-            }),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
 }
 
 #[test]

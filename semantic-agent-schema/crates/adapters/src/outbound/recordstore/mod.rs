@@ -279,7 +279,7 @@ fn not_found(id: &OperationId) -> Failure {
         ErrorCode::OperationNotFound,
         "",
         format!("操作 {id} が記録に無い"),
-        "log を --operation なしで実行して、記録に在る <command>:<id> を確かめてから、指定し直す",
+        "history を --operation なしで実行して、記録に在る <種類>:<番号> を確かめてから、指定し直す",
     )
 }
 
@@ -786,7 +786,7 @@ impl Records for RecordStore {
     }
 
     fn last_judged(&self, path: &Path) -> Result<Option<JudgedBaseline>, Failure> {
-        let doing = "直前の意味的な検証を読む";
+        let doing = "直前の判定を読む";
         let id: Option<String> = self
             .connection
             .query_row(schema::LAST_JUDGED, params![path.as_str()], |row| {

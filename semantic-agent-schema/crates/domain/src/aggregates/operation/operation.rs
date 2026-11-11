@@ -40,7 +40,7 @@ impl fmt::Display for OperationId {
     }
 }
 
-/// 操作の種類。create ・ update は書く操作、validate は機械的な検証、judge は意味的な検証の判定の受け取り。
+/// 操作の種類。create ・ update は書く操作、validate は機械的な検証、judge は AI の判定の受け取り。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperationKind {
     Create,

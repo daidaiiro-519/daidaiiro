@@ -2,28 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:semantic-agent-schema:arguments:v2",
   "title": "引数",
-  "description": "コマンドごとの引数の JSON の形。pflag で読んだ引数をこの形にして検証する。semantic <ユースケース> は意味的な操作（prompt を返す）、semantic の無い <ユースケース> は機械的な操作（AI が作ったものを受け取って検証する）。",
+  "description": "コマンドごとの引数の JSON の形。pflag で読んだ引数をこの形にして検証する。コマンドは 9 つ（describe ・ create ・ update ・ validate ・ judge ・ render ・ history ・ improve ・ review）。",
   "type": "object",
   "required": [
     "command"
   ],
   "properties": {
-    "semantic": {
-      "description": "semantic <ユースケース> のとき true",
-      "const": true
-    },
     "command": {
       "enum": [
-        "create",
         "describe",
-        "improve",
+        "create",
         "update",
         "validate",
         "judge",
-        "search",
         "render",
-        "log",
         "history",
+        "improve",
         "review"
       ],
       "x-prompt": {
@@ -33,38 +27,6 @@
     }
   },
   "allOf": [
-    {
-      "if": {
-        "required": [
-          "semantic"
-        ],
-        "properties": {
-          "command": {
-            "const": "create"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/semantic-create"
-      }
-    },
-    {
-      "if": {
-        "not": {
-          "required": [
-            "semantic"
-          ]
-        },
-        "properties": {
-          "command": {
-            "const": "create"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/create"
-      }
-    },
     {
       "if": {
         "properties": {
@@ -81,36 +43,16 @@
       "if": {
         "properties": {
           "command": {
-            "const": "improve"
+            "const": "create"
           }
         }
       },
       "then": {
-        "$ref": "#/$defs/improve"
+        "$ref": "#/$defs/create"
       }
     },
     {
       "if": {
-        "required": [
-          "semantic"
-        ],
-        "properties": {
-          "command": {
-            "const": "update"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/semantic-update"
-      }
-    },
-    {
-      "if": {
-        "not": {
-          "required": [
-            "semantic"
-          ]
-        },
         "properties": {
           "command": {
             "const": "update"
@@ -123,26 +65,6 @@
     },
     {
       "if": {
-        "required": [
-          "semantic"
-        ],
-        "properties": {
-          "command": {
-            "const": "validate"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/semantic-validate"
-      }
-    },
-    {
-      "if": {
-        "not": {
-          "required": [
-            "semantic"
-          ]
-        },
         "properties": {
           "command": {
             "const": "validate"
@@ -167,38 +89,6 @@
     },
     {
       "if": {
-        "required": [
-          "semantic"
-        ],
-        "properties": {
-          "command": {
-            "const": "search"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/semantic-search"
-      }
-    },
-    {
-      "if": {
-        "not": {
-          "required": [
-            "semantic"
-          ]
-        },
-        "properties": {
-          "command": {
-            "const": "search"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/search"
-      }
-    },
-    {
-      "if": {
         "properties": {
           "command": {
             "const": "render"
@@ -213,24 +103,24 @@
       "if": {
         "properties": {
           "command": {
-            "const": "log"
-          }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/log"
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
             "const": "history"
           }
         }
       },
       "then": {
         "$ref": "#/$defs/history"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "improve"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/improve"
       }
     },
     {
@@ -253,143 +143,6 @@
       "pattern": "^([^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+)(/([^/.][^/]*|\\.[^/.][^/]*|\\.\\.[^/]+))*$",
       "x-prompt": {
         "meaning": "working tree の top-level directory からの相対のパス",
-        "rules": []
-      }
-    },
-    "semantic-create": {
-      "description": "semantic create <path> --schemas <ディレクトリ> --schema <$id>。作成の prompt を依頼する",
-      "type": "object",
-      "required": [
-        "command",
-        "paths",
-        "schemas",
-        "semantic",
-        "schema"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。semantic-create と書く",
-            "rules": []
-          }
-        },
-        "schemas": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "Concrete を探すディレクトリ（繰り返せる）",
-          "x-prompt": {
-            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "作る JSON ドキュメントの path",
-          "x-prompt": {
-            "meaning": "作る JSON ドキュメントの path",
-            "rules": []
-          }
-        },
-        "schema": {
-          "description": "作る JSON ドキュメントが従う Concrete の $id",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "作る JSON ドキュメントが従う Concrete の $id",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "作成の prompt を依頼するコマンドの引数",
-        "rules": []
-      }
-    },
-    "create": {
-      "description": "create <path> --schemas <ディレクトリ> --json <JSON | -> --reason <作成の理由>。AI が作った JSON ドキュメントを受け取って作る",
-      "type": "object",
-      "required": [
-        "command",
-        "paths",
-        "schemas",
-        "json",
-        "reason"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。create と書く",
-            "rules": []
-          }
-        },
-        "schemas": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "Concrete を探すディレクトリ（繰り返せる）",
-          "x-prompt": {
-            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "作る JSON ドキュメントの path",
-          "x-prompt": {
-            "meaning": "作る JSON ドキュメントの path",
-            "rules": []
-          }
-        },
-        "json": {
-          "description": "JSON ドキュメントの文字列。- なら標準入力から読む",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "JSON ドキュメントの文字列。- なら標準入力から読む",
-            "rules": []
-          }
-        },
-        "reason": {
-          "description": "作成の理由。すべての位置の変更に付く",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "このドキュメントを作る理由。ルートを含むすべての位置の変更に付く",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "AI が作った JSON ドキュメントを受け取って作るコマンドの引数",
         "rules": []
       }
     },
@@ -450,69 +203,21 @@
         "rules": []
       }
     },
-    "improve": {
-      "description": "improve --schemas <ディレクトリ> --schema <$id>。いまの Concrete について、判定でつまずいた位置を集め、x-prompt の改善の依頼を返す。記録しない",
-      "type": "object",
-      "required": [
-        "command",
-        "schemas",
-        "schema"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。improve と書く",
-            "rules": []
-          }
-        },
-        "schemas": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "Concrete を探すディレクトリ（繰り返せる）",
-          "x-prompt": {
-            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "rules": []
-          }
-        },
-        "schema": {
-          "description": "改善する Concrete の $id",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "改善する Concrete の $id",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "x-prompt の改善の依頼を返すコマンドの引数",
-        "rules": []
-      }
-    },
-    "semantic-update": {
-      "description": "semantic update <path> --schemas <ディレクトリ>。更新の prompt を依頼する",
+    "create": {
+      "description": "create <path> --schemas <ディレクトリ> --json <JSON | -> --reason <作成の理由>。AI が作った JSON ドキュメントを受け取って作る",
       "type": "object",
       "required": [
         "command",
         "paths",
         "schemas",
-        "semantic"
+        "json",
+        "reason"
       ],
       "additionalProperties": false,
       "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
         "command": {
           "x-prompt": {
-            "meaning": "このコマンドの名前。semantic-update と書く",
+            "meaning": "このコマンドの名前。create と書く",
             "rules": []
           }
         },
@@ -535,20 +240,38 @@
           "items": {
             "$ref": "#/$defs/path"
           },
-          "description": "更新する JSON ドキュメントの path",
+          "description": "作る JSON ドキュメントの path",
           "x-prompt": {
-            "meaning": "更新する JSON ドキュメントの path",
+            "meaning": "作る JSON ドキュメントの path",
+            "rules": []
+          }
+        },
+        "json": {
+          "description": "JSON ドキュメントの文字列。- なら標準入力から読む",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "JSON ドキュメントの文字列。- なら標準入力から読む",
+            "rules": []
+          }
+        },
+        "reason": {
+          "description": "作成の理由。すべての位置の変更に付く",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "このドキュメントを作る理由。ルートを含むすべての位置の変更に付く",
             "rules": []
           }
         }
       },
       "x-prompt": {
-        "meaning": "更新の prompt を依頼するコマンドの引数",
+        "meaning": "AI が作った JSON ドキュメントを受け取って作るコマンドの引数",
         "rules": []
       }
     },
     "update": {
-      "description": "update <path> --schemas <ディレクトリ> --patch <JSON | ->。AI が作った JSON Patch を受け取って書き換える",
+      "description": "update <path> --schemas <ディレクトリ> --patch <JSON | ->。AI が作った JSON Patch を受け取って書き換える。直す依頼は、validate ・ judge の出力が続けて返す",
       "type": "object",
       "required": [
         "command",
@@ -558,12 +281,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。update と書く",
@@ -610,62 +327,8 @@
         "rules": []
       }
     },
-    "semantic-validate": {
-      "description": "semantic validate <path> --schemas <ディレクトリ> 。判定の prompt を依頼する",
-      "type": "object",
-      "required": [
-        "command",
-        "paths",
-        "schemas",
-        "semantic"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。semantic-validate と書く",
-            "rules": []
-          }
-        },
-        "schemas": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "Concrete を探すディレクトリ（繰り返せる）",
-          "x-prompt": {
-            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "判定する JSON ドキュメントの path",
-          "x-prompt": {
-            "meaning": "判定する JSON ドキュメントの path",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "判定の prompt を依頼するコマンドの引数",
-        "rules": []
-      }
-    },
     "validate": {
-      "description": "validate <path>... --schemas <ディレクトリ>。機械的な検証。validate <path> --schemas <ディレクトリ> --judgments <JSON | -> は、AI が判定した judgments を受け取って記録する",
+      "description": "validate <path>... --schemas <ディレクトリ>。機械的に検証し、判定を求める組があれば判定の依頼を続けて返す",
       "type": "object",
       "required": [
         "command",
@@ -674,12 +337,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
         "command": {
           "x-prompt": {
             "meaning": "このコマンドの名前。validate と書く",
@@ -704,44 +361,15 @@
           "items": {
             "$ref": "#/$defs/path"
           },
-          "description": "検証する JSON ドキュメントの path（--judgments のときは1つ）",
+          "description": "検証する JSON ドキュメントの path",
           "x-prompt": {
-            "meaning": "検証する JSON ドキュメントの path。--judgments のときは1つ",
-            "rules": []
-          }
-        },
-        "judgments": {
-          "description": "判定の response の文字列。- なら標準入力から読む",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "判定の response の文字列。- なら標準入力から読む",
+            "meaning": "検証する JSON ドキュメントの path",
             "rules": []
           }
         }
       },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "judgments"
-            ]
-          },
-          "then": {
-            "properties": {
-              "paths": {
-                "maxItems": 1,
-                "x-prompt": {
-                  "meaning": "--judgments を渡すときは、判定する JSON ドキュメントを1つに絞る",
-                  "rules": []
-                }
-              }
-            }
-          }
-        }
-      ],
       "x-prompt": {
-        "meaning": "機械的な検証、または AI が判定した judgments を受け取って記録するコマンドの引数",
+        "meaning": "機械的な検証と、判定の依頼を返すコマンドの引数",
         "rules": []
       }
     },
@@ -799,216 +427,6 @@
       },
       "x-prompt": {
         "meaning": "AI が判定した judgments を受け取って記録するコマンドの引数",
-        "rules": []
-      }
-    },
-    "log": {
-      "description": "log [<path>...] [--limit <数>]。操作の記録を新しい順に返す。log --operation <command>:<id> は、その1件を change か judgment と一緒に返す",
-      "type": "object",
-      "required": [
-        "command"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。log と書く",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "絞る path（無ければすべて）",
-          "x-prompt": {
-            "meaning": "絞る path。無ければすべて",
-            "rules": []
-          }
-        },
-        "limit": {
-          "description": "返す件数の上限",
-          "type": "integer",
-          "minimum": 1,
-          "x-prompt": {
-            "meaning": "返す件数の上限",
-            "rules": []
-          }
-        },
-        "operation": {
-          "description": "<command>:<id>。ビュー operations の command と id の組",
-          "type": "string",
-          "pattern": "^(create|update|validate):[1-9][0-9]*$",
-          "x-prompt": {
-            "meaning": "<command>:<id> の形で、操作の記録の1件を指す",
-            "rules": []
-          }
-        }
-      },
-      "if": {
-        "required": [
-          "operation"
-        ]
-      },
-      "then": {
-        "description": "1件を指すときは、path と --limit を渡さない",
-        "properties": {
-          "paths": {
-            "maxItems": 0,
-            "x-prompt": {
-              "meaning": "--operation で1件を指すときは、path を渡さない",
-              "rules": []
-            }
-          }
-        },
-        "not": {
-          "required": [
-            "limit"
-          ]
-        }
-      },
-      "x-prompt": {
-        "meaning": "操作の記録を新しい順に返すコマンドの引数",
-        "rules": []
-      }
-    },
-    "semantic-search": {
-      "description": "semantic search <path>... --question <問い>。問いで探す prompt を依頼する",
-      "type": "object",
-      "required": [
-        "semantic",
-        "command",
-        "paths",
-        "question"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "semantic": {
-          "x-prompt": {
-            "meaning": "semantic <ユースケース> のとき true",
-            "rules": []
-          }
-        },
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。semantic-search と書く",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "範囲の JSON ドキュメントの path",
-          "x-prompt": {
-            "meaning": "範囲の JSON ドキュメントの path",
-            "rules": []
-          }
-        },
-        "question": {
-          "type": "string",
-          "minLength": 1,
-          "description": "検索の問い",
-          "x-prompt": {
-            "meaning": "検索の問い",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "問いで探す prompt を依頼するコマンドの引数",
-        "rules": []
-      }
-    },
-    "search": {
-      "description": "search <path>... --where <JSON Pointer>=<JSON>（繰り返せる。すべてを満たすもの）、または search <path>... --matches <JSON | ->（AI が問いで探した matches を受け取る）",
-      "type": "object",
-      "required": [
-        "command",
-        "paths"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "command": {
-          "x-prompt": {
-            "meaning": "このコマンドの名前。search と書く",
-            "rules": []
-          }
-        },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "description": "範囲の JSON ドキュメントの path",
-          "x-prompt": {
-            "meaning": "範囲の JSON ドキュメントの path",
-            "rules": []
-          }
-        },
-        "where": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": [
-              "pointer",
-              "value"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "pointer": {
-                "type": "string",
-                "pattern": "^(/([^~/]|~[01])*)*$",
-                "description": "条件の instance location",
-                "x-prompt": {
-                  "meaning": "条件の instance location",
-                  "rules": []
-                }
-              },
-              "value": {
-                "description": "条件の値（JSON）",
-                "x-prompt": {
-                  "meaning": "条件の値（JSON）",
-                  "rules": []
-                }
-              }
-            }
-          },
-          "description": "<JSON Pointer>=<JSON>。その instance location の値が JSON と同じもの（繰り返せる。すべてを満たすもの）",
-          "x-prompt": {
-            "meaning": "<JSON Pointer>=<JSON> の条件。繰り返して複数渡せる。すべてを満たすものを探す",
-            "rules": []
-          }
-        },
-        "matches": {
-          "description": "matches の文字列。- なら標準入力から読む",
-          "type": "string",
-          "minLength": 1,
-          "x-prompt": {
-            "meaning": "AI が問いで探した matches の文字列。- なら標準入力から読む",
-            "rules": []
-          }
-        }
-      },
-      "oneOf": [
-        {
-          "required": [
-            "where"
-          ]
-        },
-        {
-          "required": [
-            "matches"
-          ]
-        }
-      ],
-      "x-prompt": {
-        "meaning": "条件で探す、または AI が問いで探した matches を受け取るコマンドの引数",
         "rules": []
       }
     },
@@ -1169,6 +587,49 @@
         "rules": []
       }
     },
+    "improve": {
+      "description": "improve --schemas <ディレクトリ> --schema <$id>。いまの Concrete について、判定でつまずいた位置を集め、x-prompt の改善の依頼を返す。記録しない",
+      "type": "object",
+      "required": [
+        "command",
+        "schemas",
+        "schema"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "x-prompt": {
+            "meaning": "このコマンドの名前。improve と書く",
+            "rules": []
+          }
+        },
+        "schemas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "description": "Concrete を探すディレクトリ（繰り返せる）",
+          "x-prompt": {
+            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
+            "rules": []
+          }
+        },
+        "schema": {
+          "description": "改善する Concrete の $id",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "改善する Concrete の $id",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "x-prompt の改善の依頼を返すコマンドの引数",
+        "rules": []
+      }
+    },
     "review": {
       "description": "review <path>... --schemas <ディレクトリ> --design-system <path> --out <ディレクトリ>。最後のコミットからの変更を、変わった位置ごとの前 ・ 後 ・ 変更の理由 ・ 操作の番号 ・ 直した violated ・ いまの判定と理由と並べて、文書をまるごと描いた HTML の1枚にする。記録しない",
       "type": "object",
@@ -1235,7 +696,7 @@
     }
   },
   "x-prompt": {
-    "meaning": "semantic-agent-schema のコマンド行を JSON にした引数。command と semantic の組で、どのコマンドの形かが決まる",
+    "meaning": "semantic-agent-schema のコマンド行を JSON にした引数。command で、どのコマンドの形かが決まる",
     "rules": []
   }
 }

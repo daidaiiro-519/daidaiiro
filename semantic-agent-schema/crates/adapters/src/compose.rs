@@ -2,7 +2,7 @@
 //!
 //! working tree の根と git の共通ディレクトリを `git rev-parse` で求め、操作の記録のファイルを
 //! 共通ディレクトリの下（`semantic-agent-schema/records.sqlite`）に置く。worktree をまたいで記録を共有する。
-//! 記録を使わないコマンド（help ・ search など）は、記録のファイルを作らない。
+//! 記録を使わないコマンド（help ・ describe など）は、記録のファイルを作らない。
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -12,15 +12,11 @@ use std::sync::Mutex;
 
 use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
-    Call, CreateInput, Event, HistoryQuery, ImproveInput, JudgmentResponse, LogQuery, NextCommands,
-    RenderInput, SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput,
-    ValidateInput, create, describe, generation_requested, history, improve, log,
-    machine_violations, receive_matches, render, review, search_by_conditions, search_requested,
-    semantic_validate, update, update_requested, validate,
+    Call, CreateInput, Event, HistoryQuery, ImproveInput, JudgeInput, JudgmentResponse,
+    NextCommands, RenderInput, UpdateInput, ValidateInput, create, describe, history, improve,
+    judge, render, review, update, validate,
 };
-use semantic_agent_schema_domain::{
-    Document, ErrorCode, Failure, OperationId, Path, Reason, Violation, ids,
-};
+use semantic_agent_schema_domain::{Document, ErrorCode, Failure, OperationId, Path, Reason, ids};
 
 pub use semantic_agent_schema_application::Surface;
 
@@ -338,26 +334,8 @@ fn check_argument(
     }
 }
 
-/// いまの内容の機械的な違反。更新の prompt が直す対象にする。文書が無い ・ `$schema` が読めないときは空
-/// （その失敗は、更新の prompt が自分で返す）。
-fn current_violations(
-    documents: &FsDocuments,
-    check: &SchemaCheck,
-    path: &Path,
-) -> Result<Vec<Violation>, Failure> {
-    let Some(content) = documents.read(path)? else {
-        return Ok(Vec::new());
-    };
-    match schema_id_of_bytes(&content) {
-        Some(schema_id) => {
-            machine_violations(check, &schema_id, &Document::new(path.clone(), content))
-        }
-        None => Ok(Vec::new()),
-    }
-}
-
 /// イベントを書く。検証の結果（validated ・ judged）に violated が 1 つでもあれば `true`（コマンドは失敗で終わる）。
-/// 判定の依頼（judgment_requested）は結果の報告ではないので、violated の件数を持っていても数えない
+/// 判定の依頼（judgment_requested）と直す依頼（update_requested）は結果の報告ではないので、violated の件数を持っていても数えない
 /// （update が成功したのに、続く依頼のせいで終了コードが 1 になるのを避ける）。
 fn emit<W: Write>(output: &mut Output<W>, events: &[Event]) -> Result<bool, Stop> {
     let mut violated = false;
@@ -392,14 +370,11 @@ fn needed(check: Option<SchemaCheck>) -> Result<SchemaCheck, Failure> {
 fn schema_directories(command: &Command) -> &[Path] {
     match command {
         Command::Create { schemas, .. }
-        | Command::SemanticCreate { schemas, .. }
         | Command::Describe { schemas, .. }
         | Command::Improve { schemas, .. }
         | Command::Update { schemas, .. }
-        | Command::SemanticUpdate { schemas, .. }
         | Command::Validate { schemas, .. }
         | Command::Judge { schemas, .. }
-        | Command::SemanticValidate { schemas, .. }
         | Command::Render { schemas, .. }
         | Command::Review { schemas, .. } => schemas,
         _ => &[],
@@ -432,15 +407,10 @@ fn guarded_concrete(
                 None => Ok(None),
             }
         }
-        Command::SemanticCreate { schema_id, .. }
-        | Command::Describe { schema_id, .. }
-        | Command::Improve { schema_id, .. } => {
+        Command::Describe { schema_id, .. } | Command::Improve { schema_id, .. } => {
             concrete_of(workspace, check, directories, schema_id)
         }
-        Command::Update { path, .. }
-        | Command::SemanticUpdate { path, .. }
-        | Command::Judge { path, .. }
-        | Command::SemanticValidate { path, .. } => {
+        Command::Update { path, .. } | Command::Judge { path, .. } => {
             concrete_used(workspace, documents, check, directories, path)
         }
         _ => Ok(None),
@@ -463,7 +433,7 @@ fn execute<R: Read, W: Write>(
     let documents = FsDocuments::new(workspace.root.clone());
     let schemas = schema_directories(command);
     let created = created_json(command, stdin)?;
-    // Concrete を確かめる共通の入口。--schemas を渡さないコマンド（search ・ log）は通らない。
+    // Concrete を確かめる共通の入口。--schemas を渡さないコマンド（history）は通らない。
     let (check, concrete_path) = match schemas {
         [] => (None, None),
         directories => {
@@ -497,13 +467,6 @@ fn execute<R: Read, W: Write>(
                 },
             )?;
             finish_events(emit(output, &events))
-        }
-        Command::SemanticCreate {
-            path, schema_id, ..
-        } => {
-            let check = needed(check)?;
-            let event = generation_requested(&check, path, schema_id, &next(surface))?;
-            finish_events(emit(output, &[event]))
         }
         Command::Describe {
             path, schema_id, ..
@@ -565,23 +528,6 @@ fn execute<R: Read, W: Write>(
             )?;
             finish_events(emit(output, &events))
         }
-        Command::SemanticUpdate { path, .. } => {
-            let check = needed(check)?;
-            let texts = MarkdownTexts::new()?;
-            let violations = current_violations(&documents, &check, path)?;
-            let records = open_records(&workspace)?;
-            let event = update_requested(
-                &documents,
-                &check,
-                &check,
-                &records,
-                &texts,
-                path,
-                &violations,
-                &next(surface),
-            )?;
-            finish_events(emit(output, &[event]))
-        }
         Command::Validate { paths, schemas } => {
             let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
@@ -610,99 +556,25 @@ fn execute<R: Read, W: Write>(
             path, judgments, ..
         } => {
             let check = needed(check)?;
+            let texts = MarkdownTexts::new()?;
             let text = value_of(judgments, stdin, "--judgments")?;
             check_argument(&check, "--judgments", &text, ids::JUDGMENT_RESPONSE)?;
             let response = JudgmentResponse::parse(&text)?;
             let mut records = open_records(&workspace)?;
-            let events = semantic_validate(
-                &documents,
-                &check,
-                &check,
-                &mut records,
-                &SystemClock,
-                SemanticValidateInput {
-                    path: path.clone(),
-                    response,
-                    next_commands: next(surface),
-                },
-            )?;
-            finish_events(emit(output, &events))
-        }
-        Command::SemanticValidate { path, .. } => {
-            let check = needed(check)?;
-            let texts = MarkdownTexts::new()?;
-            let mut records = open_records(&workspace)?;
-            let events = validate(
+            let events = judge(
                 &documents,
                 &check,
                 &check,
                 &texts,
                 &mut records,
                 &SystemClock,
-                ValidateInput {
+                JudgeInput {
                     path: path.clone(),
-                    concrete_path,
+                    response,
                     next_commands: next(surface),
                 },
             )?;
-            // 判定の prompt を依頼するコマンドなので、判定を求める組があれば prompt だけを返す。
-            let requested: Vec<Event> = events
-                .iter()
-                .filter(|event| matches!(event, Event::JudgmentRequested { .. }))
-                .cloned()
-                .collect();
-            if requested.is_empty() {
-                finish_events(emit(output, &events))
-            } else {
-                finish_events(emit(output, &requested))
-            }
-        }
-        Command::Search { paths, conditions } => {
-            let conditions: Vec<SearchCondition> = conditions
-                .iter()
-                .map(|(pointer, value)| SearchCondition {
-                    pointer: pointer.clone(),
-                    value: value.clone(),
-                })
-                .collect();
-            let event = search_by_conditions(&documents, paths, &conditions)?;
-            finish_events(emit(output, &[event]))
-        }
-        Command::ReceiveMatches { paths, matches } => {
-            let check = SchemaCheck::new(Vec::new())?;
-            let text = value_of(matches, stdin, "--matches")?;
-            check_argument(&check, "--matches", &text, ids::SEARCH_RESPONSE)?;
-            let response = SearchResponse::parse(&text)?;
-            let event = receive_matches(&documents, paths, &response)?;
-            finish_events(emit(output, &[event]))
-        }
-        Command::SemanticSearch { paths, question } => {
-            let check = SchemaCheck::new(Vec::new())?;
-            let event = search_requested(
-                &documents,
-                &check,
-                paths,
-                question,
-                &next_commands(surface, &[]),
-            )?;
-            finish_events(emit(output, &[event]))
-        }
-        Command::Log {
-            paths,
-            limit,
-            operation,
-        } => {
-            let records = open_records(&workspace)?;
-            let query = match operation {
-                Some(id) => LogQuery::ById(OperationId::new(id)?),
-                None => LogQuery::List {
-                    paths: paths.clone(),
-                    limit: *limit,
-                },
-            };
-            let result = log(&records, query)?;
-            emit(output, &result.events)?;
-            report_unconfirmed(output, surface, result.unconfirmed)
+            finish_events(emit(output, &events))
         }
         Command::History {
             paths,
@@ -848,20 +720,14 @@ impl Documents for ReservedDocuments {
     }
 }
 
-/// コマンドが開く文書の path。開かないコマンド（create ・ semantic create ・ log など）は空。
+/// コマンドが開く文書の path。開かないコマンド（create ・ describe ・ improve）は空。
 fn document_paths(command: &Command) -> &[Path] {
     match command {
-        Command::Update { path, .. }
-        | Command::SemanticUpdate { path, .. }
-        | Command::Judge { path, .. }
-        | Command::SemanticValidate { path, .. } => std::slice::from_ref(path),
+        Command::Update { path, .. } | Command::Judge { path, .. } => std::slice::from_ref(path),
         Command::Validate { paths, .. }
         | Command::Render { paths, .. }
         | Command::Review { paths, .. }
-        | Command::History { paths, .. }
-        | Command::Search { paths, .. }
-        | Command::ReceiveMatches { paths, .. }
-        | Command::SemanticSearch { paths, .. } => paths,
+        | Command::History { paths, .. } => paths,
         _ => &[],
     }
 }
@@ -888,7 +754,7 @@ fn report_unconfirmed<W: Write>(
         return Ok(());
     }
     for failure in unconfirmed {
-        let rejection = rejection_for(failure, Call::new("log").render(surface));
+        let rejection = rejection_for(failure, Call::new("history").render(surface));
         output.line(&Event::Rejected(rejection).to_json())?;
     }
     Err(Stop::Reported)

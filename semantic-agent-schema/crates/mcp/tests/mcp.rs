@@ -199,13 +199,14 @@ fn instance_request(session: &mut Session) -> Vec<String> {
     );
     let result = session.call(
         "validate",
-        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "semantic": true}),
+        json!({"paths": ["schedule.json"], "schemas": ["schemas"]}),
     );
-    texts(&result)
+    // 先頭の validated を除き、判定の依頼の JSON と本文を返す。
+    texts(&result).split_off(1)
 }
 
 #[test]
-fn ツールの一覧は_11_つで_名前は_コマンド名と同じ() {
+fn ツールの一覧は_9_つで_名前は_コマンド名と同じ() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let listed = session.request("tools/list", json!({}));
@@ -218,9 +219,46 @@ fn ツールの一覧は_11_つで_名前は_コマンド名と同じ() {
     assert_eq!(
         names,
         [
-            "create", "describe", "improve", "update", "validate", "judge", "search", "log",
-            "history", "review", "render"
+            "describe", "create", "update", "validate", "judge", "render", "history", "improve",
+            "review"
         ]
+    );
+}
+
+#[test]
+fn ツールの名前と数は_コマンド行の一覧と同じ() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let listed = session.request("tools/list", json!({}));
+    let tools: Vec<String> = listed["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect();
+    let commands: Vec<String> = cli_events(&repository, &["--help"])[0]["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["command"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!((tools.len(), tools), (9, commands));
+}
+
+#[test]
+fn 更新のツールに_patch_が無ければ_iserror_で_rejected() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let result = session.call(
+        "update",
+        json!({"path": "schedule.json", "schemas": ["schemas"]}),
+    );
+    assert_eq!(
+        (
+            parsed(&texts(&result)[0])["code"].clone(),
+            result["isError"].clone()
+        ),
+        (json!("arguments_invalid"), json!(true))
     );
 }
 
@@ -247,7 +285,7 @@ fn 各ツールの_inputschema_は_properties_を持つ_object_で_schema_を持
             )
         })
         .collect();
-    assert_eq!(shapes, vec![(true, true, true); 11]);
+    assert_eq!(shapes, vec![(true, true, true); 9]);
 }
 
 #[test]
@@ -372,8 +410,8 @@ fn 判定を記録した結果は_violated_を含んでも_iserror_が偽() {
         .unwrap()
         .to_owned();
     let result = session.call(
-        "validate",
-        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "judgments": judgments(&hash)}),
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": judgments(&hash)}),
     );
     let first = parsed(&texts(&result)[0]);
     assert_eq!(
@@ -383,28 +421,6 @@ fn 判定を記録した結果は_violated_を含んでも_iserror_が偽() {
             result["isError"].clone()
         ),
         (json!("judged"), json!(1), json!(false))
-    );
-}
-
-#[test]
-fn 判定の記録の次にすることも_ツールの呼び出しの形になる() {
-    let repository = Repository::new();
-    let mut session = Session::start(&repository);
-    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let result = session.call(
-        "validate",
-        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "judgments": judgments(&hash)}),
-    );
-    let next = parsed(&texts(&result)[0])["next"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert_eq!(
-        next,
-        r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"]}"#
     );
 }
 
@@ -427,38 +443,33 @@ fn 機械的な検証の結果は_validated_で_iserror_が偽() {
 }
 
 #[test]
-fn 直す依頼の返し方も_ツールの呼び出しの形になる() {
+fn violated_の判定のあとの直す依頼は_ツールの呼び出しの形で_update_を指す() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
-    create_plan(&mut session);
+    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let result = session.call(
-        "update",
-        json!({"path": "schedule.json", "schemas": ["schemas"]}),
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": judgments(&hash)}),
     );
     let blocks = texts(&result);
-    assert!(
-        blocks[1].contains(r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"],"patch": <response の形に従う JSON Patch>}"#),
-        "{}",
-        blocks[1]
-    );
-}
-
-#[test]
-fn 作成の依頼は_json_が無く_schemaid_があるときに返る() {
-    let repository = Repository::new();
-    let mut session = Session::start(&repository);
-    let result = session.call(
-        "create",
-        json!({"path": "new.json", "schemas": ["schemas"], "schemaId": "urn:example:schedule:v1"}),
-    );
-    let event = parsed(&texts(&result)[0]);
+    let events: Vec<String> = blocks[..2]
+        .iter()
+        .map(|block| parsed(block)["event"].as_str().unwrap().to_owned())
+        .collect();
     assert_eq!(
-        (event["event"].clone(), event["prompt"]["next"].clone()),
         (
-            json!("generation_requested"),
-            json!(
-                r#"呼ぶツール: create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>,"reason": <作成の理由>}"#
-            )
+            events,
+            parsed(&blocks[0]).get("next").is_none(),
+            blocks[2].contains(r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"],"patch": <response の形に従う JSON Patch>}"#)
+                && !blocks[2].contains("semantic-agent-schema ")
+        ),
+        (
+            vec!["judged".to_owned(), "update_requested".to_owned()],
+            true,
+            true
         )
     );
 }
@@ -519,7 +530,7 @@ fn 照合の拒否も_iserror_で_次にすることはツールの呼び出し�
         (
             json!("file_not_found"),
             json!(
-                r#"呼ぶツール: create ／ 引数: {"path":"nothing.json","schemas":["schemas"],"schemaId": <Concrete の $id>}"#
+                r#"呼ぶツール: describe ／ 引数: {"path":"nothing.json","schemas":["schemas"],"schemaId": <Concrete の $id>}"#
             ),
             json!(true)
         )
@@ -659,24 +670,6 @@ fn 判定のツールは_judged_を返し_コマンド行の入口と同じ件�
     assert_eq!(
         (first["event"].clone(), first["counts"].clone()),
         (json!("judged"), cli[0]["counts"].clone())
-    );
-}
-
-#[test]
-fn 判定のツールの_next_も_ツールの呼び出しの形になる() {
-    let repository = Repository::new();
-    let mut session = Session::start(&repository);
-    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let result = session.call(
-        "judge",
-        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": judgments(&hash)}),
-    );
-    assert_eq!(
-        parsed(&texts(&result)[0])["next"],
-        json!(r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"]}"#)
     );
 }
 

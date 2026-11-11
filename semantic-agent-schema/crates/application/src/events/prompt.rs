@@ -13,7 +13,7 @@ use semantic_agent_schema_domain::{
 };
 use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::events::event::Event;
 use crate::events::next_commands::{NextCommands, Surface};
@@ -32,32 +32,6 @@ struct PromptViolation {
     reason: String,
     /// 直すのに見る値の位置。AI の判定の違反は、rule の related_fields。機械的な違反は無い。
     related_fields: Vec<Pointer>,
-}
-
-/// 作成の prompt。具体スキーマの x-prompt を持つサブスキーマすべてと、AI が作って渡すものが従う JSON Schema の中身を持つ。
-/// 判定と更新の依頼は、AI が読む Markdown の文字列だけを持つので、この型を使わない。
-#[derive(Debug, Clone, PartialEq)]
-pub struct GenerationPrompt {
-    pub path: Path,
-    /// response を渡すコマンド行。
-    pub next: String,
-    pub steps: Vec<PromptSubschema>,
-    pub response_schema: Value,
-}
-
-impl GenerationPrompt {
-    /// prompt.schema.json に通る JSON の値にする。
-    pub fn to_json(&self) -> Value {
-        let mut object = Map::new();
-        object.insert("path".to_owned(), json!(self.path.as_str()));
-        object.insert(
-            "steps".to_owned(),
-            Value::Array(self.steps.iter().map(PromptSubschema::to_json).collect()),
-        );
-        object.insert("response".to_owned(), self.response_schema.clone());
-        object.insert("next".to_owned(), json!(self.next));
-        Value::Object(object)
-    }
 }
 
 /// `$id` が `schema_id` のスキーマと、それが参照する定義。先頭が `schema_id` 自身。
@@ -180,34 +154,6 @@ impl<'de> Deserialize<'de> for SchemaIdOnly {
     }
 }
 
-/// 作成の prompt を返すイベント。response は具体スキーマで、参照先の定義を `$defs` に取り込む。
-/// steps は、具体スキーマと参照先の定義の x-prompt を持つサブスキーマすべて。
-pub fn generation_requested<S: Schemas>(
-    schemas: &S,
-    path: &Path,
-    schema_id: &str,
-    next_commands: &NextCommands,
-) -> Result<Event, Failure> {
-    let loaded = Loaded::load(schemas, schema_id)?;
-    let mut response_schema = loaded.root().clone();
-    if let Some(object) = response_schema.as_object_mut() {
-        let defs = object
-            .entry("$defs")
-            .or_insert_with(|| Value::Object(Map::new()));
-        if let Some(defs) = defs.as_object_mut() {
-            for resource in loaded.resources.iter().skip(1) {
-                defs.insert(resource.id.clone(), resource.value.clone());
-            }
-        }
-    }
-    Ok(Event::GenerationRequested(GenerationPrompt {
-        path: path.clone(),
-        next: next_commands.create(path.as_str()),
-        steps: loaded.subschemas(),
-        response_schema,
-    }))
-}
-
 /// 更新の prompt を返すイベント。文書の x-prompt が当たった値の位置を、直す位置にする。
 /// 直す対象の違反（`machine` の機械的な違反と、記録の AI の判定で violated のもの）があれば、
 /// その位置だけを直す位置にし、違反の理由を載せる。違反していない位置は入れない。
@@ -277,37 +223,23 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
             ));
         }
     }
-    let mut steps: Vec<(Pointer, String)> = if violations.is_empty() && judged_violations.is_empty()
-    {
-        pairs
-            .iter()
-            .map(|pair| {
-                (
-                    pair.instance_location().clone(),
-                    keyword_location(&schema_id, pair.schema_location()),
-                )
-            })
-            .collect()
-    } else {
-        // 違反した値は評価で通らないので、x-prompt の組には出ない。違反の位置と、それを含むサブスキーマで指す。
-        let mut steps: Vec<(Pointer, String)> = Vec::new();
-        for violation in machine {
-            let location = violated_location(&schema_id, &pairs, violation);
-            if let Some(enclosing) = enclosing_subschema(&all, &location) {
-                let step = (violation.instance_location().clone(), enclosing);
-                if !steps.contains(&step) {
-                    steps.push(step);
-                }
-            }
-        }
-        for (violation, owner) in &judged_violations {
-            let step = (violation.instance_location.clone(), owner.clone());
+    // 違反した値は評価で通らないので、x-prompt の組には出ない。違反の位置と、それを含むサブスキーマで指す。
+    let mut steps: Vec<(Pointer, String)> = Vec::new();
+    for violation in machine {
+        let location = violated_location(&schema_id, &pairs, violation);
+        if let Some(enclosing) = enclosing_subschema(&all, &location) {
+            let step = (violation.instance_location().clone(), enclosing);
             if !steps.contains(&step) {
                 steps.push(step);
             }
         }
-        steps
-    };
+    }
+    for (violation, owner) in &judged_violations {
+        let step = (violation.instance_location.clone(), owner.clone());
+        if !steps.contains(&step) {
+            steps.push(step);
+        }
+    }
     violations.extend(
         judged_violations
             .into_iter()
@@ -316,7 +248,7 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
     // 評価の順に依らず、値の位置 → サブスキーマの位置の順に並べる。
     steps.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
     let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
-    let rule_uses = update_rule_uses(&subschemas, &steps, &violations);
+    let rule_uses = update_rule_uses(&subschemas, &violations);
     let inputs: Vec<ViolationInput> = violations.iter().map(violation_input).collect();
     let mut locations: Vec<&Pointer> = steps.iter().map(|(location, _)| location).collect();
     locations.extend(rule_uses.iter().map(|(_, location)| location));
@@ -404,45 +336,24 @@ pub(crate) fn change_reasons<'a, R: Records>(
     Ok(found)
 }
 
-/// 直すときに守る rule と、それを当てる位置。AI の判定の違反があれば、その rule だけ（違反の位置）。
-/// 違反が無ければ、直す位置を指すサブスキーマが持つ rule すべて（その位置）。
+/// 直すときに守る rule と、それを当てる位置。AI の判定の違反の rule だけ（違反の位置）。
 fn update_rule_uses<'a>(
     subschemas: &'a [PromptSubschema],
-    steps: &[(Pointer, String)],
     violations: &[PromptViolation],
 ) -> Vec<(RuleSource<'a>, Pointer)> {
     let mut uses: Vec<(RuleSource<'a>, Pointer)> = Vec::new();
-    if violations.is_empty() {
-        for (location, keyword) in steps {
-            if let Some(sub) = subschemas
-                .iter()
-                .find(|sub| sub.keyword_location() == keyword)
-            {
-                for rule in sub.rules() {
-                    uses.push((
-                        RuleSource {
-                            meaning: sub.meaning(),
-                            rule,
-                        },
-                        location.clone(),
-                    ));
-                }
-            }
-        }
-    } else {
-        for violation in violations.iter().filter(|v| v.by == JudgedBy::Ai) {
-            let found = subschemas
-                .iter()
-                .find_map(|sub| sub.rule(&violation.rule).map(|rule| (sub, rule)));
-            if let Some((sub, rule)) = found {
-                uses.push((
-                    RuleSource {
-                        meaning: sub.meaning(),
-                        rule,
-                    },
-                    violation.instance_location.clone(),
-                ));
-            }
+    for violation in violations.iter().filter(|v| v.by == JudgedBy::Ai) {
+        let found = subschemas
+            .iter()
+            .find_map(|sub| sub.rule(&violation.rule).map(|rule| (sub, rule)));
+        if let Some((sub, rule)) = found {
+            uses.push((
+                RuleSource {
+                    meaning: sub.meaning(),
+                    rule,
+                },
+                violation.instance_location.clone(),
+            ));
         }
     }
     uses
@@ -643,7 +554,7 @@ pub(crate) fn not_found(path: &Path) -> Failure {
         ErrorCode::FileNotFound,
         path.as_str(),
         format!("{path} の文書が無い"),
-        "作成済みの文書の path を指定する。無ければ create で作る",
+        "作成済みの文書の path を指定する。無ければ describe で生成の依頼を受け取り、create で作る",
     )
 }
 

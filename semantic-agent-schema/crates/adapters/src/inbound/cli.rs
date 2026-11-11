@@ -5,7 +5,7 @@
 //! 形の誤りは `arguments_invalid` の Failure で、違反した値の位置（instance location）を持つ。
 
 use semantic_agent_schema_application::ports::Validator;
-use semantic_agent_schema_application::{Arg, Call, Surface};
+use semantic_agent_schema_application::{Call, Surface};
 use semantic_agent_schema_domain::{Document, ErrorCode, Failure, Path, Pointer, Violation, ids};
 use serde_json::{Map, Value, json};
 
@@ -37,11 +37,6 @@ pub enum Command {
         json: ValueSource,
         reason: String,
     },
-    SemanticCreate {
-        path: Path,
-        schemas: Vec<Path>,
-        schema_id: String,
-    },
     Describe {
         path: Path,
         schemas: Vec<Path>,
@@ -56,10 +51,6 @@ pub enum Command {
         schemas: Vec<Path>,
         patch: ValueSource,
     },
-    SemanticUpdate {
-        path: Path,
-        schemas: Vec<Path>,
-    },
     Validate {
         paths: Vec<Path>,
         schemas: Vec<Path>,
@@ -69,32 +60,11 @@ pub enum Command {
         schemas: Vec<Path>,
         judgments: ValueSource,
     },
-    SemanticValidate {
-        path: Path,
-        schemas: Vec<Path>,
-    },
-    Search {
-        paths: Vec<Path>,
-        conditions: Vec<(Pointer, Value)>,
-    },
-    ReceiveMatches {
-        paths: Vec<Path>,
-        matches: ValueSource,
-    },
-    SemanticSearch {
-        paths: Vec<Path>,
-        question: String,
-    },
     Render {
         paths: Vec<Path>,
         schemas: Vec<Path>,
         design_system: Path,
         out: Path,
-    },
-    Log {
-        paths: Vec<Path>,
-        limit: Option<usize>,
-        operation: Option<String>,
     },
     History {
         paths: Vec<Path>,
@@ -131,31 +101,26 @@ enum Kind {
     Text,
     Repeat,
     Number,
-    Condition,
 }
 
 /// フラグの名前 ・ JSON のキー ・ 値の種類。
-const FLAGS: [(&str, &str, Kind); 14] = [
+const FLAGS: [(&str, &str, Kind); 11] = [
     ("schemas", "schemas", Kind::Repeat),
     ("schema", "schema", Kind::Text),
     ("json", "json", Kind::Text),
     ("reason", "reason", Kind::Text),
     ("patch", "patch", Kind::Text),
     ("judgments", "judgments", Kind::Text),
-    ("matches", "matches", Kind::Text),
-    ("question", "question", Kind::Text),
     ("operation", "operation", Kind::Text),
     ("limit", "limit", Kind::Number),
-    ("where", "where", Kind::Condition),
     ("design-system", "designSystem", Kind::Text),
     ("out", "out", Kind::Text),
     ("location", "location", Kind::Repeat),
 ];
 
 const PROGRAM: &str = "semantic-agent-schema";
-const COMMANDS: [&str; 11] = [
-    "create", "describe", "improve", "update", "validate", "judge", "search", "render", "log",
-    "history", "review",
+const COMMANDS: [&str; 9] = [
+    "describe", "create", "update", "validate", "judge", "render", "history", "improve", "review",
 ];
 
 fn invalid(location: &str, message: String) -> Failure {
@@ -179,11 +144,7 @@ pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
     if argv.iter().any(|a| a == "--version" || a == "-V") {
         return Ok(Invocation::Version);
     }
-    let (semantic, rest) = match argv.split_first() {
-        Some((first, rest)) if first == "semantic" => (true, rest),
-        _ => (false, argv),
-    };
-    let head = head_line(semantic, rest.first().map(String::as_str), Surface::Cli);
+    let head = head_line(argv.first().map(String::as_str), Surface::Cli);
     let fail = |failure: Failure| {
         Box::new(ParseError {
             failure,
@@ -191,25 +152,11 @@ pub fn parse(argv: &[String]) -> Result<Invocation, Box<ParseError>> {
         })
     };
     let mut args = Map::new();
-    if semantic {
-        args.insert("semantic".to_owned(), json!(true));
-    }
-    let Some((command, rest)) = rest.split_first() else {
+    let Some((command, rest)) = argv.split_first() else {
         return Err(fail(invalid("", "コマンドが無い".to_owned())));
     };
     args.insert("command".to_owned(), json!(command));
-    let paths = collect(&mut args, rest).map_err(|boxed| {
-        let (failure, seen) = *boxed;
-        if failure.code() == ErrorCode::InvalidJson {
-            let next = Call::new("search")
-                .paths(seen.iter().map(Arg::literal))
-                .flag("where", Arg::hole("<JSON Pointer>=<JSON の値>"))
-                .render(Surface::Cli);
-            Box::new(ParseError { failure, next })
-        } else {
-            fail(failure)
-        }
-    })?;
+    let paths = collect(&mut args, rest).map_err(fail)?;
     if !paths.is_empty() {
         args.insert("paths".to_owned(), json!(paths));
     }
@@ -223,11 +170,7 @@ pub fn command_from_arguments(
     args: &Map<String, Value>,
     surface: Surface,
 ) -> Result<Command, Box<ParseError>> {
-    let head = head_line(
-        args.contains_key("semantic"),
-        args.get("command").and_then(Value::as_str),
-        surface,
-    );
+    let head = head_line(args.get("command").and_then(Value::as_str), surface);
     let fail = |failure: Failure| {
         Box::new(ParseError {
             failure,
@@ -239,26 +182,15 @@ pub fn command_from_arguments(
 }
 
 /// 解釈できないときの次にすること。直した引数で、同じコマンドをもう一度実行する。
-fn head_line(semantic: bool, command: Option<&str>, surface: Surface) -> String {
-    match command {
-        Some(command) if COMMANDS.contains(&command) => {
-            let mut call =
-                Call::new(COMMANDS[COMMANDS.iter().position(|c| *c == command).unwrap_or(0)])
-                    .free("<直した引数>");
-            if semantic {
-                call = call.semantic();
-            }
-            call.render(surface)
-        }
-        _ => format!("{PROGRAM} --help"),
+fn head_line(command: Option<&str>, surface: Surface) -> String {
+    match COMMANDS.iter().find(|known| Some(**known) == command) {
+        Some(command) => Call::new(command).free("<直した引数>").render(surface),
+        None => format!("{PROGRAM} --help"),
     }
 }
 
 /// フラグを `args` に入れ、位置引数（path）の並びを返す。
-fn collect(
-    args: &mut Map<String, Value>,
-    tokens: &[String],
-) -> Result<Vec<String>, Box<(Failure, Vec<String>)>> {
+fn collect(args: &mut Map<String, Value>, tokens: &[String]) -> Result<Vec<String>, Failure> {
     let mut paths = Vec::new();
     let mut at = 0;
     while at < tokens.len() {
@@ -273,41 +205,28 @@ fn collect(
             None => (flag, None),
         };
         let Some((_, key, kind)) = FLAGS.iter().find(|(flag_name, _, _)| *flag_name == name) else {
-            return Err(Box::new((
-                invalid(
-                    &format!("/{}", camel(name)),
-                    format!("--{name} は、知らないフラグである"),
-                ),
-                paths,
-            )));
+            return Err(invalid(
+                &format!("/{}", camel(name)),
+                format!("--{name} は、知らないフラグである"),
+            ));
         };
         let location = format!("/{key}");
         let value = match inline {
             Some(value) => value,
             None => {
                 let Some(value) = tokens.get(at) else {
-                    return Err(Box::new((
-                        invalid(&location, format!("--{name} に値が無い")),
-                        paths,
-                    )));
+                    return Err(invalid(&location, format!("--{name} に値が無い")));
                 };
                 at += 1;
                 value.clone()
             }
         };
-        if let Err(failure) = insert(args, key, kind, value) {
-            return Err(Box::new((failure, paths)));
-        }
+        insert(args, key, kind, value);
     }
     Ok(paths)
 }
 
-fn insert(
-    args: &mut Map<String, Value>,
-    key: &str,
-    kind: &Kind,
-    value: String,
-) -> Result<(), Failure> {
+fn insert(args: &mut Map<String, Value>, key: &str, kind: &Kind, value: String) {
     match kind {
         Kind::Text => {
             args.insert(key.to_owned(), json!(value));
@@ -316,33 +235,12 @@ fn insert(
             let number = value.parse::<i64>().map_or(json!(value), |n| json!(n));
             args.insert(key.to_owned(), number);
         }
-        Kind::Repeat => push(args, key, json!(value)),
-        Kind::Condition => {
-            let index = args.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-            let Some((pointer, text)) = value.split_once('=') else {
-                return Err(invalid(
-                    &format!("/{key}/{index}"),
-                    format!("--where の {value} が <JSON Pointer>=<JSON> の形でない"),
-                ));
-            };
-            let parsed: Value = serde_json::from_str(text).map_err(|error| {
-                Failure::new(
-                    ErrorCode::InvalidJson,
-                    "",
-                    format!("--where の値 {text} が JSON として読めない（{error}）"),
-                    "--where の = の右を JSON の値（文字列は \"\" で囲む）にして、同じコマンドをもう一度実行する",
-                )
-            })?;
-            push(args, key, json!({"pointer": pointer, "value": parsed}));
+        Kind::Repeat => {
+            let list = args.entry(key.to_owned()).or_insert_with(|| json!([]));
+            if let Some(list) = list.as_array_mut() {
+                list.push(json!(value));
+            }
         }
-    }
-    Ok(())
-}
-
-fn push(args: &mut Map<String, Value>, key: &str, item: Value) {
-    let list = args.entry(key.to_owned()).or_insert_with(|| json!([]));
-    if let Some(list) = list.as_array_mut() {
-        list.push(item);
     }
 }
 
@@ -431,102 +329,64 @@ fn first_path(args: &Map<String, Value>) -> Result<Path, Failure> {
 
 /// 検査を通った引数の JSON から、コマンドを組む。
 fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
-    let semantic = args.contains_key("semantic");
     let has = |key: &str| args.contains_key(key);
     let schemas = paths_of(args, "schemas")?;
-    let command = match (semantic, text(args, "command").as_str()) {
-        (true, "create") => Command::SemanticCreate {
-            path: first_path(args)?,
-            schemas,
-            schema_id: text(args, "schema"),
-        },
-        (false, "create") => Command::Create {
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok());
+    let command = match text(args, "command").as_str() {
+        "create" => Command::Create {
             path: first_path(args)?,
             schemas,
             json: ValueSource::of(&text(args, "json")),
             reason: text(args, "reason"),
         },
-        (true, "update") => Command::SemanticUpdate {
-            path: first_path(args)?,
-            schemas,
-        },
-        (false, "update") => Command::Update {
+        "update" => Command::Update {
             path: first_path(args)?,
             schemas,
             patch: ValueSource::of(&text(args, "patch")),
         },
-        (true, "validate") => Command::SemanticValidate {
-            path: first_path(args)?,
-            schemas,
-        },
-        (false, "describe") => Command::Describe {
+        "describe" => Command::Describe {
             path: first_path(args)?,
             schemas,
             schema_id: text(args, "schema"),
         },
-        (false, "improve") => Command::Improve {
+        "improve" => Command::Improve {
             schemas,
             schema_id: text(args, "schema"),
         },
-        (false, "judge") => Command::Judge {
+        "judge" => Command::Judge {
             path: first_path(args)?,
             schemas,
             judgments: ValueSource::of(&text(args, "judgments")),
         },
-        (false, "validate") if has("judgments") => Command::Judge {
-            path: first_path(args)?,
-            schemas,
-            judgments: ValueSource::of(&text(args, "judgments")),
-        },
-        (false, "validate") => Command::Validate {
+        "validate" => Command::Validate {
             paths: paths_of(args, "paths")?,
             schemas,
         },
-        (true, "search") => Command::SemanticSearch {
-            paths: paths_of(args, "paths")?,
-            question: text(args, "question"),
-        },
-        (false, "search") if has("matches") => Command::ReceiveMatches {
-            paths: paths_of(args, "paths")?,
-            matches: ValueSource::of(&text(args, "matches")),
-        },
-        (false, "search") => Command::Search {
-            paths: paths_of(args, "paths")?,
-            conditions: conditions(args)?,
-        },
-        (_, "review") => Command::Review {
+        "review" => Command::Review {
             paths: paths_of(args, "paths")?,
             schemas,
             design_system: Path::new(&text(args, "designSystem"))?,
             out: Path::new(&text(args, "out"))?,
         },
-        (_, "history") => Command::History {
+        "history" => Command::History {
             paths: paths_of(args, "paths")?,
             locations: texts(args, "location")
                 .iter()
                 .map(|text| Pointer::new(text))
                 .collect::<Result<Vec<Pointer>, Failure>>()?,
-            limit: args
-                .get("limit")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok()),
+            limit,
             operation: has("operation").then(|| text(args, "operation")),
         },
-        (_, "render") => Command::Render {
+        "render" => Command::Render {
             paths: paths_of(args, "paths")?,
             schemas,
             design_system: Path::new(&text(args, "designSystem"))?,
             out: Path::new(&text(args, "out"))?,
         },
-        (_, "log") => Command::Log {
-            paths: paths_of(args, "paths")?,
-            limit: args
-                .get("limit")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok()),
-            operation: has("operation").then(|| text(args, "operation")),
-        },
-        (_, other) => {
+        other => {
             return Err(invalid(
                 "/command",
                 format!("{other} は、知らないコマンドである"),
@@ -534,19 +394,4 @@ fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
         }
     };
     Ok(command)
-}
-
-fn conditions(args: &Map<String, Value>) -> Result<Vec<(Pointer, Value)>, Failure> {
-    args.get("where")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| {
-                    let pointer = Pointer::new(item["pointer"].as_str().unwrap_or_default())?;
-                    Ok((pointer, item["value"].clone()))
-                })
-                .collect()
-        })
-        .unwrap_or_else(|| Ok(Vec::new()))
 }

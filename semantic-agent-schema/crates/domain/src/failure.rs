@@ -9,7 +9,7 @@ use crate::values::pointer::Pointer;
 pub enum ErrorCode {
     /// コマンド行の引数が、引数のスキーマ（arguments）に違反している。
     ArgumentsInvalid,
-    /// --json ・ --patch ・ --judgments ・ --matches に渡した文字列が、JSON として読めない。
+    /// --json ・ --patch ・ --judgments に渡した文字列が、JSON として読めない。
     InvalidJson,
     /// path が working tree の外を指している（先頭の / ・ 空の要素 ・ . ・ .. ・ バックスラッシュ ・ コロン ・ NUL を含む）。
     PathOutside,
@@ -35,7 +35,7 @@ pub enum ErrorCode {
     ConventionViolation,
     /// JSON Patch を、いまのドキュメントに当てられない（path が無い ・ test が合わない など）。
     PatchNotApplicable,
-    /// AI が返した response（judgments または matches）が、prompt の求めと合わない（組の過不足 ・ prompt に無い path や instance location）。
+    /// AI が返した response（judgments）が、prompt の求めと合わない（組の過不足 ・ prompt に無い path や instance location）。
     ResponseMismatch,
     /// デザインシステムのテンプレートが、描画できない（記法の誤り ・ `<script>` の JS の構文の誤り ・ `<script>` と `<style>` の中への値の差し込み ・ 描く途中の失敗）。
     TemplateInvalid,

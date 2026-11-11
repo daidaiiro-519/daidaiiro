@@ -1,0 +1,93 @@
+{
+  "title": "外したコマンド（search ・ log ・ semantic の create ・ validate ・ update）を打つと、arguments_invalid の rejected を返し、next は --help。コマンドは describe ・ create ・ update ・ validate ・ judge ・ render ・ history ・ improve ・ review の 9 つだけ",
+  "files": {
+    "a.json": {}
+  },
+  "steps": [
+    {
+      "args": [
+        "search",
+        "a.json"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/command",
+          "/next": "semantic-agent-schema --help"
+        }
+      ]
+    },
+    {
+      "args": [
+        "log"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/command",
+          "/next": "semantic-agent-schema --help"
+        }
+      ]
+    },
+    {
+      "args": [
+        "semantic",
+        "create",
+        "a.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:memo:v1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/command",
+          "/next": "semantic-agent-schema --help"
+        }
+      ]
+    },
+    {
+      "args": [
+        "semantic",
+        "validate",
+        "a.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/command",
+          "/next": "semantic-agent-schema --help"
+        }
+      ]
+    },
+    {
+      "args": [
+        "semantic",
+        "update",
+        "a.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/command",
+          "/next": "semantic-agent-schema --help"
+        }
+      ]
+    }
+  ]
+}

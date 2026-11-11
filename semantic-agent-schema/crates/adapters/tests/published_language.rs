@@ -13,7 +13,7 @@ const ABSTRACT: &str = "urn:semantic-agent-schema:abstract:v2";
 const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitions:v2";
 
 /// x-prompt を課す、データのスキーマ。
-const WITH_X_PROMPT: [&str; 9] = [
+const WITH_X_PROMPT: [&str; 7] = [
     "arguments",
     "design-system",
     "design-tokens",
@@ -21,8 +21,6 @@ const WITH_X_PROMPT: [&str; 9] = [
     "event",
     "judgment-response",
     "patch",
-    "prompt",
-    "search-response",
 ];
 
 /// 拡張項目を定義する側のスキーマ。値を書く所に x-prompt を課す対象ではない。
@@ -385,7 +383,7 @@ fn id_を1つ変えると不一致が見つかる() {
 #[test]
 fn id_を重ねると重なりが見つかる() {
     let schemas = broken("patch", |patch| {
-        patch["$id"] = json!("urn:semantic-agent-schema:search-response:v2");
+        patch["$id"] = json!("urn:semantic-agent-schema:event:v2");
     });
     assert!(id_problems(&schemas).contains(&"$id が重なっている".to_owned()));
 }
@@ -776,9 +774,44 @@ fn create_に定義の無い引数を足すと拒否する() {
 }
 
 #[test]
-fn log_に_semantic_を足すと拒否する() {
-    let arguments = json!({"command": "log", "semantic": true});
+fn validate_に_semantic_を足すと拒否する() {
+    let arguments =
+        json!({"command": "validate", "paths": ["a.json"], "schemas": ["s"], "semantic": true});
     assert!(!accepts_arguments(&arguments));
+}
+
+#[test]
+fn validate_に_judgments_を足すと拒否する() {
+    let arguments =
+        json!({"command": "validate", "paths": ["a.json"], "schemas": ["s"], "judgments": "{}"});
+    assert!(!accepts_arguments(&arguments));
+}
+
+#[test]
+fn コマンドは_9_つだけで_外したコマンドは拒否する() {
+    let schemas = load();
+    let commands: Vec<&str> = schemas.0["arguments"]["properties"]["command"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    let removed = ["search", "log", "semantic"];
+    let accepted: Vec<&str> = removed
+        .iter()
+        .copied()
+        .filter(|name| accepts_arguments(&json!({"command": name, "paths": ["a.json"]})))
+        .collect();
+    assert_eq!(
+        (commands, accepted),
+        (
+            vec![
+                "describe", "create", "update", "validate", "judge", "render", "history",
+                "improve", "review"
+            ],
+            Vec::<&str>::new()
+        )
+    );
 }
 
 #[test]

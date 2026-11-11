@@ -5,9 +5,6 @@
   "description": "コマンドが返す JSON の1行。読むのは AI。イベント（event）は、ユースケースで起きたことの過去形で、event の値でどの形かが決まる。",
   "oneOf": [
     {
-      "$ref": "#/$defs/generation_requested"
-    },
-    {
       "$ref": "#/$defs/described"
     },
     {
@@ -36,15 +33,6 @@
     },
     {
       "$ref": "#/$defs/rendered"
-    },
-    {
-      "$ref": "#/$defs/search_requested"
-    },
-    {
-      "$ref": "#/$defs/found"
-    },
-    {
-      "$ref": "#/$defs/listed"
     },
     {
       "$ref": "#/$defs/help"
@@ -84,31 +72,6 @@
         "rules": []
       }
     },
-    "generation_requested": {
-      "description": "作成の prompt を返した",
-      "type": "object",
-      "required": [
-        "event",
-        "prompt"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "event": {
-          "const": "generation_requested"
-        },
-        "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v2",
-          "x-prompt": {
-            "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "作成の prompt を返したことを表すイベント",
-        "rules": []
-      }
-    },
     "described": {
       "description": "生成の依頼を返した。作る文書の path ・ 従う Concrete ・ 次に実行するコマンド行は text に書いてある",
       "type": "object",
@@ -137,7 +100,7 @@
       }
     },
     "update_requested": {
-      "description": "更新の依頼を返した。path ・ 次に実行するコマンド行は text に書いてある",
+      "description": "更新の依頼を返した。violated があるときの validate と judge の出力に続けて返す。path ・ 次に実行するコマンド行（update）は text に書いてある",
       "type": "object",
       "required": [
         "event",
@@ -247,7 +210,7 @@
           "type": "integer",
           "minimum": 1,
           "x-prompt": {
-            "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
+            "meaning": "操作の記録を指す番号。history --operation <種類>:<番号> で、その1件を指す",
             "rules": []
           }
         },
@@ -284,7 +247,7 @@
           }
         },
         "next": {
-          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
+          "description": "書いたあとの次のアクション：validate で判定の依頼を受け取る呼び出し。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -318,7 +281,7 @@
           "type": "integer",
           "minimum": 1,
           "x-prompt": {
-            "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
+            "meaning": "操作の記録を指す番号。history --operation <種類>:<番号> で、その1件を指す",
             "rules": []
           }
         },
@@ -355,7 +318,7 @@
           }
         },
         "next": {
-          "description": "書いたあとの次のアクション：意味的な検証の依頼。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
+          "description": "書いたあとの次のアクション：validate で判定の依頼を受け取る呼び出し。AI が埋める部分だけを <…> で空けておく。判定を求める組があって judgment_requested が続くときは無い（続く prompt の next が次のアクションである）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -370,7 +333,7 @@
       }
     },
     "validated": {
-      "description": "検証した。JSON ドキュメント1つの結果。judgments は、判定した組（verified ・ violated ・ unverified）だけを持つ。まだ判定していない組（not-judged）は、件数が counts の not-judged に、位置が続く judgment_requested の text にある",
+      "description": "検証した。JSON ドキュメント1つの結果。judgments は、判定した組（verified ・ violated ・ unverified）だけを持つ。まだ判定していない組（not-judged）は、件数が counts の not-judged に、位置が続く judgment_requested の text にある。violated があれば、続けて update_requested を返す",
       "type": "object",
       "required": [
         "event",
@@ -391,7 +354,7 @@
           "type": "integer",
           "minimum": 1,
           "x-prompt": {
-            "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
+            "meaning": "操作の記録を指す番号。history --operation <種類>:<番号> で、その1件を指す",
             "rules": []
           }
         },
@@ -490,16 +453,16 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文。Concrete のハッシュが前回の判定のときと違うときは、何番の操作で Concrete が変わったかと、すべての位置を判定し直すことを書く。Concrete の判定の依頼を先に返すときは、そう書く。judge の結果に violated も not-judged も無く unverified があるときは、判定できなかった組を記録したことと、x-prompt の改善は依頼があったときに improve で集めることを書く（next は付けない）",
+          "description": "violated の judgment があるときの、AI への指示の文（終了コード 1 がエラーでなく violated を示すことも書く）。直す依頼（update_requested）が続くので、その next を実行して直すと書く。violated が無く not-judged があるときは、validate で判定の依頼を受け取る文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。Concrete のハッシュが前回の判定のときと違うときは、何番の操作で Concrete が変わったかと、すべての位置を判定し直すことを書く。Concrete の判定の依頼を先に返すときは、そう書く。judge の結果に violated も not-judged も無く unverified があるときは、判定できなかった組を記録したことと、x-prompt の改善は依頼があったときに improve で集めることを書く（next は付けない）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
-            "meaning": "AI への指示の文。violated の judgment があるときは直し方、violated が無く not-judged があるときは意味的な検証の依頼",
+            "meaning": "AI への指示の文。violated の judgment があるときは、続く update_requested の next を実行して直す指示。violated が無く not-judged があるときは判定の依頼を受け取る指示",
             "rules": []
           }
         },
         "next": {
-          "description": "violated の judgment があるときの、次に実行するコマンド行。violated が無く not-judged があるときは、判定の依頼 を続く judgment_requested が持つので無い。AI が埋める部分だけを <…> で空けておく",
+          "description": "violated の judgment があるときは、直す依頼を続く update_requested が持つので無い。violated が無く not-judged があるときは、判定の依頼を続く judgment_requested が持つときは無く、持たないときは validate の呼び出し。AI が埋める部分だけを <…> で空けておく",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -537,23 +500,7 @@
       "then": {
         "required": [
           "instruction"
-        ],
-        "if": {
-          "properties": {
-            "counts": {
-              "properties": {
-                "violated": {
-                  "minimum": 1
-                }
-              }
-            }
-          }
-        },
-        "then": {
-          "required": [
-            "next"
-          ]
-        }
+        ]
       },
       "else": {
         "not": {
@@ -645,7 +592,7 @@
       }
     },
     "judged": {
-      "description": "判定の response を検証し、judgment と JSON ドキュメントを操作の記録に追記した。JSON ドキュメント1つの結果",
+      "description": "判定の response を検証し、judgment と JSON ドキュメントを操作の記録に追記した。JSON ドキュメント1つの結果。violated があれば、続けて update_requested を返す",
       "type": "object",
       "required": [
         "event",
@@ -666,7 +613,7 @@
           "type": "integer",
           "minimum": 1,
           "x-prompt": {
-            "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
+            "meaning": "操作の記録を指す番号。history --operation <種類>:<番号> で、その1件を指す",
             "rules": []
           }
         },
@@ -752,16 +699,16 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）",
+          "description": "violated の judgment があるときの、AI への指示の文（終了コード 1 がエラーでなく violated を示すことも書く）。直す依頼（update_requested）が続くので、その next を実行して直すと書く。judge の結果に violated も not-judged も無く unverified があるときは、判定できなかった組を記録したことと、x-prompt の改善は依頼があったときに improve で集めることを書く（next は付けない）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
-            "meaning": "violated の judgment があるときの、AI への直し方の文",
+            "meaning": "AI への指示の文。violated の judgment があるときは、続く update_requested の next を実行して直す指示",
             "rules": []
           }
         },
         "next": {
-          "description": "violated の judgment があるときの、次に実行するコマンド行。AI が埋める部分だけを <…> で空けておく",
+          "description": "まだ判定していない組が残るときの、validate の呼び出し。violated の judgment があるときは、直す依頼を続く update_requested が持つので無い。AI が埋める部分だけを <…> で空けておく",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -783,25 +730,8 @@
       },
       "then": {
         "required": [
-          "instruction",
-          "next"
+          "instruction"
         ]
-      },
-      "else": {
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "instruction"
-              ]
-            },
-            {
-              "required": [
-                "next"
-              ]
-            }
-          ]
-        }
       },
       "x-prompt": {
         "meaning": "判定の response を検証し、judgment と JSON ドキュメントを操作の記録に追記したことを表すイベント。JSON ドキュメント1つの結果",
@@ -904,256 +834,6 @@
         "rules": []
       }
     },
-    "search_requested": {
-      "description": "問いで探す prompt を返した",
-      "type": "object",
-      "required": [
-        "event",
-        "prompt"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "event": {
-          "const": "search_requested"
-        },
-        "prompt": {
-          "$ref": "urn:semantic-agent-schema:prompt:v2",
-          "x-prompt": {
-            "meaning": "AI に渡す prompt。形は prompt のスキーマに従う",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "問いで探す prompt を返したことを表すイベント",
-        "rules": []
-      }
-    },
-    "found": {
-      "description": "範囲の中だけを探し、条件か matches で見つけた instance location を返した",
-      "type": "object",
-      "required": [
-        "event",
-        "range",
-        "matches"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "event": {
-          "const": "found"
-        },
-        "range": {
-          "description": "探した範囲の path",
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "x-prompt": {
-            "meaning": "探した範囲の JSON ドキュメントの path の並び",
-            "rules": []
-          }
-        },
-        "matches": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "path",
-              "hash",
-              "instanceLocation"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "path": {
-                "type": "string",
-                "x-prompt": {
-                  "meaning": "見つけた instance location を持つ JSON ドキュメントの path",
-                  "rules": []
-                }
-              },
-              "hash": {
-                "$ref": "#/$defs/hash",
-                "x-prompt": {
-                  "meaning": "見つけた時点の JSON ドキュメントの内容のハッシュ",
-                  "rules": []
-                }
-              },
-              "instanceLocation": {
-                "$ref": "#/$defs/pointer",
-                "x-prompt": {
-                  "meaning": "問いや条件に合う instance location",
-                  "rules": []
-                }
-              },
-              "reason": {
-                "type": "string",
-                "x-prompt": {
-                  "meaning": "合う理由",
-                  "rules": []
-                }
-              }
-            }
-          },
-          "x-prompt": {
-            "meaning": "見つけた instance location の並び。出どころの path と内容のハッシュ、理由を持つ",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "範囲の中だけを探し、条件か matches で見つけた instance location を返したことを表すイベント",
-        "rules": []
-      }
-    },
-    "listed": {
-      "description": "操作の記録の1件を返した。--operation で1件を指したときは、書く操作なら changes、検証なら judgments も持つ",
-      "type": "object",
-      "required": [
-        "event",
-        "command",
-        "id",
-        "path",
-        "at"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "event": {
-          "const": "listed"
-        },
-        "command": {
-          "description": "操作のコマンド。--operation <command>:<id> の command",
-          "enum": [
-            "create",
-            "update",
-            "validate"
-          ],
-          "x-prompt": {
-            "meaning": "操作のコマンド。--operation <command>:<id> の command",
-            "rules": []
-          }
-        },
-        "id": {
-          "type": "integer",
-          "minimum": 1,
-          "x-prompt": {
-            "meaning": "操作の記録を指す番号。log --operation <command>:<id> で、その1件を指す",
-            "rules": []
-          }
-        },
-        "path": {
-          "type": "string",
-          "x-prompt": {
-            "meaning": "対象の JSON ドキュメントの path",
-            "rules": []
-          }
-        },
-        "at": {
-          "description": "操作の時刻（UTC、RFC 3339）",
-          "type": "string",
-          "x-prompt": {
-            "meaning": "操作の時刻。UTC で RFC 3339 の形",
-            "rules": []
-          }
-        },
-        "schemaId": {
-          "type": "string",
-          "x-prompt": {
-            "meaning": "従う Concrete（Concrete なら Abstract）の $id",
-            "rules": []
-          }
-        },
-        "beforeHash": {
-          "$ref": "#/$defs/hash",
-          "x-prompt": {
-            "meaning": "操作の前の内容のハッシュ",
-            "rules": []
-          }
-        },
-        "contentHash": {
-          "$ref": "#/$defs/hash",
-          "x-prompt": {
-            "meaning": "操作の後の内容のハッシュ",
-            "rules": []
-          }
-        },
-        "validation": {
-          "description": "検証の記録の種類",
-          "enum": [
-            "validated",
-            "judged"
-          ],
-          "x-prompt": {
-            "meaning": "検証の記録の種類。機械的な検証か、判定の記録か",
-            "rules": []
-          }
-        },
-        "changes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "instanceLocation",
-              "op"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "instanceLocation": {
-                "$ref": "#/$defs/pointer",
-                "x-prompt": {
-                  "meaning": "変えた値の instance location",
-                  "rules": []
-                }
-              },
-              "op": {
-                "enum": [
-                  "add",
-                  "remove",
-                  "replace"
-                ],
-                "x-prompt": {
-                  "meaning": "変更の種類。値が増えた ・ 減った ・ 変わったのどれか",
-                  "rules": []
-                }
-              },
-              "before": {
-                "description": "前の値（JSON の文字列）",
-                "type": "string",
-                "x-prompt": {
-                  "meaning": "変える前の値。JSON の文字列",
-                  "rules": []
-                }
-              },
-              "after": {
-                "description": "後の値（JSON の文字列）",
-                "type": "string",
-                "x-prompt": {
-                  "meaning": "変えた後の値。JSON の文字列",
-                  "rules": []
-                }
-              }
-            }
-          },
-          "x-prompt": {
-            "meaning": "書く操作で変えた値の並び。1件が instance location ごとの前後の値",
-            "rules": []
-          }
-        },
-        "judgments": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/judgment"
-          },
-          "x-prompt": {
-            "meaning": "この JSON ドキュメントの judgment の並び。1件は rule と instance location の組の結果",
-            "rules": []
-          }
-        }
-      },
-      "x-prompt": {
-        "meaning": "操作の記録の1件を返したことを表すイベント。--operation で1件を指したときは、書く操作なら changes、検証なら judgments も持つ",
-        "rules": []
-      }
-    },
     "help": {
       "description": "コマンドと引数の一覧を返した。説明は arguments.schema.json の description から作る",
       "type": "object",
@@ -1180,7 +860,7 @@
               "command": {
                 "type": "string",
                 "x-prompt": {
-                  "meaning": "コマンドの名前。semantic を含めて書く",
+                  "meaning": "コマンドの名前",
                   "rules": []
                 }
               },
@@ -1731,7 +1411,7 @@
     }
   },
   "x-prompt": {
-    "meaning": "イベント（event）。コマンドが返す JSON の1行で、ユースケースで起きたことを過去形で表す。作成 ・ 更新 ・ 検証 ・ 判定 ・ 描画 ・ 検索の結果、依頼、拒否のどれか",
+    "meaning": "イベント（event）。コマンドが返す JSON の1行で、ユースケースで起きたことを過去形で表す。作成 ・ 更新 ・ 検証 ・ 判定 ・ 描画 ・ 記録の参照 ・ 変更の確認の結果、依頼、拒否のどれか",
     "rules": [
       {
         "id": "event-name-past",

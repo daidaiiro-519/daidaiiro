@@ -306,14 +306,6 @@ fn 機械的な違反は_キーワードの位置で示し_rule_の節を持た�
 }
 
 #[test]
-fn 違反が無い直す依頼は_違反の節を出さず_位置の欄の_rule_を示す() {
-    let request = update(Vec::new(), vec![step("/title")], vec![rule("title-short")]);
-    let text = texts().update_request(&request).unwrap();
-    assert!(text.contains("下の位置の値を、欄の意味と rule に従って直す。"));
-    assert!(!text.contains("## 違反"));
-}
-
-#[test]
 fn 違反の理由の記号は_直す依頼でも包んで差し込む() {
     let request = update(
         vec![violation("ai", "title-short", "# 長い\n```\n| x")],

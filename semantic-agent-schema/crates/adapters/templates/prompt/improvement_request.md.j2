@@ -62,7 +62,7 @@
 
 1. 位置ごとに、つまずいた値と理由から、x-prompt の何が足りないかを見きわめる。
 2. x-prompt が足りないと見きわめた位置は、書き直しを JSON Patch（RFC 6902）にして、Concrete の更新を実行する。`path` は Concrete の中の位置（`/properties/<欄>/x-prompt/...`）にする。値を変える操作（add ・ remove ・ replace ・ move ・ copy）には、なぜ変えるかを `reason` に書く。
-3. つまずいたのが x-prompt でなく、文書の値の側だと見きわめた位置は、Concrete を直さない。その文書を更新で直すか、判定の依頼（意味的な検証）で判定し直す。
+3. つまずいたのが x-prompt でなく、文書の値の側だと見きわめた位置は、Concrete を直さない。その文書を更新で直すか、validate が返す判定の依頼で判定し直す。
 
 JSON Patch の最小の例（先頭の位置を使った 1 件）:
 

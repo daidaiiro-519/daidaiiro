@@ -84,7 +84,7 @@ pub trait Records {
         hash: &ContentHash,
     ) -> Result<Option<OperationRecord>, Failure>;
 
-    /// `path` の直前の意味的な検証（judge）の操作と、その操作が残した内容（変更点の基準）。無ければ `None`。
+    /// `path` の直前の判定（judge）の操作と、その操作が残した内容（変更点の基準）。無ければ `None`。
     /// 機械的な検証（validate）は数えない。
     fn last_judged(&self, path: &Path) -> Result<Option<JudgedBaseline>, Failure>;
 

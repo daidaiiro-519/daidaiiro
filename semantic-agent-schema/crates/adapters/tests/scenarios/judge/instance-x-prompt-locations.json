@@ -1,5 +1,5 @@
 {
-  "title": "インスタンスへの意味的な検証では、Concrete の rule を、それを置いたサブスキーマが当たるインスタンスの位置（配列は要素ごと）にだけ step にし、Abstract の rule は当てない",
+  "title": "インスタンスへの判定では、Concrete の rule を、それを置いたサブスキーマが当たるインスタンスの位置（配列は要素ごと）にだけ step にし、Abstract の rule は当てない",
   "files": {
     "schemas/schedule.json": {
       "$fixture": "schedule.schema.json"
@@ -34,7 +34,6 @@
   "steps": [
     {
       "args": [
-        "semantic",
         "validate",
         "schedule.json",
         "--schemas",
@@ -42,6 +41,9 @@
       ],
       "exit": 0,
       "events": [
+        {
+          "/event": "validated"
+        },
         {
           "/event": "judgment_requested",
           "/counts/not-judged": 4,

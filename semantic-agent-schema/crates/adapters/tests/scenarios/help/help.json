@@ -1,5 +1,5 @@
 {
-  "title": "--help は、コマンドと引数の一覧を、arguments.schema.json の説明から help のログイベントで返す。コマンドを指せば、そのコマンドだけを返す",
+  "title": "--help は、9 つのコマンドと引数の一覧を、arguments.schema.json の説明から help のログイベントで返す。コマンドを指せば、そのコマンドだけを返す",
   "files": {
     "a.json": {}
   },
@@ -12,19 +12,21 @@
       "events": [
         {
           "/event": "help",
-          "/commands/0/command": "semantic create",
+          "/commands/0/command": "describe",
           "/commands/1/command": "create",
-          "/commands/2/command": "describe",
-          "/commands/3/command": "improve",
-          "/commands/8/command": "judge",
-          "/commands/12/command": "log"
+          "/commands/2/command": "update",
+          "/commands/3/command": "validate",
+          "/commands/4/command": "judge",
+          "/commands/5/command": "render",
+          "/commands/6/command": "history",
+          "/commands/7/command": "improve",
+          "/commands/8/command": "review"
         }
       ]
     },
     {
       "args": [
-        "semantic",
-        "create",
+        "validate",
         "--help"
       ],
       "exit": 0,
@@ -33,17 +35,12 @@
           "/event": "help",
           "/commands": [
             {
-              "command": "semantic create",
-              "description": "semantic create <path> --schemas <ディレクトリ> --schema <$id>。作成の prompt を依頼する",
+              "command": "validate",
+              "description": "validate <path>... --schemas <ディレクトリ>。機械的に検証し、判定を求める組があれば判定の依頼を続けて返す",
               "arguments": [
                 {
-                  "name": "<path>",
-                  "description": "作る JSON ドキュメントの path",
-                  "required": true
-                },
-                {
-                  "name": "--schema",
-                  "description": "作る JSON ドキュメントが従う Concrete の $id",
+                  "name": "<path>...",
+                  "description": "検証する JSON ドキュメントの path",
                   "required": true
                 },
                 {

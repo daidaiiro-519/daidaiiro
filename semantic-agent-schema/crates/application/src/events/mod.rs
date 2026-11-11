@@ -6,4 +6,4 @@ pub(crate) mod prompt;
 
 pub use event::{Event, Rejection, VerdictCounts, WriteResult};
 pub use next_commands::{Arg, Call, NextCommands, Surface};
-pub use prompt::{GenerationPrompt, generation_requested, schema_id_in_json, update_requested};
+pub use prompt::{schema_id_in_json, update_requested};

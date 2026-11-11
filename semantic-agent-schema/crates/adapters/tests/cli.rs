@@ -53,7 +53,7 @@ fn mismatches(cases: &[(&str, &[&str], &str, Option<&str>)]) -> Vec<String> {
 
 #[test]
 fn 引数の形の誤りは_違反した値の位置つきの_arguments_invalid_になる() {
-    let cases: [(&str, &[&str], &str, Option<&str>); 10] = [
+    let cases: [(&str, &[&str], &str, Option<&str>); 9] = [
         (
             "path が2つ",
             &[
@@ -128,30 +128,16 @@ fn 引数の形の誤りは_違反した値の位置つきの_arguments_invalid_
             Some("/command"),
         ),
         (
-            "semantic validate に --judgments",
-            &[
-                "semantic",
-                "validate",
-                "a.json",
-                "--schemas",
-                "s",
-                "--judgments",
-                "{}",
-            ],
-            "semantic-agent-schema semantic validate <直した引数>",
+            "validate に --judgments",
+            &["validate", "a.json", "--schemas", "s", "--judgments", "{}"],
+            "semantic-agent-schema validate <直した引数>",
             Some(""),
         ),
         (
-            "log の --limit が 0",
-            &["log", "--limit", "0"],
-            "semantic-agent-schema log <直した引数>",
+            "history の --limit が 0",
+            &["history", "--limit", "0"],
+            "semantic-agent-schema history <直した引数>",
             Some("/limit"),
-        ),
-        (
-            "--where の pointer が JSON Pointer でない",
-            &["search", "a.json", "--where", "title=\"t\""],
-            "semantic-agent-schema search <直した引数>",
-            Some("/where/0/pointer"),
         ),
         (
             "validate に --schemas が無い",
@@ -164,15 +150,34 @@ fn 引数の形の誤りは_違反した値の位置つきの_arguments_invalid_
 }
 
 #[test]
-fn where_の値が_json_でなければ_invalid_json_で_条件の書き方を次に返す() {
-    assert_eq!(
-        rejected(&["search", "a.json", "--where", "/title=春の計画"]),
-        Some((
-            ErrorCode::InvalidJson,
-            None,
-            "semantic-agent-schema search a.json --where <JSON Pointer>=<JSON の値>".to_owned()
-        ))
-    );
+fn 外したコマンドを打つと_arguments_invalid_で_help_を次に返す() {
+    let cases: [&[&str]; 4] = [
+        &["search", "a.json"],
+        &["log", "--limit", "2"],
+        &[
+            "semantic",
+            "create",
+            "a.json",
+            "--schemas",
+            "s",
+            "--schema",
+            "urn:x:y:v1",
+        ],
+        &["semantic", "validate", "a.json", "--schemas", "s"],
+    ];
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter(|words| {
+            rejected(words)
+                != Some((
+                    ErrorCode::ArgumentsInvalid,
+                    Some("/command".to_owned()),
+                    "semantic-agent-schema --help".to_owned(),
+                ))
+        })
+        .map(|words| words.join(" "))
+        .collect();
+    assert_eq!(wrong, Vec::<String>::new());
 }
 
 #[test]
@@ -201,8 +206,8 @@ fn ハイフンは_標準入力から読む印になる() {
 }
 
 #[test]
-fn judgments_を渡した_validate_は_判定を受け取るコマンド() {
-    let command = run(&["validate", "a.json", "--schemas", "s", "--judgments", "{}"]);
+fn judge_は_judgments_を持つ() {
+    let command = run(&["judge", "a.json", "--schemas", "s", "--judgments", "{}"]);
     assert_eq!(
         command,
         Command::Judge {
@@ -214,10 +219,9 @@ fn judgments_を渡した_validate_は_判定を受け取るコマンド() {
 }
 
 #[test]
-fn semantic_create_は_schema_を持つ() {
+fn describe_は_schema_を持つ() {
     let command = run(&[
-        "semantic",
-        "create",
+        "describe",
         "a.json",
         "--schemas",
         "s",
@@ -226,7 +230,7 @@ fn semantic_create_は_schema_を持つ() {
     ]);
     assert_eq!(
         command,
-        Command::SemanticCreate {
+        Command::Describe {
             path: path("a.json"),
             schemas: vec![path("s")],
             schema_id: "urn:x:y:v1".to_owned(),
@@ -247,19 +251,21 @@ fn improve_は_schema_と_schemas_を持ち_path_を持たない() {
 }
 
 #[test]
-fn log_は_件数と1件の指定を読む() {
-    let list = run(&["log", "a.json", "--limit", "2"]);
-    let one = run(&["log", "--operation", "update:2"]);
+fn history_は_件数と位置と1件の指定を読む() {
+    let list = run(&["history", "a.json", "--limit", "2", "--location", "/title"]);
+    let one = run(&["history", "--operation", "update:2"]);
     assert_eq!(
         (list, one),
         (
-            Command::Log {
+            Command::History {
                 paths: vec![path("a.json")],
+                locations: vec![semantic_agent_schema_domain::Pointer::new("/title").unwrap()],
                 limit: Some(2),
                 operation: None,
             },
-            Command::Log {
+            Command::History {
                 paths: Vec::new(),
+                locations: Vec::new(),
                 limit: None,
                 operation: Some("update:2".to_owned()),
             }
@@ -270,13 +276,13 @@ fn log_は_件数と1件の指定を読む() {
 #[test]
 fn help_は_コマンド名で絞る() {
     let all = parse(&argv(&["--help"]));
-    let one = parse(&argv(&["semantic", "create", "--help"]));
+    let one = parse(&argv(&["describe", "--help"]));
     let short = parse(&argv(&["render", "-h"]));
     assert_eq!(
         (all, one, short),
         (
             Ok(Invocation::Help(String::new())),
-            Ok(Invocation::Help("semantic create".to_owned())),
+            Ok(Invocation::Help("describe".to_owned())),
             Ok(Invocation::Help("render".to_owned())),
         )
     );
@@ -305,7 +311,7 @@ fn 次のコマンド行は_実行したコマンドと失敗の_code_から組�
     );
     assert_eq!(
         command.next(Surface::Cli, &failure),
-        "semantic-agent-schema semantic update a.json --schemas s --schemas t"
+        "semantic-agent-schema update a.json --schemas s --schemas t --patch '<JSON Patch>'"
     );
 }
 

@@ -9,13 +9,11 @@ pub const ERROR_CODE: &str = "urn:semantic-agent-schema:error-code:v2";
 pub const EVENT: &str = "urn:semantic-agent-schema:event:v2";
 pub const JUDGMENT_RESPONSE: &str = "urn:semantic-agent-schema:judgment-response:v2";
 pub const PATCH: &str = "urn:semantic-agent-schema:patch:v2";
-pub const PROMPT: &str = "urn:semantic-agent-schema:prompt:v2";
-pub const SEARCH_RESPONSE: &str = "urn:semantic-agent-schema:search-response:v2";
 pub const SHARED_DEFINITIONS: &str = "urn:semantic-agent-schema:shared-definitions:v2";
 pub const VOCABULARY: &str = "urn:semantic-agent-schema:vocabulary:v2";
 
 /// 全件。名前はスキーマのファイル名（`.schema.json` の手前）。
-pub const SCHEMA_NAMES_AND_IDS: [(&str, &str); 13] = [
+pub const SCHEMA_NAMES_AND_IDS: [(&str, &str); 11] = [
     ("abstract", ABSTRACT),
     ("arguments", ARGUMENTS),
     ("design-system", DESIGN_SYSTEM),
@@ -25,8 +23,6 @@ pub const SCHEMA_NAMES_AND_IDS: [(&str, &str); 13] = [
     ("event", EVENT),
     ("judgment-response", JUDGMENT_RESPONSE),
     ("patch", PATCH),
-    ("prompt", PROMPT),
-    ("search-response", SEARCH_RESPONSE),
     ("shared-definitions", SHARED_DEFINITIONS),
     ("vocabulary", VOCABULARY),
 ];

@@ -150,7 +150,7 @@ pub(super) const OPERATION_SETTING: &str = "SELECT o.id FROM operations o \
       AND EXISTS (SELECT 1 FROM confirmations f WHERE f.operation_id = o.id) \
     ORDER BY o.rowid DESC LIMIT 1";
 
-/// path の直前の意味的な検証（judge）の操作。
+/// path の直前の判定（judge）の操作。
 pub(super) const LAST_JUDGED: &str = "SELECT o.id FROM operations o WHERE o.path = ?1 AND o.kind = 'judge' ORDER BY o.rowid DESC LIMIT 1";
 
 /// 判定した時点の内容。ハッシュごとに 1 件。

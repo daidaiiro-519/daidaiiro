@@ -1,5 +1,5 @@
 {
-  "title": "更新で判定が一部だけ引き継がれ、not-judged と violated が残っているとき、validate は validated（counts つき。instruction は先に判定を記録するよう促し、next は更新の依頼）に続けて judgment_requested（next は判定の記録）を返し、終了コード 1 にする",
+  "title": "更新で判定が一部だけ引き継がれ、not-judged と violated が残っているとき、validate は validated（counts つき。instruction は先に判定を記録するよう促し、続く直す依頼の next の実行を指す）に続けて judgment_requested（next は判定の記録）と update_requested（実行するコマンドは update）を返し、終了コード 1 にする",
   "files": {
     "schemas/schedule.json": {
       "$fixture": "schedule.schema.json"
@@ -55,6 +55,9 @@
         {
           "/event": "judged",
           "/counts/violated": 2
+        },
+        {
+          "/event": "update_requested"
         }
       ]
     },
@@ -94,8 +97,7 @@
           "/counts/not-judged": 1,
           "/counts/verified": 1,
           "/counts/violated": 1,
-          "/instruction": "s.json に violated がある。終了コード 1 は、violated があることを示す。エラーではない。まだ判定していない組が 1 件あるので、先に、続く judgment_requested の next で判定を記録する。そのあと judgments の reason を見て、ここの next を実行し、直す依頼を受け取る",
-          "/next": "semantic-agent-schema semantic update s.json --schemas schemas"
+          "/instruction": "s.json に violated がある。終了コード 1 は、violated があることを示す。エラーではない。まだ判定していない組が 1 件ある。続く judgment_requested の next で判定を記録し、続く update_requested の next を実行して直す"
         },
         {
           "/event": "judgment_requested",
@@ -104,6 +106,9 @@
               "semantic-agent-schema judge s.json --schemas schemas --judgments '<response の形に従う JSON>'"
             ]
           }
+        },
+        {
+          "/event": "update_requested"
         }
       ]
     }

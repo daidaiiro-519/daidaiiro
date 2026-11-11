@@ -3,7 +3,7 @@
 //! prompt の response に `$defs` として取り込むので、`#/$defs/<$id>` の下に置いた位置で指す。
 
 use semantic_agent_schema_domain::{ErrorCode, Failure, SchemaDefinition};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 /// x-prompt を持つサブスキーマ 1 件。
 #[derive(Debug, Clone, PartialEq)]
@@ -63,19 +63,6 @@ impl PromptSubschema {
         self.rules()
             .iter()
             .find(|rule| rule.get("id").and_then(Value::as_str) == Some(rule_id))
-    }
-
-    pub(crate) fn to_json(&self) -> Value {
-        let mut object = Map::new();
-        object.insert("keywordLocation".to_owned(), json!(self.keyword_location));
-        if let Some(title) = &self.title {
-            object.insert("title".to_owned(), json!(title));
-        }
-        if let Some(description) = &self.description {
-            object.insert("description".to_owned(), json!(description));
-        }
-        object.insert("x-prompt".to_owned(), self.x_prompt.clone());
-        Value::Object(object)
     }
 }
 
@@ -249,6 +236,8 @@ fn percent_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn prompt() -> Value {

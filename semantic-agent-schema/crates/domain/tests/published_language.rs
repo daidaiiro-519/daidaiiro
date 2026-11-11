@@ -16,7 +16,7 @@ fn listed_codes() -> BTreeSet<String> {
 }
 
 /// 各スキーマのファイル（名前は `.schema.json` の手前）。
-const SCHEMA_FILES: [(&str, &str); 13] = [
+const SCHEMA_FILES: [(&str, &str); 11] = [
     (
         "abstract",
         include_str!("../../../published-language/abstract.schema.json"),
@@ -52,14 +52,6 @@ const SCHEMA_FILES: [(&str, &str); 13] = [
     (
         "patch",
         include_str!("../../../published-language/patch.schema.json"),
-    ),
-    (
-        "prompt",
-        include_str!("../../../published-language/prompt.schema.json"),
-    ),
-    (
-        "search-response",
-        include_str!("../../../published-language/search-response.schema.json"),
     ),
     (
         "shared-definitions",

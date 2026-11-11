@@ -123,7 +123,7 @@ pub fn create<
         // 判定の prompt が続くときは、続く prompt が次にすることを持つので、ここには置かない。
         next: match request {
             Some(_) => None,
-            None => Some(input.next_commands.semantic_validate(input.path.as_str())),
+            None => Some(input.next_commands.validate(input.path.as_str())),
         },
         instruction: request.as_ref().map(|_| {
             format!(

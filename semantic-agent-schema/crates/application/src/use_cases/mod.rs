@@ -1,4 +1,4 @@
-//! ユースケース。中核（作成 ・ 更新 ・ 検証 ・ 意味的な検証）と、補完（描画 ・ 記録の参照と変更の確認 ・ 検索）。
+//! ユースケース。中核（生成の依頼 ・ 作成 ・ 更新 ・ 検証 ・ 判定 ・ 改善）と、補完（描画 ・ 記録の参照と変更の確認）。
 //! 補完は、中核の判定 ・ 検証の部品を使わない。
 
 pub(crate) mod assess;
@@ -7,9 +7,8 @@ pub(crate) mod create;
 pub(crate) mod describe;
 pub(crate) mod history;
 pub(crate) mod improve;
+pub(crate) mod judge;
 pub(crate) mod rendering;
-pub(crate) mod search;
-pub(crate) mod semantic_validate;
 pub(crate) mod subschema;
 pub(crate) mod unconfirmed;
 pub(crate) mod update;
@@ -29,16 +28,11 @@ pub use history::{
     ReviewCounts, Reviewed, Unrecorded, history, review,
 };
 pub use improve::{ImproveInput, improve};
+pub use judge::{JudgeInput, JudgmentResponse, judge};
 pub use rendering::{
     Injection, Reference, RenderInput, Rendered, Root, Step, TemplateAnalysis, TemplateSource,
     render,
 };
-pub use search::{
-    ListedOperation, LogQuery, LogResult, MatchedLocation, OperationDetail, ResponseMatch,
-    SearchCondition, SearchPrompt, SearchResponse, SearchResult, log, receive_matches,
-    search_by_conditions, search_requested,
-};
-pub use semantic_validate::{JudgmentResponse, SemanticValidateInput, semantic_validate};
 pub use subschema::PromptSubschema;
 pub use unconfirmed::unconfirmed_intent_failures;
 pub use update::{UpdateInput, update};

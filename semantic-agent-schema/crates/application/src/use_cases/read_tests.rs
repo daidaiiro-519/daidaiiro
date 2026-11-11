@@ -1,4 +1,4 @@
-//! 検証 ・ 意味的な検証 ・ 検索 ・ 記録の参照の試験。ポートの呼び出しの順でなく、返したイベントと、記録と文書の内容で確かめる。
+//! 検証 ・ 判定 ・ 記録の参照の試験。ポートの呼び出しの順でなく、返したイベントと、記録と文書の内容で確かめる。
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
 use semantic_agent_schema_domain::{
@@ -13,9 +13,8 @@ use crate::ports::testing::{
     title_target, unmet,
 };
 use crate::{
-    Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
-    SemanticValidateInput, ValidateInput, log, receive_matches, search_by_conditions,
-    search_requested, semantic_validate, validate,
+    Event, HistoryQuery, JudgeInput, JudgmentResponse, NextCommands, ValidateInput, history, judge,
+    validate,
 };
 
 const TITLE: &str = "定例会議";
@@ -100,18 +99,19 @@ fn title_received(verdict: Verdict, reason: &str) -> ReceivedJudgment {
     received_judgment("title-short", "/title", verdict, reason)
 }
 
-fn run_semantic_validate(
+fn run_judge(
     world: &mut World,
     hash: ContentHash,
     received_judgments: Vec<ReceivedJudgment>,
 ) -> Result<Vec<Event>, Failure> {
-    semantic_validate(
+    judge(
         &world.documents,
         &world.validator,
         &world.schemas,
+        &world.texts,
         &mut world.records,
         &world.clock,
-        SemanticValidateInput {
+        JudgeInput {
             path: path(),
             response: JudgmentResponse {
                 content_hash: hash,
@@ -314,7 +314,7 @@ fn 文書の値が変わると_前の判定は数えず_判定を求める組に
 }
 
 #[test]
-fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_update_の_next_を返す() {
+fn 機械的な違反は失敗でなく結果で_違反の並びと件数を返し_続けて_update_の直す依頼を返す() {
     let mut world = world_with_document();
     world.validator.violations = vec![title_violation()];
     let events = run_validate(&mut world).unwrap();
@@ -337,11 +337,24 @@ fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_upd
                 == json!({"verified": 0, "violated": 1, "unverified": 0, "not-judged": 1}),
         ),
         (
-            "次にすることは JSON Patch で直す update",
-            shown[0]["next"].as_str().is_some_and(|next| {
-                next.starts_with("semantic-agent-schema update memo.json")
-                    && next.contains("--patch")
-            }),
+            "イベントは validated と judgment_requested と update_requested",
+            names(&events) == ["validated", "judgment_requested", "update_requested"],
+        ),
+        (
+            "validated は next を持たず_instruction が続く直す依頼を指す",
+            shown[0].get("next").is_none()
+                && shown[0]["instruction"].as_str().is_some_and(|text| {
+                    text.contains("続く update_requested の next を実行して直す")
+                }),
+        ),
+        (
+            "直す依頼の next は JSON Patch で直す update",
+            crate::ports::testing::material(&shown[2])["next"]
+                .as_str()
+                .is_some_and(|next| {
+                    next.starts_with("semantic-agent-schema update memo.json")
+                        && next.contains("--patch")
+                }),
         ),
         (
             "検証が違反を持つ",
@@ -405,12 +418,12 @@ fn 同じ位置の組が重なっても_判定の依頼の位置は_rule_ごと�
     );
 }
 
-// ---- 意味的な検証 ----
+// ---- 判定 ----
 
 #[test]
 fn 判定を受け取ると_対象つきで保存され_検証に参照が追記され_網羅の状況が返る() {
     let mut world = world_with_document();
-    let events = run_semantic_validate(
+    let events = run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
@@ -460,7 +473,7 @@ fn 判定を受け取ると_対象つきで保存され_検証に参照が追記
 #[test]
 fn 判定を受け取ったあとの検証は_その判定を参照し_判定を求める組を返さない() {
     let mut world = world_with_document();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
@@ -479,9 +492,9 @@ fn 判定を受け取ったあとの検証は_その判定を参照し_判定を
 }
 
 #[test]
-fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付ける() {
+fn ai_が_violated_と判定すると_judged_に続けて_update_の直す依頼を返す() {
     let mut world = world_with_document();
-    let events = run_semantic_validate(
+    let events = run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Violated, "長すぎる")],
@@ -491,8 +504,24 @@ fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付�
     let problems = unmet(&[
         ("violated が 1 件", shown[0]["counts"]["violated"] == 1),
         (
-            "next は semantic update",
-            shown[0]["next"] == "semantic-agent-schema semantic update memo.json --schemas schemas",
+            "イベントは judged と update_requested",
+            names(&events) == ["judged", "update_requested"],
+        ),
+        (
+            "judged は next を持たず_instruction が続く直す依頼を指す",
+            shown[0].get("next").is_none()
+                && shown[0]["instruction"].as_str().is_some_and(|text| {
+                    text.contains("続く update_requested の next を実行して直す")
+                }),
+        ),
+        (
+            "直す依頼の next は patch を渡す update",
+            crate::ports::testing::material(&shown[1])["next"]
+                .as_str()
+                .is_some_and(|next| {
+                    next.starts_with("semantic-agent-schema update memo.json")
+                        && next.contains("--patch")
+                }),
         ),
         (
             "instruction が終了コード 1 は violated を示しエラーでないことを伝える",
@@ -505,10 +534,10 @@ fn ai_が_violated_と判定すると_更新の_prompt_の依頼を_next_に付�
 }
 
 #[test]
-fn 機械的な違反も_judged_の件数と判定の並びに数え_next_は_update() {
+fn 機械的な違反も_judged_の件数と判定の並びに数え_直す依頼は_update() {
     let mut world = world_with_document();
     world.validator.violations = vec![title_violation()];
-    let events = run_semantic_validate(
+    let events = run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
@@ -525,10 +554,13 @@ fn 機械的な違反も_judged_の件数と判定の並びに数え_next_は_up
             shown[0]["judgments"].as_array().map(Vec::len) == Some(2),
         ),
         (
-            "next は JSON Patch で直す update",
-            shown[0]["next"]
-                .as_str()
-                .is_some_and(|next| next.contains("update memo.json") && next.contains("--patch")),
+            "直す依頼の next は JSON Patch で直す update",
+            names(&events) == ["judged", "update_requested"]
+                && crate::ports::testing::material(&shown[1])["next"]
+                    .as_str()
+                    .is_some_and(|next| {
+                        next.contains("update memo.json") && next.contains("--patch")
+                    }),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -543,8 +575,7 @@ fn wrongly_handled(cases: &[Case]) -> Vec<&'static str> {
         .iter()
         .filter(|(_, hash, received_judgments, code)| {
             let mut world = world_with_document();
-            let result =
-                run_semantic_validate(&mut world, hash.clone(), received_judgments.clone());
+            let result = run_judge(&mut world, hash.clone(), received_judgments.clone());
             let rejected_as_expected = result.err().map(|failure| failure.code()) == Some(*code);
             let nothing_saved =
                 world.records.judgments.is_empty() && world.records.operations.is_empty();
@@ -646,322 +677,6 @@ fn 読めない判定の_response_は_invalid_json_か_response_mismatch() {
     assert_eq!(unreadable_responses_with_wrong_code(), Vec::<&str>::new());
 }
 
-// ---- 検索 ----
-
-fn plan(title: &str, tags: &[&str]) -> Vec<u8> {
-    json!({"$schema": "urn:example:plan:v1", "title": title, "tags": tags})
-        .to_string()
-        .into_bytes()
-}
-
-fn world_with_plans() -> World {
-    let mut world = World::new();
-    let files = &mut world.documents.files;
-    files.insert("a.json".to_owned(), plan("春の計画", &["花見"]));
-    files.insert("b.json".to_owned(), plan("夏の計画", &[]));
-    files.insert(
-        "c.json".to_owned(),
-        json!({"title": "春の計画"}).to_string().into_bytes(),
-    );
-    world
-}
-
-fn range(names: &[&str]) -> Vec<Path> {
-    names.iter().map(|name| Path::new(name).unwrap()).collect()
-}
-
-fn hash_of(world: &World, name: &str) -> String {
-    ContentHash::of(&world.documents.files[name])
-        .as_str()
-        .to_owned()
-}
-
-fn condition(location: &str, value: Value) -> SearchCondition {
-    SearchCondition {
-        pointer: pointer(location),
-        value,
-    }
-}
-
-#[test]
-fn 問いで探す_prompt_は_範囲の_path_とハッシュだけを渡す() {
-    let world = world_with_plans();
-    let event = search_requested(
-        &world.documents,
-        &world.schemas,
-        &range(&["a.json", "b.json"]),
-        "花見の計画はどれか",
-        &next_commands(),
-    )
-    .unwrap();
-    let shown = event.to_json();
-    let problems = unmet(&[
-        (
-            "event が search_requested",
-            shown["event"] == "search_requested",
-        ),
-        (
-            "問いを持つ",
-            shown["prompt"]["question"] == "花見の計画はどれか",
-        ),
-        (
-            "範囲の path とハッシュだけを持つ",
-            shown["prompt"]["documents"]
-                == json!([
-                    {"path": "a.json", "hash": hash_of(&world, "a.json")},
-                    {"path": "b.json", "hash": hash_of(&world, "b.json")},
-                ]),
-        ),
-        (
-            "next は matches を渡す search",
-            shown["prompt"]["next"]
-                == "semantic-agent-schema search a.json b.json --matches '<response の形に従う JSON>'",
-        ),
-        (
-            "response は search-response のスキーマ",
-            shown["prompt"]["response"]["$id"] == "urn:semantic-agent-schema:search-response:v2",
-        ),
-        (
-            "文書の内容は貼らない",
-            !shown.to_string().contains("春の計画"),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn 検索の依頼は_文書が無ければ_file_not_found_問いが空なら_arguments_invalid() {
-    let world = world_with_plans();
-    let missing = search_requested(
-        &world.documents,
-        &world.schemas,
-        &range(&["x.json"]),
-        "問い",
-        &next_commands(),
-    )
-    .unwrap_err();
-    let empty = search_requested(
-        &world.documents,
-        &world.schemas,
-        &range(&["a.json"]),
-        "",
-        &next_commands(),
-    )
-    .unwrap_err();
-    assert_eq!(
-        (missing.code(), empty.code()),
-        (ErrorCode::FileNotFound, ErrorCode::ArgumentsInvalid)
-    );
-}
-
-#[test]
-fn 条件で探すと_すべての条件を満たす文書の条件ごとの位置を返し_範囲の外は探さない() {
-    let world = world_with_plans();
-    let both = search_by_conditions(
-        &world.documents,
-        &range(&["a.json", "b.json"]),
-        &[
-            condition("/title", json!("春の計画")),
-            condition("/tags/0", json!("花見")),
-        ],
-    )
-    .unwrap()
-    .to_json();
-    let one = search_by_conditions(
-        &world.documents,
-        &range(&["a.json", "b.json"]),
-        &[condition("/title", json!("春の計画"))],
-    )
-    .unwrap()
-    .to_json();
-    let outside = search_by_conditions(
-        &world.documents,
-        &range(&["b.json"]),
-        &[condition("/title", json!("春の計画"))],
-    )
-    .unwrap()
-    .to_json();
-    let partial = search_by_conditions(
-        &world.documents,
-        &range(&["a.json"]),
-        &[
-            condition("/title", json!("春の計画")),
-            condition("/tags/0", json!("紅葉")),
-        ],
-    )
-    .unwrap()
-    .to_json();
-    let hash = hash_of(&world, "a.json");
-    let problems = unmet(&[
-        ("範囲を返す", both["range"] == json!(["a.json", "b.json"])),
-        (
-            "2 条件を満たせば 2 つの位置",
-            both["matches"]
-                == json!([
-                    {"path": "a.json", "hash": hash, "instanceLocation": "/title"},
-                    {"path": "a.json", "hash": hash, "instanceLocation": "/tags/0"},
-                ]),
-        ),
-        (
-            "1 条件でも探せる",
-            one["matches"]
-                == json!([{"path": "a.json", "hash": hash, "instanceLocation": "/title"}]),
-        ),
-        ("範囲の外の文書は探さない", outside["matches"] == json!([])),
-        (
-            "1 つでも満たさなければ返さない",
-            partial["matches"] == json!([]),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-fn matched(world: &World, location: &str, reason: &str) -> SearchResponse {
-    SearchResponse::parse(
-        &json!({"matches": [{
-            "path": "a.json",
-            "hash": hash_of(world, "a.json"),
-            "instanceLocation": location,
-            "reason": reason,
-        }]})
-        .to_string(),
-    )
-    .unwrap()
-}
-
-#[test]
-fn matches_を受け取ると_出どころを確かめて_理由つきで_found_を返す() {
-    let world = world_with_plans();
-    let event = receive_matches(
-        &world.documents,
-        &range(&["a.json", "b.json"]),
-        &matched(&world, "/tags/0", "春の行事だから"),
-    )
-    .unwrap();
-    let shown = event.to_json();
-    let problems = unmet(&[
-        ("範囲を返す", shown["range"] == json!(["a.json", "b.json"])),
-        (
-            "理由つきの位置を返す",
-            shown["matches"]
-                == json!([{
-                    "path": "a.json",
-                    "hash": hash_of(&world, "a.json"),
-                    "instanceLocation": "/tags/0",
-                    "reason": "春の行事だから",
-                }]),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn matches_が空なら_found_の_matches_も空() {
-    let world = world_with_plans();
-    let event = receive_matches(
-        &world.documents,
-        &range(&["a.json"]),
-        &SearchResponse::parse(r#"{"matches": []}"#).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(event.to_json()["matches"], json!([]));
-}
-
-/// 表の 1 行。説明 ・ 範囲 ・ response ・ 期待する code。
-type MatchCase = (&'static str, Vec<Path>, SearchResponse, ErrorCode);
-
-fn wrongly_accepted(cases: &[MatchCase], world: &World) -> Vec<&'static str> {
-    cases
-        .iter()
-        .filter(|(_, paths, response, code)| {
-            receive_matches(&world.documents, paths, response)
-                .err()
-                .map(|failure| failure.code())
-                != Some(*code)
-        })
-        .map(|(name, _, _, _)| *name)
-        .collect()
-}
-
-#[test]
-fn 出どころが合わない_matches_は_拒否する() {
-    let world = world_with_plans();
-    let outside = SearchResponse::parse(
-        &json!({"matches": [{
-            "path": "c.json",
-            "hash": hash_of(&world, "c.json"),
-            "instanceLocation": "/title",
-            "reason": "春の行事だから",
-        }]})
-        .to_string(),
-    )
-    .unwrap();
-    let stale = SearchResponse::parse(
-        &json!({"matches": [{
-            "path": "a.json",
-            "hash": ContentHash::of(b"{}").as_str(),
-            "instanceLocation": "/title",
-            "reason": "春の行事だから",
-        }]})
-        .to_string(),
-    )
-    .unwrap();
-    let cases: Vec<MatchCase> = vec![
-        (
-            "範囲の外の path",
-            range(&["a.json"]),
-            outside,
-            ErrorCode::ResponseMismatch,
-        ),
-        (
-            "ハッシュがいまと違う",
-            range(&["a.json"]),
-            stale,
-            ErrorCode::HashMismatch,
-        ),
-        (
-            "文書に無い instance location",
-            range(&["a.json"]),
-            matched(&world, "/nothing", "春の行事だから"),
-            ErrorCode::ResponseMismatch,
-        ),
-        (
-            "理由が空",
-            range(&["a.json"]),
-            matched(&world, "/title", ""),
-            ErrorCode::ResponseMismatch,
-        ),
-    ];
-    assert_eq!(wrongly_accepted(&cases, &world), Vec::<&str>::new());
-}
-
-#[test]
-fn 検索は_文書も記録も変えない() {
-    let world = world_with_plans();
-    let before = world.documents.files.clone();
-    search_by_conditions(
-        &world.documents,
-        &range(&["a.json"]),
-        &[condition("/title", json!("春の計画"))],
-    )
-    .unwrap();
-    receive_matches(
-        &world.documents,
-        &range(&["a.json"]),
-        &matched(&world, "/title", "理由"),
-    )
-    .unwrap();
-    let problems = unmet(&[
-        ("文書は変わらない", world.documents.files == before),
-        ("一時ファイルも無い", world.documents.temporaries.is_empty()),
-        (
-            "記録は空",
-            world.records.order.is_empty() && world.records.judgments.is_empty(),
-        ),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
 // ---- 記録の参照 ----
 
 fn update_intent(sequence: u64) -> WriteIntent {
@@ -981,7 +696,7 @@ fn update_intent(sequence: u64) -> WriteIntent {
     }
 }
 
-/// 更新 1 件と、検証 1 件と、意味的な検証 1 件がこの順に記録された世界。
+/// 更新 1 件と、検証 1 件と、判定 1 件がこの順に記録された世界。
 fn world_with_history() -> World {
     let mut world = world_with_document();
     let intent = update_intent(1);
@@ -994,7 +709,7 @@ fn world_with_history() -> World {
         .write_confirmation(&intent.id, Timestamp(1_700_000_001))
         .unwrap();
     run_validate(&mut world).unwrap();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "一回目の判定")],
@@ -1003,89 +718,48 @@ fn world_with_history() -> World {
     world
 }
 
-fn run_log(world: &World, query: LogQuery) -> Result<crate::LogResult, Failure> {
-    log(&world.records, query)
+fn run_history(world: &World, query: &HistoryQuery) -> Result<crate::HistoryResult, Failure> {
+    history(&world.documents, &world.records, query)
 }
 
-fn listed(world: &World, query: LogQuery) -> Vec<Value> {
-    json_of(&run_log(world, query).unwrap().events)
+fn listed(world: &World, query: &HistoryQuery) -> Vec<Value> {
+    json_of(&run_history(world, query).unwrap().events)
+}
+
+fn operation_rows(world: &World, query: &HistoryQuery) -> Vec<Value> {
+    listed(world, query)
+        .into_iter()
+        .filter(|row| row["event"] == "operation_listed")
+        .collect()
+}
+
+fn one(operation: &str) -> HistoryQuery {
+    HistoryQuery {
+        operation: Some(OperationId::new(operation).unwrap()),
+        ..HistoryQuery::default()
+    }
 }
 
 #[test]
-fn 一覧は_操作を新しい順に_コマンドと通し番号と_path_と時刻つきで返す() {
+fn 一覧は_操作を新しい順に_id_と_path_と時刻つきで返す() {
     let world = world_with_history();
-    let rows = listed(
-        &world,
-        LogQuery::List {
-            paths: Vec::new(),
-            limit: None,
-        },
-    );
-    let summary: Vec<String> = rows
-        .iter()
-        .map(|row| {
-            format!(
-                "{}:{}",
-                row["command"].as_str().unwrap_or_default(),
-                row["id"]
-            )
-        })
-        .collect();
+    let rows = operation_rows(&world, &HistoryQuery::default());
+    let ids: Vec<&str> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
     let problems = unmet(&[
+        ("新しい順", ids == ["judge:2", "validate:1", "update:1"]),
         (
-            "新しい順",
-            summary == ["validate:2", "validate:1", "update:1"],
-        ),
-        (
-            "listed の欄",
-            rows[0]["event"] == "listed"
+            "operation_listed の欄",
+            rows[0]["event"] == "operation_listed"
                 && rows[0]["path"] == "memo.json"
                 && rows[0]["at"] == "2023-11-14T22:13:20Z"
                 && rows[0]["contentHash"] == document_hash().as_str(),
         ),
         (
-            "検証の種類",
-            rows[0]["validation"] == "judged" && rows[1]["validation"] == "validated",
-        ),
-        (
-            "書く操作に検証の種類は無い",
-            rows[2].get("validation").is_none(),
-        ),
-        (
-            "一覧は変更も判定も持たない",
-            rows.iter()
-                .all(|row| row.get("changes").is_none() && row.get("judgments").is_none()),
+            "判定の操作は judgments を持ち 書く操作は changes を持つ",
+            rows[0].get("judgments").is_some() && rows[2].get("changes").is_some(),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn 一覧が返す検証の番号は_command_を_validate_にして_意味的な検証も引ける() {
-    let world = world_with_history();
-    let judged = listed(
-        &world,
-        LogQuery::ById(OperationId::new("validate:2").unwrap()),
-    );
-    let problems = unmet(&[
-        ("1 件が返る", judged.len() == 1),
-        ("判定の記録である", judged[0]["validation"] == "judged"),
-        ("従うスキーマの $id を持つ", judged[0]["schemaId"] == MEMO),
-    ]);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
-fn 一覧は_schema_id_を持たず_1_件を指したときだけ持つ() {
-    let world = world_with_history();
-    let rows = listed(
-        &world,
-        LogQuery::List {
-            paths: Vec::new(),
-            limit: None,
-        },
-    );
-    assert!(rows.iter().all(|row| row.get("schemaId").is_none()));
 }
 
 #[test]
@@ -1095,57 +769,56 @@ fn 一覧は_件数と_path_で絞れる() {
         .documents
         .files
         .insert("other.json".to_owned(), memo("別"));
-    let two = listed(
+    let two = operation_rows(
         &world,
-        LogQuery::List {
-            paths: Vec::new(),
+        &HistoryQuery {
             limit: Some(2),
+            ..HistoryQuery::default()
         },
     );
-    let filtered = listed(
+    let filtered = operation_rows(
         &world,
-        LogQuery::List {
+        &HistoryQuery {
             paths: range(&["other.json"]),
-            limit: None,
+            ..HistoryQuery::default()
         },
     );
-    let by_path = listed(
+    let by_path = operation_rows(
         &world,
-        LogQuery::List {
+        &HistoryQuery {
             paths: range(&["memo.json"]),
             limit: Some(1),
+            ..HistoryQuery::default()
         },
     );
     let problems = unmet(&[
-        ("件数で絞る", two.len() == 2 && two[0]["id"] == 2),
+        ("件数で絞る", two.len() == 2),
         ("記録に無い path は空", filtered.is_empty()),
-        (
-            "path と件数を合わせて絞る",
-            by_path.len() == 1 && by_path[0]["id"] == 2,
-        ),
+        ("path と件数を合わせて絞る", by_path.len() == 1),
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }
 
+fn range(names: &[&str]) -> Vec<Path> {
+    names.iter().map(|name| Path::new(name).unwrap()).collect()
+}
+
 #[test]
-fn 書く操作を指すと_変更を位置ごとに返す() {
+fn 書く操作を指すと_変更を位置ごとに理由つきで返す() {
     let world = world_with_history();
-    let rows = listed(
-        &world,
-        LogQuery::ById(OperationId::new("update:1").unwrap()),
-    );
+    let rows = operation_rows(&world, &one("update:1"));
     assert_eq!(
         rows[0]["changes"],
-        json!([{"instanceLocation": "/title", "op": "replace", "before": "\"定例会議\"", "after": "\"週次会議\""}])
+        json!([{"instanceLocation": "/title", "op": "replace", "before": "\"定例会議\"", "after": "\"週次会議\"", "reason": "題名を週次にする"}])
     );
 }
 
 #[test]
-fn 検証を指すと_その操作が参照した判定を返す() {
+fn 判定の操作を指すと_その操作が参照した判定を返す() {
     let world = world_with_history();
-    let rows = listed(&world, LogQuery::ById(OperationId::new("judge:2").unwrap()));
+    let rows = operation_rows(&world, &one("judge:2"));
     let problems = unmet(&[
-        ("検証の種類は judged", rows[0]["validation"] == "judged"),
+        ("1 件が返る", rows.len() == 1),
         (
             "判定は 1 件で 理由と位置を持つ",
             rows[0]["judgments"].as_array().is_some_and(|judgments| {
@@ -1173,7 +846,7 @@ fn 判定は参照で返し_後から同じ対象の判定が追記されても_
         .find_judgment(&title_target(&memo(TITLE)))
         .unwrap()
         .map(|j| j.reason().to_owned());
-    let rows = listed(&world, LogQuery::ById(OperationId::new("judge:2").unwrap()));
+    let rows = operation_rows(&world, &one("judge:2"));
     let problems = unmet(&[
         (
             "対象で引くと最新の判定",
@@ -1190,25 +863,14 @@ fn 判定は参照で返し_後から同じ対象の判定が追記されても_
 #[test]
 fn 記録に無い操作を指すと_operation_not_found() {
     let world = world_with_history();
-    let failure = run_log(
-        &world,
-        LogQuery::ById(OperationId::new("create:9").unwrap()),
-    )
-    .unwrap_err();
+    let failure = run_history(&world, &one("create:9")).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::OperationNotFound);
 }
 
 #[test]
 fn 記録が空なら_一覧も確定のない意図も空() {
     let world = World::new();
-    let output = run_log(
-        &world,
-        LogQuery::List {
-            paths: Vec::new(),
-            limit: None,
-        },
-    )
-    .unwrap();
+    let output = run_history(&world, &HistoryQuery::default()).unwrap();
     assert_eq!((output.events.len(), output.unconfirmed.len()), (0, 0));
 }
 
@@ -1220,21 +882,13 @@ fn 確定のない意図は_write_unconfirmed_として一緒に報告し_記録
         .write_intent(&update_intent(2), Timestamp(1_700_000_100))
         .unwrap();
     let before = world.records.order.len();
-    let output = run_log(
-        &world,
-        LogQuery::List {
-            paths: Vec::new(),
-            limit: None,
-        },
-    )
-    .unwrap();
+    let output = run_history(&world, &HistoryQuery::default()).unwrap();
     let codes: Vec<ErrorCode> = output.unconfirmed.iter().map(Failure::code).collect();
     let problems = unmet(&[
         (
             "write_unconfirmed が 1 件",
             codes == [ErrorCode::WriteUnconfirmed],
         ),
-        ("一覧には未確定の操作も在る", output.events.len() == before),
         ("記録は変わらない", world.records.order.len() == before),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -1246,7 +900,7 @@ fn 検証を続けても_判定の行は増えず_判定を受け取ったとき
     let at_start = world.records.judgments.len();
     run_validate(&mut world).unwrap();
     let after_validate = world.records.judgments.len();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
@@ -1267,13 +921,13 @@ fn 検証を続けても_判定の行は増えず_判定を受け取ったとき
 #[test]
 fn 判定済みの組にも判定を追記でき_後の判定を使う() {
     let mut world = world_with_document();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "20 文字以内")],
     )
     .unwrap();
-    let events = run_semantic_validate(
+    let events = run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Violated, "いいえ。長い")],
@@ -1296,7 +950,7 @@ fn 判定済みの組にも判定を追記でき_後の判定を使う() {
 fn 判定し直した後の検証は_後の判定を数える() {
     let mut world = world_with_document();
     for (verdict, reason) in [(Verdict::Verified, "はい"), (Verdict::Violated, "いいえ")] {
-        run_semantic_validate(
+        run_judge(
             &mut world,
             document_hash(),
             vec![title_received(verdict, reason)],
@@ -1310,7 +964,7 @@ fn 判定し直した後の検証は_後の判定を数える() {
 #[test]
 fn 答えの無い判定を受け取ると_判定を受け取っていない変更点の組を_操作が持つ() {
     let mut world = world_with_document();
-    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    run_judge(&mut world, document_hash(), vec![]).unwrap();
     let unjudged: Vec<String> = world.records.operations[0]
         .operation
         .unjudged_pairs()
@@ -1323,7 +977,7 @@ fn 答えの無い判定を受け取ると_判定を受け取っていない変�
 #[test]
 fn 判定を受け取っていない組は_次の検証でも判定の依頼に残る() {
     let mut world = world_with_document();
-    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    run_judge(&mut world, document_hash(), vec![]).unwrap();
     assert_eq!(
         names(&run_validate(&mut world).unwrap()),
         ["validated", "judgment_requested"]
@@ -1335,7 +989,7 @@ fn 判定を受け取っていない組は_次の検証でも判定の依頼に�
 #[test]
 fn 検証は変更点の基準を動かさない() {
     let mut world = world_with_document();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "はい")],
@@ -1350,7 +1004,7 @@ fn 検証は変更点の基準を動かさない() {
 fn 判定し直しも_judge_として記録され_次の基準になる() {
     let mut world = world_with_document();
     for reason in ["はい", "もう一度はい"] {
-        run_semantic_validate(
+        run_judge(
             &mut world,
             document_hash(),
             vec![title_received(Verdict::Verified, reason)],
@@ -1364,7 +1018,7 @@ fn 判定し直しも_judge_として記録され_次の基準になる() {
 #[test]
 fn 基準の内容は_判定した時点の内容になる() {
     let mut world = world_with_document();
-    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    run_judge(&mut world, document_hash(), vec![]).unwrap();
     let baseline = world.records.last_judged(&path()).unwrap().unwrap();
     assert_eq!(baseline.content, memo(TITLE));
 }
@@ -1396,13 +1050,14 @@ fn concrete_path() -> Path {
 /// Concrete の判定を、受け取って記録する。
 fn judge_concrete(world: &mut World) {
     let hash = ContentHash::of(&concrete_file("メモ"));
-    semantic_validate(
+    judge(
         &world.documents,
         &world.validator,
         &world.schemas,
+        &world.texts,
         &mut world.records,
         &world.clock,
-        SemanticValidateInput {
+        JudgeInput {
             path: concrete_path(),
             response: JudgmentResponse {
                 content_hash: hash,
@@ -1457,7 +1112,7 @@ fn concrete_の判定が済んでいれば_文書の依頼を返す() {
 #[test]
 fn concrete_に判定の無い組があっても_文書に判定する組が無ければ_依頼を返さない() {
     let mut world = world_with_concrete();
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "はい")],
@@ -1471,7 +1126,7 @@ fn concrete_に判定の無い組があっても_文書に判定する組が無�
 fn concrete_も文書も判定が済んでいれば_依頼を返さない() {
     let mut world = world_with_concrete();
     judge_concrete(&mut world);
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "はい")],
@@ -1494,7 +1149,7 @@ fn concrete_のファイルを渡さなければ_concrete_の判定は先に求�
 fn world_after_concrete_change(operation: Option<&str>) -> World {
     let mut world = world_with_concrete();
     judge_concrete(&mut world);
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Verified, "はい")],
@@ -1591,7 +1246,7 @@ fn run_improve(world: &World) -> Result<Event, Failure> {
 fn world_with_title_judged(verdict: Verdict) -> World {
     let mut world = world_with_concrete();
     judge_concrete(&mut world);
-    run_semantic_validate(
+    run_judge(
         &mut world,
         document_hash(),
         vec![title_received(verdict, "題名が何を指すか決められない")],
@@ -1734,7 +1389,7 @@ fn concrete_のファイルが無ければ_file_not_found() {
 #[test]
 fn 判定に_unverified_があれば_止めずに記録し_improve_を案内する_next_は付けない() {
     let mut world = world_with_document();
-    let events = run_semantic_validate(
+    let events = run_judge(
         &mut world,
         document_hash(),
         vec![title_received(Verdict::Unverified, "決められない")],

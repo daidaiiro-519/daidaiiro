@@ -1,4 +1,4 @@
-//! 検証（validate）と意味的な検証（semantic_validate）の結果。events の validated と judged が持つ。
+//! 検証（validate）と判定（judge）の結果。events の validated と judged が持つ。
 //! 判定の並びは、描画用の Vec に写さず、持っている組と判定から借りた行をイテレータで出す。
 
 use std::collections::HashMap;
@@ -13,11 +13,14 @@ use crate::events::event::VerdictCounts;
 use crate::events::next_commands::NextCommands;
 
 /// 判定が無い組の理由。event.schema.json の judgment の `reason` に入れる。
-const NOT_JUDGED_REASON: &str = "意味的な検証で、まだ判定していない";
+const NOT_JUDGED_REASON: &str = "まだ判定していない";
 
 /// 判定の prompt が続くときに、先のイベントの instruction へ置く 1 文。
 pub(crate) const FOLLOWED_BY_JUDGMENT_REQUEST: &str =
     "続けて judgment_requested が出る。その next を実行する";
+
+/// violated があって update_requested が続くときに、先のイベントの instruction へ置く 1 文。
+const FOLLOWED_BY_UPDATE_REQUEST: &str = "続く update_requested の next を実行して直す";
 
 /// violated があるイベントの instruction に置く 1 文。
 const EXIT_CODE_NOTE: &str = "終了コード 1 は、violated があることを示す。エラーではない";
@@ -71,7 +74,7 @@ impl Serialize for ReportedJudgment<'_> {
     }
 }
 
-/// 検証または意味的な検証の結果。件数は組と判定から求めた値で、記録には保存しない。
+/// 検証または判定の結果。件数は組と判定から求めた値で、記録には保存しない。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidationReport {
     /// 操作の通し番号。
@@ -181,7 +184,7 @@ impl Serialize for ReportEvent<'_> {
 
 impl ValidationReport {
     /// 判定の prompt が続くとき、未判定だけの案内から next を外す。続く prompt が同じ操作を指すので、二重にしない。
-    /// 違反があるときの案内は、判定の prompt と別の操作を指すので変えない。
+    /// 違反もあるときは、先に判定を記録してから、続く直す依頼で直すと伝える。
     /// `concrete_first` は、先に Concrete の判定の依頼を返したときの Concrete の path。`change` は、Concrete が前回の
     /// 判定のあとに変わったことと、変えた操作を伝える文。どちらも、続く prompt の案内に書き足す。
     pub(crate) fn followed_by_judgment_request(
@@ -189,13 +192,22 @@ impl ValidationReport {
         concrete_first: Option<&Path>,
         change: Option<&str>,
     ) {
+        let first = concrete_first.map_or_else(String::new, |concrete| {
+            format!("先に、Concrete {concrete} の判定していない組を判定する。")
+        });
         if self.counts.violated == 0 && !self.unjudged_pairs.is_empty() {
-            let first = concrete_first.map_or_else(String::new, |concrete| {
-                format!("先に、Concrete {concrete} の判定していない組を判定する。")
-            });
             self.next_action = Some(NextAction {
                 instruction: format!(
                     "{} に、まだ判定していない組が {} 件ある。{first}{FOLLOWED_BY_JUDGMENT_REQUEST}",
+                    self.path,
+                    self.unjudged_pairs.len()
+                ),
+                next: None,
+            });
+        } else if self.counts.violated > 0 && !self.unjudged_pairs.is_empty() {
+            self.next_action = Some(NextAction {
+                instruction: format!(
+                    "{} に violated がある。{EXIT_CODE_NOTE}。まだ判定していない組が {} 件ある。{first}続く judgment_requested の next で判定を記録し、{FOLLOWED_BY_UPDATE_REQUEST}",
                     self.path,
                     self.unjudged_pairs.len()
                 ),
@@ -260,43 +272,31 @@ pub(crate) struct Identity {
     pub content_hash: ContentHash,
 }
 
-/// 次にすること。機械的な違反があれば JSON Patch で直す update、AI の違反だけなら更新の prompt の依頼、
-/// 違反が無く未判定があれば意味的な検証の依頼。どれも無ければ無い。
+/// 次にすること。違反があれば、続く直す依頼（update_requested）の next の update を実行する。
+/// 違反が無く未判定があれば、validate で判定の依頼を受け取る。どれも無ければ無い。
 fn next_action(report: &ValidationReport, next_commands: &NextCommands) -> Option<NextAction> {
     let path = report.path.as_str();
     if report.counts.violated > 0 {
-        let has_machine = !report.violations.is_empty();
-        return Some(if has_machine {
-            NextAction {
-                instruction: format!(
-                    "{path} に violated がある。{EXIT_CODE_NOTE}。judgments の reason を見て、その instanceLocation を直す JSON Patch を作り、next の update を実行する"
-                ),
-                next: Some(next_commands.update_violated(path)),
-            }
-        } else if report.unjudged_pairs.is_empty() {
-            NextAction {
-                instruction: format!(
-                    "{path} に violated がある。{EXIT_CODE_NOTE}。judgments の reason を見て、next を実行し、直す依頼を受け取る"
-                ),
-                next: Some(next_commands.semantic_update(path)),
-            }
-        } else {
-            NextAction {
-                instruction: format!(
-                    "{path} に violated がある。{EXIT_CODE_NOTE}。まだ判定していない組が {} 件あるので、先に、続く judgment_requested の next で判定を記録する。そのあと judgments の reason を見て、ここの next を実行し、直す依頼を受け取る",
-                    report.unjudged_pairs.len()
-                ),
-                next: Some(next_commands.semantic_update(path)),
-            }
+        let unjudged = match report.unjudged_pairs.len() {
+            0 => String::new(),
+            count => format!(
+                "。まだ判定していない組が {count} 件ある。直したあとの validate が、判定の依頼を返す"
+            ),
+        };
+        return Some(NextAction {
+            instruction: format!(
+                "{path} に violated がある。{EXIT_CODE_NOTE}。{FOLLOWED_BY_UPDATE_REQUEST}{unjudged}"
+            ),
+            next: None,
         });
     }
     if !report.unjudged_pairs.is_empty() {
         return Some(NextAction {
             instruction: format!(
-                "{path} に、まだ判定していない rule と instance location の組が {} 件ある。意味的な検証で、判定の prompt を依頼する",
+                "{path} に、まだ判定していない rule と instance location の組が {} 件ある。validate で、判定の依頼を受け取る",
                 report.unjudged_pairs.len()
             ),
-            next: Some(next_commands.semantic_validate(path)),
+            next: Some(next_commands.validate(path)),
         });
     }
     None

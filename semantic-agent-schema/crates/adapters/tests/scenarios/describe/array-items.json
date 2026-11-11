@@ -1,0 +1,32 @@
+{
+  "title": "生成の依頼は、配列の要素のサブスキーマの x-prompt も、keyword location で位置ごとに並べる",
+  "files": {
+    "schemas/order.json": {
+      "$fixture": "order.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "order.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:order:v1"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "described",
+          "/text": {
+            "$contains": [
+              "### 1. `#`\n",
+              "### 4. `#/properties/items/items/properties/price`\n"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

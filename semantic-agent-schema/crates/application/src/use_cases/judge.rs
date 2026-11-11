@@ -1,4 +1,4 @@
-//! ユースケース semantic_validate（意味的な検証）。AI が返した判定の response を受け取って記録する。
+//! ユースケース judge（判定）。AI が返した判定の response を受け取って記録する。
 
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, JudgedBy, Operation, OperationKind, Path, Pointer,
@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use crate::events::event::Event;
 use crate::events::next_commands::NextCommands;
-use crate::events::prompt::{not_found, schema_id_of};
-use crate::ports::{Clock, Documents, Records, Schemas, Validator};
+use crate::events::prompt::{not_found, schema_id_of, update_requested};
+use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
 use crate::use_cases::assess::{Assessment, assess, machine_violations};
 use crate::use_cases::create::operation_id;
 use crate::use_cases::validation_report::{Identity, NextAction, build_report};
@@ -76,9 +76,9 @@ fn received_judgment_of(item: &Value) -> Result<ReceivedJudgment, Failure> {
     })
 }
 
-/// 意味的な検証の入力。
+/// 判定の入力。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SemanticValidateInput {
+pub struct JudgeInput {
     pub path: Path,
     pub response: JudgmentResponse,
     pub next_commands: NextCommands,
@@ -91,15 +91,17 @@ pub struct SemanticValidateInput {
 /// 受け付ける組は、いまの評価で特定できる組（rule と instance location）で、判定済みの組でもよい。判定済みの組は、
 /// 判定し直しを追記し、後のものを使う。判定した時点の内容は、次の変更点の基準になる。
 /// 網羅の状況は judged で返る。件数は、記録の判定と受け取った判定から、その場で導く。
+/// violated があれば、judged に続けて、直す依頼（update_requested）を返す。
 /// 失敗：いまの評価で特定できない組を含む response は保存されない（`response_mismatch`）。
 /// response のハッシュが文書のいまのハッシュと違えば `hash_mismatch`。
-pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
+pub fn judge<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
     documents: &D,
     validator: &V,
     schemas: &S,
+    texts: &T,
     records: &mut R,
     clock: &C,
-    input: SemanticValidateInput,
+    input: JudgeInput,
 ) -> Result<Vec<Event>, Failure> {
     let content = documents
         .read(&input.path)?
@@ -160,7 +162,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
             schema_id,
             content_hash: document.hash().clone(),
         },
-        violations,
+        violations.clone(),
         &entries,
         found,
         &input.next_commands,
@@ -174,7 +176,21 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
             next: None,
         });
     }
-    Ok(vec![Event::Judged(result)])
+    let violated = result.counts.violated > 0;
+    let mut events = vec![Event::Judged(result)];
+    if violated {
+        events.push(update_requested(
+            documents,
+            validator,
+            schemas,
+            &*records,
+            texts,
+            &input.path,
+            &violations,
+            &input.next_commands,
+        )?);
+    }
+    Ok(events)
 }
 
 /// 具体スキーマでない文書には、判定する組が無い。ハッシュを照らし、判定が渡されていれば拒否する。
@@ -193,6 +209,6 @@ fn accept_without_pairs(
             "{} には判定する組が無いのに、判定が渡された",
             document.path()
         ),
-        "判定の prompt を依頼し直して、求められた組だけに答える response を作る",
+        "validate で判定の依頼を受け取り直して、求められた組だけに答える response を作る",
     ))
 }

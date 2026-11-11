@@ -1,5 +1,5 @@
 {
-  "title": "Git のリポジトリの外：working tree が決まらないので、validate ・ semantic validate ・ validate --judgments のどれも rejected（not_in_git）",
+  "title": "Git のリポジトリの外：working tree が決まらないので、validate ・ judge のどちらも rejected（not_in_git）",
   "git": false,
   "files": {
     "schemas/order.json": {
@@ -17,22 +17,6 @@
   "steps": [
     {
       "args": [
-        "validate",
-        "order.json",
-        "--schemas",
-        "schemas"
-      ],
-      "exit": 1,
-      "events": [
-        {
-          "/event": "rejected",
-          "/code": "not_in_git"
-        }
-      ]
-    },
-    {
-      "args": [
-        "semantic",
         "validate",
         "order.json",
         "--schemas",

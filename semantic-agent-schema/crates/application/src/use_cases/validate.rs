@@ -4,7 +4,7 @@ use semantic_agent_schema_domain::{Document, Failure, Operation, OperationKind, 
 
 use crate::events::event::Event;
 use crate::events::next_commands::NextCommands;
-use crate::events::prompt::{not_found, schema_id_of};
+use crate::events::prompt::{not_found, schema_id_of, update_requested};
 use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
 use crate::use_cases::assess::{
     Assessment, assess, concrete_change_note, judgment_event, machine_violations,
@@ -28,7 +28,8 @@ pub struct ValidateInput {
 /// 成功：検証（集約）が 1 件追記される。機械的な検証の結果と、網羅の状況（判定済み ・ 違反 ・ 未判定の件数）が
 /// validated で返る。件数は、いまの評価から作った組と記録の判定から、その場で導く。判定を求める組があれば、
 /// 判定の prompt を持つ judgment_requested も返す。Concrete に判定の依頼に入れる組があれば、先に Concrete の依頼を返す。
-/// Concrete のハッシュが前回の判定のときと違えば、何番の操作で変わったかを instruction に書く。文書は変わらない。
+/// Concrete のハッシュが前回の判定のときと違えば、何番の操作で変わったかを instruction に書く。
+/// violated があれば、直す依頼（update_requested）も続けて返す。文書は変わらない。
 /// 失敗：文書は変わらない。文書が無ければ `file_not_found`。
 /// 機械的な違反は失敗でなく結果で、validated の違反と件数に載る。
 pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
@@ -82,7 +83,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
             schema_id,
             content_hash: document.hash().clone(),
         },
-        violations,
+        violations.clone(),
         entries,
         found.clone(),
         &input.next_commands,
@@ -111,7 +112,20 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
         };
         result.followed_by_judgment_request(outcome.concrete_first.as_ref(), change.as_deref());
     }
+    let violated = result.counts.violated > 0;
     let mut events = vec![Event::Validated(result)];
     events.extend(request.map(|outcome| outcome.event));
+    if violated {
+        events.push(update_requested(
+            documents,
+            validator,
+            schemas,
+            &*records,
+            texts,
+            &input.path,
+            &violations,
+            &input.next_commands,
+        )?);
+    }
     Ok(events)
 }

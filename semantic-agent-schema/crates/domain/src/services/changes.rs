@@ -10,7 +10,7 @@ use crate::values::hash::ContentHash;
 use crate::values::pointer::Pointer;
 use crate::values::record::JudgedBaseline;
 
-/// 変更点。前回の意味的な検証（judge）で残した内容と値が違う instance location の集まり。
+/// 変更点。前回の判定（judge）で残した内容と値が違う instance location の集まり。
 /// Concrete のハッシュが前回と違うとき、または前回の検証が無いときは、すべての instance location。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Changes {

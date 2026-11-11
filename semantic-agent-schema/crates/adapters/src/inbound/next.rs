@@ -62,9 +62,9 @@ impl Command {
                 .flag("design-system", Arg::literal(design_system.as_str()))
                 .flag("out", Arg::hole("<入力と重ならないディレクトリ>")),
             (Self::Create { path, schemas, .. }, ErrorCode::FileExists) => Call::new("update")
-                .semantic()
                 .paths(one(path))
-                .schemas(args(schemas)),
+                .schemas(args(schemas))
+                .flag("patch", quoted("<JSON Patch>")),
             (Self::Create { path, schemas, .. }, ErrorCode::InvalidJson) => Call::new("create")
                 .paths(one(path))
                 .schemas(args(schemas))
@@ -78,16 +78,6 @@ impl Command {
                 .schemas(args(schemas))
                 .flag("json", quoted("<違反を直した JSON ドキュメント>"))
                 .flag("reason", quoted("<作成の理由>")),
-            (
-                Self::SemanticCreate {
-                    path, schema_id, ..
-                },
-                ErrorCode::SchemaNotFound,
-            ) => Call::new("create")
-                .semantic()
-                .paths(one(path))
-                .schemas([Arg::hole(SCHEMAS_PLACEHOLDER)])
-                .flag("schema", Arg::literal(schema_id)),
             (
                 Self::Describe {
                     path, schema_id, ..
@@ -106,12 +96,12 @@ impl Command {
                 .schemas(args(schemas))
                 .flag("patch", quoted("<違反を直した JSON Patch>")),
             (
-                Self::Update { path, schemas, .. } | Self::SemanticUpdate { path, schemas },
+                Self::Update { path, schemas, .. },
                 ErrorCode::PatchNotApplicable | ErrorCode::HashMismatch,
             ) => Call::new("update")
-                .semantic()
                 .paths(one(path))
-                .schemas(args(schemas)),
+                .schemas(args(schemas))
+                .flag("patch", quoted("<直した JSON Patch>")),
             (Self::Update { path, schemas, .. }, ErrorCode::InvalidJson)
                 if failure.path() != path.as_str() =>
             {
@@ -136,26 +126,11 @@ impl Command {
                 Self::Judge { path, schemas, .. },
                 ErrorCode::HashMismatch | ErrorCode::ResponseMismatch,
             ) => Call::new("validate")
-                .semantic()
                 .paths(one(path))
                 .schemas(args(schemas)),
-            (
-                Self::ReceiveMatches { paths, .. },
-                ErrorCode::HashMismatch | ErrorCode::ResponseMismatch,
-            ) => Call::new("search")
-                .semantic()
-                .paths(args(paths))
-                .flag("question", Arg::hole("<同じ問い>")),
-            (Self::ReceiveMatches { paths, .. }, ErrorCode::SchemaViolation) => Call::new("search")
-                .paths(args(paths))
-                .flag("matches", quoted("<違反を直した matches>")),
-            (Self::Log { .. }, ErrorCode::OperationNotFound) => Call::new("log"),
             (Self::History { .. }, ErrorCode::OperationNotFound) => Call::new("history"),
             (
-                Self::Update { path, schemas, .. }
-                | Self::SemanticUpdate { path, schemas }
-                | Self::Judge { path, schemas, .. }
-                | Self::SemanticValidate { path, schemas, .. },
+                Self::Update { path, schemas, .. } | Self::Judge { path, schemas, .. },
                 ErrorCode::FileNotFound,
             ) => missing(path, schemas),
             (Self::Validate { paths, schemas }, ErrorCode::FileNotFound) => paths
@@ -183,25 +158,12 @@ impl Command {
                 .schemas(schema_args(schemas))
                 .flag("json", quoted("<JSON ドキュメント>"))
                 .flag("reason", quoted("<作成の理由>")),
-            Self::SemanticCreate {
-                path: p,
-                schemas,
-                schema_id,
-            } => Call::new("create")
-                .semantic()
-                .paths(path_args(std::slice::from_ref(p)))
-                .schemas(schema_args(schemas))
-                .flag("schema", Arg::literal(schema_id)),
             Self::Update {
                 path: p, schemas, ..
             } => Call::new("update")
                 .paths(path_args(std::slice::from_ref(p)))
                 .schemas(schema_args(schemas))
                 .flag("patch", quoted("<JSON Patch>")),
-            Self::SemanticUpdate { path: p, schemas } => Call::new("update")
-                .semantic()
-                .paths(path_args(std::slice::from_ref(p)))
-                .schemas(schema_args(schemas)),
             Self::Validate { paths: ps, schemas } => Call::new("validate")
                 .paths(path_args(ps))
                 .schemas(schema_args(schemas)),
@@ -222,20 +184,6 @@ impl Command {
                 .paths(path_args(std::slice::from_ref(p)))
                 .schemas(schema_args(schemas))
                 .flag("judgments", quoted("<response の形に従う JSON>")),
-            Self::SemanticValidate { path: p, schemas } => Call::new("validate")
-                .semantic()
-                .paths(path_args(std::slice::from_ref(p)))
-                .schemas(schema_args(schemas)),
-            Self::Search { paths: ps, .. } => Call::new("search")
-                .paths(path_args(ps))
-                .flag("where", Arg::hole("<同じ条件>")),
-            Self::ReceiveMatches { paths: ps, .. } => Call::new("search")
-                .paths(path_args(ps))
-                .flag("matches", quoted("<response の形に従う JSON>")),
-            Self::SemanticSearch { paths: ps, .. } => Call::new("search")
-                .semantic()
-                .paths(path_args(ps))
-                .flag("question", Arg::hole("<同じ問い>")),
             Self::Render {
                 paths: ps,
                 schemas,
@@ -274,28 +222,13 @@ impl Command {
                 }
                 call
             }
-            Self::Log {
-                paths: ps,
-                limit,
-                operation,
-            } => {
-                let mut call = Call::new("log").paths(path_args(ps));
-                if let Some(limit) = limit {
-                    call = call.flag("limit", Arg::json(limit.to_string()));
-                }
-                if let Some(operation) = operation {
-                    call = call.flag("operation", Arg::literal(operation));
-                }
-                call
-            }
         }
     }
 }
 
-/// 文書が無いときの次にすること。作成の prompt を依頼する。
+/// 文書が無いときの次にすること。生成の依頼を受け取る。
 fn missing(path: &Path, schemas: &[Path]) -> Call {
-    Call::new("create")
-        .semantic()
+    Call::new("describe")
         .paths(one(path))
         .schemas(args(schemas))
         .flag("schema", Arg::hole("<Concrete の $id>"))

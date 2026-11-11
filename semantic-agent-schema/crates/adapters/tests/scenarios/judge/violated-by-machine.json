@@ -1,5 +1,5 @@
 {
-  "title": "機械的な検証の違反がある文書は、評価の組（通ったものだけ）が欠けるので、意味的な検証は判定の prompt でなく validated を返し、next は JSON Patch で直す update にする。求めていない組への判定の response は response_mismatch で拒否する",
+  "title": "機械的な検証の違反がある文書は、評価の組（通ったものだけ）が欠けるので、validate は判定の依頼でなく validated を返し、続けて直す依頼（update_requested。実行するコマンドは update）を返す。求めていない組への判定の response は response_mismatch で拒否する",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
@@ -14,7 +14,6 @@
   "steps": [
     {
       "args": [
-        "semantic",
         "validate",
         "plan.json",
         "--schemas",
@@ -31,7 +30,14 @@
             "violated": 1
           },
           "/judgments/0/by": "machine",
-          "/next": "semantic-agent-schema update plan.json --schemas schemas --patch '<violated の instance location を直す JSON Patch>'"
+          "/instruction": {
+            "$contains": [
+              "続く update_requested の next を実行して直す"
+            ]
+          }
+        },
+        {
+          "/event": "update_requested"
         }
       ]
     },
@@ -49,7 +55,7 @@
         {
           "/event": "rejected",
           "/code": "response_mismatch",
-          "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas"
+          "/next": "semantic-agent-schema validate plan.json --schemas schemas"
         }
       ]
     }

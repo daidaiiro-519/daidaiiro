@@ -1,5 +1,5 @@
 {
-  "title": "引数が更新の引数の形に違反すると rejected を返す（semantic update に --patch ・ インスタンスの更新に --range）",
+  "title": "引数が更新の引数の形に違反すると rejected を返す（インスタンスの更新に --range）",
   "files": {
     "schemas/memo.json": {
       "$fixture": "memo.schema.json"
@@ -10,25 +10,6 @@
     }
   },
   "steps": [
-    {
-      "args": [
-        "semantic",
-        "update",
-        "memo.json",
-        "--schemas",
-        "schemas",
-        "--patch",
-        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\"}]"
-      ],
-      "exit": 1,
-      "events": [
-        {
-          "/event": "rejected",
-          "/code": "arguments_invalid",
-          "/next": "semantic-agent-schema semantic update <直した引数>"
-        }
-      ]
-    },
     {
       "args": [
         "update",

@@ -1,5 +1,5 @@
 {
-  "title": "検証の violated の judgment が返す next の update に、JSON Patch を入れて実行すると、そのまま通って直る",
+  "title": "validate は violated があると、validated に続けて直す依頼（update_requested）を返す。違反した位置 ・ 理由 ・ 欄の意味を持ち、実行するコマンドは update。直す依頼に従って JSON Patch を渡すと、2文字の字下げと末尾の改行にそろえて書き換え、change を返す",
   "files": {
     "schemas/memo.json": {
       "$fixture": "memo.schema.json"
@@ -36,7 +36,28 @@
           "/event": "validated",
           "/counts/violated": 1,
           "/judgments/0/instanceLocation": "/title",
-          "/next": "semantic-agent-schema update memo.json --schemas schemas --patch '<violated の instance location を直す JSON Patch>'"
+          "/instruction": {
+            "$contains": [
+              "終了コード 1 は、violated があることを示す。エラーではない",
+              "続く update_requested の next を実行して直す"
+            ]
+          }
+        },
+        {
+          "/event": "update_requested",
+          "/text": {
+            "$prefix": "# 直す依頼（update request）\n\n",
+            "$contains": [
+              "## 違反（1 件）",
+              "### 1. `/title`\n",
+              "- 判定した者: 機械的な検証\n",
+              "- 違反したキーワードの位置: `urn:example:memo:v1#/properties/title/minLength`\n",
+              "- 理由（reason）: `minLength: got 0, want 1`\n",
+              "## 直す位置\n",
+              "- `/title` の欄の意味（meaning）: ",
+              "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
+            ]
+          }
         }
       ]
     },
@@ -52,7 +73,13 @@
       "exit": 0,
       "events": [
         {
-          "/event": "updated"
+          "/event": "updated",
+          "/id": 3,
+          "/path": "memo.json",
+          "/schemaId": "urn:example:memo:v1",
+          "/contentHash": {
+            "$sha256": "memo.json"
+          }
         },
         {
           "/event": "judgment_requested",
@@ -63,7 +90,10 @@
             "violated": 0
           }
         }
-      ]
+      ],
+      "files": {
+        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n"
+      }
     },
     {
       "args": [

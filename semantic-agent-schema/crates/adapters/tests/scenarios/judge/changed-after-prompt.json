@@ -27,7 +27,6 @@
   "steps": [
     {
       "args": [
-        "semantic",
         "validate",
         "plan.json",
         "--schemas",
@@ -35,6 +34,9 @@
       ],
       "exit": 0,
       "events": [
+        {
+          "/event": "validated"
+        },
         {
           "/event": "judgment_requested",
           "/text": {
@@ -69,7 +71,7 @@
         {
           "/event": "rejected",
           "/code": "hash_mismatch",
-          "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas"
+          "/next": "semantic-agent-schema validate plan.json --schemas schemas"
         }
       ]
     }

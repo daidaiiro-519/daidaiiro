@@ -115,8 +115,8 @@ fn 記録は_共通ディレクトリの下に置く() {
 }
 
 #[test]
-fn 一方の_worktree_で作った操作を_もう一方の_log_で読める() {
-    let temp = Temp::new("shared-log");
+fn 一方の_worktree_で作った操作を_もう一方の_history_で読める() {
+    let temp = Temp::new("shared-history");
     let (main, second) = repository_with_worktree(&temp);
     fs::create_dir_all(second.join("schemas")).unwrap();
     fs::write(second.join("schemas/memo.json"), MEMO_SCHEMA).unwrap();
@@ -133,15 +133,15 @@ fn 一方の_worktree_で作った操作を_もう一方の_log_で読める() {
             "メモを作る",
         ],
     );
-    let listed = command_output(&main, &["log"]);
+    let listed = command_output(&main, &["history"]);
     assert_eq!(
         (
             created.0,
             listed.0,
-            listed.1[0]["command"].clone(),
+            listed.1[0]["id"].clone(),
             listed.1[0]["path"].clone()
         ),
-        (0, 0, Value::from("create"), Value::from("memo.json"))
+        (0, 0, Value::from("create:1"), Value::from("memo.json"))
     );
 }
 
@@ -168,11 +168,22 @@ fn help_は_記録のファイルを作らない() {
 }
 
 #[test]
-fn 記録を使わない_search_も_記録のファイルを作らない() {
-    let temp = Temp::new("search");
+fn 記録を使わない_describe_も_記録のファイルを作らない() {
+    let temp = Temp::new("describe");
     let (main, _second) = repository_with_worktree(&temp);
-    fs::write(main.join("a.json"), "{\"title\": \"t\"}").unwrap();
-    let (code, _lines) = command_output(&main, &["search", "a.json", "--where", "/title=\"t\""]);
+    fs::create_dir_all(main.join("schemas")).unwrap();
+    fs::write(main.join("schemas/memo.json"), MEMO_SCHEMA).unwrap();
+    let (code, _lines) = command_output(
+        &main,
+        &[
+            "describe",
+            "a.json",
+            "--schemas",
+            "schemas",
+            "--schema",
+            "urn:example:memo:v1",
+        ],
+    );
     assert_eq!(
         (code, main.join(".git/semantic-agent-schema").exists()),
         (0, false)

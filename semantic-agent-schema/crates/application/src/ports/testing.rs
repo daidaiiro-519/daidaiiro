@@ -324,7 +324,7 @@ impl Records for MemRecords {
                     ErrorCode::OperationNotFound,
                     "",
                     format!("操作 {id} が記録に無い"),
-                    "log で記録に在る操作を確かめる",
+                    "history で記録に在る操作を確かめる",
                 )
             })?;
         let operation = &row.operation;
@@ -695,10 +695,6 @@ impl World {
         schemas.schemas.insert(
             ids::JUDGMENT_RESPONSE.to_owned(),
             json!({"$id": ids::JUDGMENT_RESPONSE}).to_string(),
-        );
-        schemas.schemas.insert(
-            ids::SEARCH_RESPONSE.to_owned(),
-            json!({"$id": ids::SEARCH_RESPONSE}).to_string(),
         );
         Self {
             documents: MemDocuments::default(),

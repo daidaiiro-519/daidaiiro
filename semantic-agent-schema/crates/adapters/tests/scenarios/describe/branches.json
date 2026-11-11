@@ -1,0 +1,39 @@
+{
+  "title": "生成の依頼は、分岐の枝（oneOf の各枝 ・ then ・ else）の x-prompt も、keyword location で位置ごとに並べる",
+  "files": {
+    "schemas/event.json": {
+      "$fixture": "event.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "event.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:event:v1"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "described",
+          "/text": {
+            "$contains": [
+              "### 1. `#`\n",
+              "### 2. `#/properties/due`\n",
+              "### 3. `#/properties/due/oneOf/0`\n",
+              "### 4. `#/properties/due/oneOf/1`\n",
+              "### 5. `#/properties/place`\n",
+              "### 6. `#/properties/style`\n",
+              "### 7. `#/properties/title`\n",
+              "### 8. `#/then`\n",
+              "### 9. `#/else`\n"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
