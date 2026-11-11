@@ -63,7 +63,7 @@ CQRS とイベントソーシングは採らない。永続化モデルは1つ�
 |---|---|
 | ID | 操作の id |
 | 種類 | create ・ update ・ validate ・ judge |
-| 持つもの | 対象の path ・ Concrete の `$id` ・ 文書のハッシュ。書く操作は、意図 ・ change ・ 確定。検証は、機械的な検証の結果（違反の一覧）・ 参照する判定の id の並び ・ 判定を受け取っていない変更点の組の並び |
+| 持つもの | 対象の path ・ Concrete の `$id` とハッシュ ・ 文書のハッシュ。書く操作は、意図 ・ change ・ 確定。検証は、機械的な検証の結果（違反の一覧）・ 参照する判定の id の並び ・ 判定を受け取っていない変更点の組の並び |
 | 持たないもの | 文書の全文（判定した時点の内容は、記録の contents にハッシュごとに1回だけ置き、ハッシュで参照する）・ 判定の複製 |
 
 不変条件は4つである。
@@ -155,7 +155,8 @@ Concrete が変わると、判定の対象の尋ねた内容が変わり、従�
 | `Records::find_judgment` | 判定の対象 → 判定（同じ対象が複数あれば、最後に追記したもの） | 承認済み |
 | `Records::append` | 操作の記録を追記する | 承認済み |
 | `Records` に足す問い合わせ | 位置ごとの最新の判定 ・ 位置の最後の change の理由 ・ Concrete をそのハッシュにした操作 ・ Concrete のハッシュで引く判定。`list_operations` に位置の条件を足す | 承認済み |
-| `Commits` | path の HEAD の内容を読む（review）。アダプターは git の共通ディレクトリを求めるいまの仕組み（git rev-parse）を使い回す | 承認済み |
+| `Commits` | path の HEAD の内容を読む（review）。無ければ None | 承認済み |
+| `WriteLock` | 書く操作（create ・ update）の間だけロックを取り、ガードの型で放す。読むだけのコマンドと validate ・ judge は取らない（記録への追記の競合は SQLite の busy_timeout で待つ）。守るのは Semantic Agent Schema の書き手どうしで、外のエディターの変更は書く直前のハッシュの確かめで狭める | 承認済み |
 | `Documents` ・ `Schemas` ・ `Validator` ・ `Patcher` ・ `Clock` | ファイル ・ スキーマの検査 ・ 差分の適用 ・ 時刻 | 設計判断 |
 
 `Judgments` は別のポートにせず、`Records` が持つ。判定を対象で引く問い合わせは `Records::find_judgment` である。
@@ -169,7 +170,7 @@ Concrete が変わると、判定の対象の尋ねた内容が変わり、従�
 | 判定は1度だけ保存し、操作と判定を結ぶ参照の表（operation_id と judgment_id）を持つ | 承認済み |
 | judgments に、対象の列（尋ねた内容のハッシュ ・ 値のハッシュ）を持つ。判定の検索に索引を張る | 承認済み |
 | 記録は git の共通ディレクトリに置く。worktree をまたいで共有する。対象で引くので、混ざっても誤らない | 承認済み |
-| 判定した時点の内容を、contents にハッシュごとに1回だけ置く（主キーをハッシュにする）。判定を受け取っていない変更点の組の並びを、操作ごとに置く。changes は reason と、直した judgment の参照を持つ。judgments は model を持たない | 承認済み |
+| 判定した時点の内容を、contents にハッシュごとに1回だけ置く（主キーをハッシュにする）。operations は Concrete のハッシュの列を持つ（改善の材料と review で引く）。判定を受け取っていない変更点の組の並びを、操作ごとに置く。changes は reason と、直した judgment の参照を持つ。judgments は model を持たない | 承認済み |
 | 記録は、個人が使う手元の状態である。チームや CI と共有せず、コミットしない。共有のための仕組み（記録の場所を変える設定など）は持たない | 承認済み |
 | 書き込みの順は、ロックを取り、意図の行 → 書く直前のハッシュの確かめ → 文書（一時ファイル ・ fsync ・ 名前の変更）→ 確定の行。確定のない意図は、読むときに報告する | 設計判断 |
 | 操作の通し番号は、追記専用の表に行を足して払い出す。番号は戻らず、複数のプロセスから払い出しても重ならない | 設計判断 |
@@ -200,12 +201,12 @@ Concrete が変わると、判定の対象の尋ねた内容が変わり、従�
 | domain | `services/` | ドメインサービス（網羅を求める ・ 判定を受け取る ・ 直した違反を結ぶ ・ 依頼の材料を作る ・ 改善の材料を集める） |
 | domain | `support/` | 概念ではない技術的な補助（正規化 ・ 部分木の取り出し ・ `$id` の定数 ・ 試験の補助） |
 | domain | 直下 | `lib.rs` と、横断の `failure.rs`（失敗の型） |
-| application | `ports/` | 出ていく側のポート（trait）。1つのポートを1ファイルに置く（Records ・ Commits ・ Documents ・ Schemas ・ Validator ・ Patcher ・ Clock ・ PromptTexts ・ PageTemplates） |
+| application | `ports/` | 出ていく側のポート（trait）。1つのポートを1ファイルに置く（Records ・ Commits ・ WriteLock ・ Documents ・ Schemas ・ Validator ・ Patcher ・ Clock ・ PromptTexts ・ PageTemplates） |
 | application | `use_cases/` | ユースケース（関数）。中核（生成の依頼 ・ 作成 ・ 更新 ・ 検証 ・ 判定 ・ 改善と、書き込みの順の部品）は直下に置く |
-| application | `use_cases/rendering/` ・ `use_cases/history/` | 補完。`rendering/` は描画、`history/` は記録の参照（`history`）と変更の確認（`review`）。トランザクションスクリプト。中核のモジュール（判定 ・ 検証）を使わない |
+| application | `use_cases/rendering/` ・ `use_cases/history/` | 補完。`rendering/` は描画、`history/` は記録の参照（`history`）と変更の確認（`review`）。トランザクションスクリプト。値と集約は読むだけにし、集約のコマンドと中核のユースケースを呼ばない。中核の規則が必要なときは、補完に写さずにドメインサービスを呼ぶ。review の「いまの判定」は位置ごとの最新の判定で、判定した時点の内容のハッシュと Concrete のハッシュがいまと違えば「判定し直しが必要」と印を付ける |
 | application | `events/` | コマンドが返す値（イベント ・ prompt）と、次にすることを作る関数（入口の種類 `Surface` ごとに、コマンド行かツールの呼び出しにする） |
 | adapters | `inbound/` | 入る側（cli。引数 → 入力。MCP も同じ検査（`command_from_arguments`）を通る） |
-| adapters | `outbound/` | 出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査 ・ Git の最後のコミット） |
+| adapters | `outbound/` | 出ていく側の実装（ファイル ・ 差分 ・ 時刻 ・ 記録 ・ スキーマの検査 ・ ロック）。`outbound/git` は、working tree の根と共通ディレクトリを求める rev-parse と、path の HEAD の内容を読む処理を1か所に持つ（コミットが無い ・ path が HEAD に無いときは None）。ロックは std の `File::lock` で、git の共通ディレクトリの下のロックファイル1つ（リポジトリ単位）を、書く操作の間だけ取る。外部 crate は足さない |
 | adapters | `budget/` | メモリの予約 |
 | mcp | `src/`（別の crate。実行ファイル `semantic-agent-schema-mcp`） | 入る側の adapter（MCP。stdio）。ツールの引数 → 引数の JSON → 検査 → adapters の `compose::run_arguments`（CLI と同じユースケース）。結果は content の text だけ。tokio と rmcp は、この crate だけが持つ。CLI の実行ファイル（adapters の bin）に非同期の実行基盤を入れないため、adapters と別の crate にした |
 
@@ -217,4 +218,4 @@ Concrete が変わると、判定の対象の尋ねた内容が変わり、従�
 
 ## 11 出どころ
 
-承認済みの区分は、ドメインモデルのページ（https://claude.ai/artifact/EmYv6jM8oUBhMG9r3uv1Py）による。置き場所と crate の構成は、構成のページ（https://claude.ai/artifact/BCJ2PCfXTMByLbveQ3QFjX）による。理由の記録 ・ 改善 ・ 変更の確認で足した要素は、段6 ドメインモデルの導出のページ（https://claude.ai/artifact/RcEgWtXUDadP4rSwg6HxTA）による。集約の境界と不変条件は、段7 集約の導出のページ（https://claude.ai/artifact/KQLGis5LhpJ7JgmQdKR6mo）による。既存の実装は、根拠にしない。
+承認済みの区分は、ドメインモデルのページ（https://claude.ai/artifact/EmYv6jM8oUBhMG9r3uv1Py）による。置き場所と crate の構成は、構成のページ（https://claude.ai/artifact/BCJ2PCfXTMByLbveQ3QFjX）による。理由の記録 ・ 改善 ・ 変更の確認で足した要素は、段6 ドメインモデルの導出のページ（https://claude.ai/artifact/RcEgWtXUDadP4rSwg6HxTA）による。集約の境界と不変条件は、段7 集約の導出のページ（https://claude.ai/artifact/KQLGis5LhpJ7JgmQdKR6mo）による。実装構造（補完が中核を使う範囲 ・ ロック ・ git）は、段8 実装構造の選択のページ（https://claude.ai/artifact/LdG8MJrnLrkYsh2bUS5wD1）による。既存の実装は、根拠にしない。
