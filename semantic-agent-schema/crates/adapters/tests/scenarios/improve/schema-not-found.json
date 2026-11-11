@@ -1,0 +1,27 @@
+{
+  "title": "$id の Concrete が schemas に無いと rejected を返し、next は --schemas を直した同じコマンド",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:none:v1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_not_found",
+          "/next": "semantic-agent-schema improve --schemas <$id の Concrete を持つディレクトリ> --schema urn:example:none:v1"
+        }
+      ]
+    }
+  ]
+}

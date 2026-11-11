@@ -12,7 +12,7 @@ use crate::events::prompt::{not_found, schema_id_of};
 use crate::ports::{Clock, Documents, Records, Schemas, Validator};
 use crate::use_cases::assess::{Assessment, assess, machine_violations};
 use crate::use_cases::create::operation_id;
-use crate::use_cases::validation_report::{Identity, build_report};
+use crate::use_cases::validation_report::{Identity, NextAction, build_report};
 
 /// 判定の response（judgment-response.schema.json の形）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,7 +153,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
     )?;
     // 判定の行になるのは、今回新しく受け取った判定だけ。
     records.append_operation(&operation, &received, &document, clock.now())?;
-    let result = build_report(
+    let mut result = build_report(
         Identity {
             sequence,
             path: input.path.clone(),
@@ -165,6 +165,15 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         found,
         &input.next_commands,
     );
+    // 判定できなかった組は、止めずに記録する。x-prompt の改善は依頼があったときに行うので、知らせるだけで next は付けない。
+    if result.next_action.is_none() && result.counts.unverified > 0 {
+        result.next_action = Some(NextAction {
+            instruction:
+                "判定できなかった組を記録した。x-prompt の改善は、依頼があったときに improve で集める"
+                    .to_owned(),
+            next: None,
+        });
+    }
     Ok(vec![Event::Judged(result)])
 }
 

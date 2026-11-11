@@ -16,6 +16,7 @@
       "enum": [
         "create",
         "describe",
+        "improve",
         "update",
         "validate",
         "judge",
@@ -72,6 +73,18 @@
       },
       "then": {
         "$ref": "#/$defs/describe"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "improve"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/improve"
       }
     },
     {
@@ -408,6 +421,49 @@
       },
       "x-prompt": {
         "meaning": "生成の依頼を返すコマンドの引数",
+        "rules": []
+      }
+    },
+    "improve": {
+      "description": "improve --schemas <ディレクトリ> --schema <$id>。いまの Concrete について、判定でつまずいた位置を集め、x-prompt の改善の依頼を返す。記録しない",
+      "type": "object",
+      "required": [
+        "command",
+        "schemas",
+        "schema"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "x-prompt": {
+            "meaning": "このコマンドの名前。improve と書く",
+            "rules": []
+          }
+        },
+        "schemas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "description": "Concrete を探すディレクトリ（繰り返せる）",
+          "x-prompt": {
+            "meaning": "Concrete を探すディレクトリ。繰り返して複数渡せる",
+            "rules": []
+          }
+        },
+        "schema": {
+          "description": "改善する Concrete の $id",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "改善する Concrete の $id",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "x-prompt の改善の依頼を返すコマンドの引数",
         "rules": []
       }
     },

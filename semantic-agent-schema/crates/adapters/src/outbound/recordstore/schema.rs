@@ -69,6 +69,7 @@ CREATE TABLE judgments (
 );
 CREATE INDEX judgments_by_subject ON judgments (query, path, location, value, version);
 CREATE INDEX judgments_by_location ON judgments (path, location);
+CREATE INDEX judgments_by_id ON judgments (id);
 CREATE TABLE operation_judgments (
     operation_id TEXT NOT NULL REFERENCES operations(id),
     position     INTEGER NOT NULL,
@@ -155,12 +156,12 @@ pub(super) const LAST_JUDGED: &str = "SELECT o.id FROM operations o WHERE o.path
 /// 判定した時点の内容。ハッシュごとに 1 件。
 pub(super) const CONTENT_OF: &str = "SELECT content FROM contents WHERE hash = ?1";
 
-/// Concrete のハッシュの操作が参照した判定（同じ判定は 1 件）。判定の追記の順に返す。
+/// Concrete のハッシュの操作が参照した判定（同じ判定は 1 件）。最後に追記した順に返す。
 pub(super) const JUDGMENTS_OF_CONCRETE: &str = "SELECT j.version, j.query, j.rule, j.path, j.location, j.value, j.verdict, j.judged_by, j.reason \
     FROM judgments j WHERE j.id IN ( \
         SELECT r.judgment_id FROM operation_judgments r \
         JOIN operations o ON o.id = r.operation_id WHERE o.concrete_hash = ?1) \
-    GROUP BY j.id ORDER BY MIN(j.seq)";
+    GROUP BY j.id ORDER BY MAX(j.seq)";
 
 /// 判定を対象で引く。対象の列の索引（judgments_by_subject）で引き、後に追記したものを使う。
 pub(super) const FIND_JUDGMENT: &str = "SELECT rule, verdict, judged_by, reason FROM judgments \
@@ -171,11 +172,6 @@ pub(super) const FIND_JUDGMENT: &str = "SELECT rule, verdict, judged_by, reason 
 /// 同じ対象の判定のうち、どれを使うかは seq で呼び出し側が決める。
 pub(super) const FIND_JUDGMENTS_OF_PATH: &str = "SELECT seq, location, value, version, rule, verdict, judged_by, reason FROM judgments \
     WHERE query = ?1 AND path = ?2";
-
-/// 既存の判定を id で引くための索引。既存の判定を参照する検証を初めて書くときに作る
-/// （新しい判定だけを大量に書く間は、索引の更新の費用を払わない）。
-pub(super) const CREATE_JUDGMENT_ID_INDEX: &str =
-    "CREATE INDEX IF NOT EXISTS judgments_by_id ON judgments (id)";
 
 /// 判定の id で、判定が記録に在るかを確かめる。
 pub(super) const JUDGMENT_EXISTS: &str = "SELECT 1 FROM judgments WHERE id = ?1 LIMIT 1";

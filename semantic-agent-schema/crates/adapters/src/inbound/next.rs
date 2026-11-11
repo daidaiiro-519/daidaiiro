@@ -84,6 +84,9 @@ impl Command {
                 .paths(one(path))
                 .schemas([Arg::hole(SCHEMAS_PLACEHOLDER)])
                 .flag("schema", Arg::literal(schema_id)),
+            (Self::Improve { schema_id, .. }, ErrorCode::SchemaNotFound) => Call::new("improve")
+                .schemas([Arg::hole(SCHEMAS_PLACEHOLDER)])
+                .flag("schema", Arg::literal(schema_id)),
             (_, ErrorCode::SchemaNotFound) => self.line(None, Some(SCHEMAS_PLACEHOLDER)),
             (Self::Update { path, schemas, .. }, ErrorCode::SchemaViolation) => Call::new("update")
                 .paths(one(path))
@@ -194,6 +197,9 @@ impl Command {
                 schema_id,
             } => Call::new("describe")
                 .paths(path_args(std::slice::from_ref(p)))
+                .schemas(schema_args(schemas))
+                .flag("schema", Arg::literal(schema_id)),
+            Self::Improve { schemas, schema_id } => Call::new("improve")
                 .schemas(schema_args(schemas))
                 .flag("schema", Arg::literal(schema_id)),
             Self::Judge {

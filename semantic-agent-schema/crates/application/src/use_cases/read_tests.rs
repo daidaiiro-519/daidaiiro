@@ -1569,3 +1569,190 @@ fn concrete_が変わると_文書のすべての組を判定し直す依頼を�
     let shown = json_of(&events);
     assert_eq!(crate::ports::testing::material(&shown[1])["pair_count"], 1);
 }
+
+// ---- x-prompt の改善 ----
+
+fn run_improve(world: &World) -> Result<Event, Failure> {
+    crate::improve(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &world.texts,
+        &world.records,
+        &crate::ImproveInput {
+            schema_id: MEMO.to_owned(),
+            concrete_path: concrete_path(),
+            next_commands: next_commands(),
+        },
+    )
+}
+
+/// Concrete を判定済みにし、文書の題名を `verdict` と判定して記録した世界。
+fn world_with_title_judged(verdict: Verdict) -> World {
+    let mut world = world_with_concrete();
+    judge_concrete(&mut world);
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(verdict, "題名が何を指すか決められない")],
+    )
+    .unwrap();
+    world
+}
+
+fn operation_count(world: &World) -> usize {
+    world.records.list_operations(&[], &[], None).unwrap().len()
+}
+
+#[test]
+fn 改善は_従う文書の_unverified_を_rule_を持つ位置にまとめ_いまの値と理由を添えた依頼を返す() {
+    let world = world_with_title_judged(Verdict::Unverified);
+    let shown = run_improve(&world).unwrap().to_json();
+    let material = crate::ports::testing::material(&shown);
+    let position = &material["positions"][0];
+    assert_eq!(
+        (
+            shown["event"].clone(),
+            position["keyword_location"].clone(),
+            position["unverified"][0]["document"].clone(),
+            position["unverified"][0]["value"].clone(),
+            position["unverified"][0]["reason"].clone(),
+            position["rules"][0]["id"].clone(),
+        ),
+        (
+            json!("improvement_requested"),
+            json!("#/properties/title"),
+            json!("memo.json"),
+            json!("\"定例会議\""),
+            json!("題名が何を指すか決められない"),
+            json!("title-short"),
+        )
+    );
+}
+
+#[test]
+fn 改善の依頼の_next_は_concrete_の更新() {
+    let world = world_with_title_judged(Verdict::Unverified);
+    let shown = run_improve(&world).unwrap().to_json();
+    assert_eq!(
+        crate::ports::testing::material(&shown)["next"],
+        json!(
+            "semantic-agent-schema update schemas/memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
+        )
+    );
+}
+
+#[test]
+fn 集まるものが無ければ_依頼を返さず_改善するものが無いと示す() {
+    let world = world_with_title_judged(Verdict::Verified);
+    let shown = run_improve(&world).unwrap().to_json();
+    assert_eq!(
+        (shown["event"].clone(), shown.get("next").is_none()),
+        (json!("nothing_to_improve"), true)
+    );
+}
+
+#[test]
+fn 判定が何も無い_concrete_は_先に_concrete_の判定の依頼を返す() {
+    let world = world_with_concrete();
+    assert_eq!(
+        run_improve(&world).unwrap().to_json()["event"],
+        "judgment_requested"
+    );
+}
+
+#[test]
+fn 記録にある文書がいまは無ければ_集めず_instruction_に書く() {
+    let mut world = world_with_title_judged(Verdict::Unverified);
+    world.documents.files.remove("memo.json");
+    let shown = run_improve(&world).unwrap().to_json();
+    assert_eq!(shown["event"], "nothing_to_improve");
+    assert!(
+        shown["instruction"]
+            .as_str()
+            .is_some_and(|text| text.contains("memo.json（文書がいまは無い）")),
+        "{shown}"
+    );
+}
+
+#[test]
+fn 文書が別の_concrete_に従うように変わっていれば_集めずその_id_を書く() {
+    let mut world = world_with_title_judged(Verdict::Unverified);
+    world.documents.files.insert(
+        "memo.json".to_owned(),
+        json!({"$schema": "urn:example:other:v1", "title": "定例会議"})
+            .to_string()
+            .into_bytes(),
+    );
+    let shown = run_improve(&world).unwrap().to_json();
+    assert!(
+        shown["instruction"]
+            .as_str()
+            .is_some_and(|text| text.contains("別の Concrete（`urn:example:other:v1`）に従う")),
+        "{shown}"
+    );
+}
+
+#[test]
+fn 判定した位置が文書のいまの内容に無ければ_集めず_移ったと書く() {
+    let mut world = world_with_title_judged(Verdict::Unverified);
+    world.documents.files.insert(
+        "memo.json".to_owned(),
+        json!({"$schema": MEMO, "heading": "定例会議"})
+            .to_string()
+            .into_bytes(),
+    );
+    let shown = run_improve(&world).unwrap().to_json();
+    assert!(
+        shown["instruction"]
+            .as_str()
+            .is_some_and(|text| text.contains("判定した位置が、文書のいまの内容に無い（移った）")),
+        "{shown}"
+    );
+}
+
+#[test]
+fn 改善は_文書も記録も変えない() {
+    let world = world_with_title_judged(Verdict::Unverified);
+    let before = (operation_count(&world), world.documents.files.clone());
+    run_improve(&world).unwrap();
+    assert_eq!(
+        before,
+        (operation_count(&world), world.documents.files.clone())
+    );
+}
+
+#[test]
+fn concrete_のファイルが無ければ_file_not_found() {
+    let world = world_with_document();
+    assert_eq!(
+        run_improve(&world).unwrap_err().code(),
+        ErrorCode::FileNotFound
+    );
+}
+
+#[test]
+fn 判定に_unverified_があれば_止めずに記録し_improve_を案内する_next_は付けない() {
+    let mut world = world_with_document();
+    let events = run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Unverified, "決められない")],
+    )
+    .unwrap();
+    let shown = json_of(&events);
+    assert_eq!(
+        (
+            shown[0]["instruction"].clone(),
+            shown[0].get("next").is_none(),
+            operation_count(&world)
+        ),
+        (
+            json!(
+                "判定できなかった組を記録した。x-prompt の改善は、依頼があったときに improve で集める"
+            ),
+            true,
+            1
+        )
+    );
+}

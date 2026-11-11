@@ -47,6 +47,10 @@ pub enum Command {
         schemas: Vec<Path>,
         schema_id: String,
     },
+    Improve {
+        schemas: Vec<Path>,
+        schema_id: String,
+    },
     Update {
         path: Path,
         schemas: Vec<Path>,
@@ -136,8 +140,8 @@ const FLAGS: [(&str, &str, Kind); 13] = [
 ];
 
 const PROGRAM: &str = "semantic-agent-schema";
-const COMMANDS: [&str; 8] = [
-    "create", "describe", "update", "validate", "judge", "search", "render", "log",
+const COMMANDS: [&str; 9] = [
+    "create", "describe", "improve", "update", "validate", "judge", "search", "render", "log",
 ];
 
 fn invalid(location: &str, message: String) -> Failure {
@@ -443,6 +447,10 @@ fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
         },
         (false, "describe") => Command::Describe {
             path: first_path(args)?,
+            schemas,
+            schema_id: text(args, "schema"),
+        },
+        (false, "improve") => Command::Improve {
             schemas,
             schema_id: text(args, "schema"),
         },

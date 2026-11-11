@@ -1445,3 +1445,21 @@ fn 操作の一覧は_位置の条件で_その位置の_change_を持つ操作�
         )
     );
 }
+
+#[test]
+fn concrete_の判定を読むと_判定の_id_の索引が在り_判定の表を端から読まない() {
+    let dir = TestDir::new();
+    let store = dir.store();
+    store
+        .judgments_of_concrete(&ContentHash::of(b"c1"))
+        .unwrap();
+    let indexed: i64 = dir
+        .raw()
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'judgments_by_id'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(indexed, 1);
+}

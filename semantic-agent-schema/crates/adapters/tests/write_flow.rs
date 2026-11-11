@@ -274,10 +274,12 @@ fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文
 // ---- イベントを event.schema.json に通す ----
 
 /// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
-const ALL_EVENTS: [&str; 13] = [
+const ALL_EVENTS: [&str; 15] = [
     "generation_requested",
     "described",
     "update_requested",
+    "improvement_requested",
+    "nothing_to_improve",
     "created",
     "updated",
     "validated",
@@ -295,6 +297,8 @@ fn name_of(event: &Event) -> &'static str {
         Event::GenerationRequested(_) => "generation_requested",
         Event::Described(_) => "described",
         Event::UpdateRequested(_) => "update_requested",
+        Event::ImprovementRequested(_) => "improvement_requested",
+        Event::NothingToImprove { .. } => "nothing_to_improve",
         Event::Created(_) => "created",
         Event::Updated(_) => "updated",
         Event::Validated(_) => "validated",
@@ -349,6 +353,13 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
         )
         .unwrap(),
     );
+    events.push(Event::ImprovementRequested(
+        "# 改善の依頼（improvement request）\n".to_owned(),
+    ));
+    events.push(Event::NothingToImprove {
+        schema_id: "urn:example:memo:v1".to_owned(),
+        instruction: "schemas/memo.json に、改善するものが無い".to_owned(),
+    });
     events.extend(read_events(dir));
     events.push(Event::Rendered(Rendered {
         path: path(),

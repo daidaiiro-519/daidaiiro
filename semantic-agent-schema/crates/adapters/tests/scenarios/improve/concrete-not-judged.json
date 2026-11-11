@@ -1,0 +1,45 @@
+{
+  "title": "Concrete に判定の無い組があるとき、先に Concrete の判定の依頼を返す。判定する文書は Concrete で、判定する rule は Abstract の rule",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 15
+          },
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する文書は `schemas/plan.json` である。判定する組（rule と位置の組）は 15 件ある。",
+              "## `meaning-domain`\n",
+              "semantic-agent-schema judge schemas/plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -126,6 +126,13 @@ pub enum Event {
     Described(String),
     /// 更新の依頼を返した。中身は、AI が読む Markdown の文字列。
     UpdateRequested(String),
+    /// 改善の依頼を返した。中身は、AI が読む Markdown の文字列。
+    ImprovementRequested(String),
+    /// 改善するものが無い。`instruction` は、集めたものが無いことと、集めなかった文書（あれば）を伝える文。
+    NothingToImprove {
+        schema_id: String,
+        instruction: String,
+    },
     /// 文書を作った。
     Created(WriteResult),
     /// 文書を更新した。
@@ -177,6 +184,17 @@ impl Event {
             Event::UpdateRequested(text) => {
                 json!({"event": "update_requested", "text": text})
             }
+            Event::ImprovementRequested(text) => {
+                json!({"event": "improvement_requested", "text": text})
+            }
+            Event::NothingToImprove {
+                schema_id,
+                instruction,
+            } => json!({
+                "event": "nothing_to_improve",
+                "schemaId": schema_id,
+                "instruction": instruction,
+            }),
             Event::Created(written) => written.to_json("created"),
             Event::Updated(written) => written.to_json("updated"),
             Event::JudgmentRequested { text, counts } => json!({

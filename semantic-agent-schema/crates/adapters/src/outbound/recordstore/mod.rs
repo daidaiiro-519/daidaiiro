@@ -446,15 +446,6 @@ impl Records for RecordStore {
                     .map_err(|error| failure(&error, doing))?;
             }
         }
-        if operation
-            .judgments()
-            .iter()
-            .any(|judgment_id| !written.contains(&judgment_id.to_digest()))
-        {
-            transaction
-                .execute(schema::CREATE_JUDGMENT_ID_INDEX, [])
-                .map_err(|error| failure(&error, doing))?;
-        }
         {
             let mut insert = transaction
                 .prepare(schema::INSERT_REFERENCE)

@@ -340,3 +340,96 @@ impl GenerationRequest {
         })
     }
 }
+
+/// 改善の依頼に並べる、判定 1 件。Concrete の violated と、従う文書の unverified に使う。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImprovementFinding {
+    /// 判定した文書の path。Concrete の判定なら、Concrete の path。
+    pub document: String,
+    /// 判定した値の位置。
+    pub instance_location: String,
+    /// 判定した rule の id。
+    pub rule: String,
+    /// 文書のいまの値（JSON を 1 行にした文字列）。Concrete の判定には無い。
+    pub value: Option<String>,
+    /// 判定の理由。
+    pub reason: String,
+}
+
+impl ImprovementFinding {
+    fn to_json(&self) -> Value {
+        json!({
+            "document": self.document,
+            "instance_location": self.instance_location,
+            "rule": self.rule,
+            "value": self.value,
+            "reason": self.reason,
+        })
+    }
+}
+
+/// 改善の依頼の、x-prompt の位置 1 件。いまの rule と、集めた判定を持つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImprovementPosition {
+    /// Concrete の側の位置（`#` から始まる JSON Pointer）。
+    pub keyword_location: String,
+    /// x-prompt の meaning。
+    pub meaning: String,
+    /// いまの rule ・ good ・ bad。
+    pub rules: Vec<RuleSection>,
+    /// Concrete を Abstract で判定した violated。
+    pub concrete_violated: Vec<ImprovementFinding>,
+    /// 従う文書の unverified。
+    pub unverified: Vec<ImprovementFinding>,
+}
+
+/// 集めなかった文書 1 件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedText {
+    pub path: String,
+    /// 集めなかった理由（文書がいまは無い ・ 判定した位置が文書に無い ・ 別の Concrete に従う）。
+    pub why: String,
+}
+
+/// 改善の依頼の材料。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImprovementRequest {
+    /// 改善する Concrete の `$id`。
+    pub schema_id: String,
+    /// 改善する Concrete のファイルの path。
+    pub concrete_path: String,
+    pub next: String,
+    /// `next` がツールの呼び出し（MCP）のとき true。
+    pub mcp: bool,
+    /// 文書の目的（ルートの x-prompt の meaning）。
+    pub purpose: String,
+    pub positions: Vec<ImprovementPosition>,
+    pub skipped: Vec<SkippedText>,
+    /// JSON Patch の最小の例。JSON の文字列。
+    pub example: String,
+}
+
+impl ImprovementRequest {
+    /// テンプレートへ渡す値。
+    pub fn to_json(&self) -> Value {
+        json!({
+            "schema_id": self.schema_id,
+            "concrete_path": self.concrete_path,
+            "next": self.next,
+            "mcp": self.mcp,
+            "purpose": self.purpose,
+            "positions": self.positions.iter().map(|position| json!({
+                "keyword_location": position.keyword_location,
+                "meaning": position.meaning,
+                "rules": position.rules.iter().map(RuleSection::to_json).collect::<Vec<_>>(),
+                "concrete_violated": position.concrete_violated.iter().map(ImprovementFinding::to_json).collect::<Vec<_>>(),
+                "unverified": position.unverified.iter().map(ImprovementFinding::to_json).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "skipped": self.skipped.iter().map(|skipped| json!({
+                "path": skipped.path,
+                "why": skipped.why,
+            })).collect::<Vec<_>>(),
+            "example": self.example,
+        })
+    }
+}

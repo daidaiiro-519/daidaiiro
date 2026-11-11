@@ -15,7 +15,7 @@ use semantic_agent_schema_domain::ContentHash;
 use serde_json::{Map, Value};
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
-const SCENARIO_COUNT: usize = 97;
+const SCENARIO_COUNT: usize = 110;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 

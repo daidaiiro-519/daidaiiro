@@ -242,7 +242,7 @@ where
 }
 
 /// 値を 1 行の JSON にする。長いときは先頭だけにして、ファイルを開くよう書き足す。無ければ「文書に無い」。
-fn shown(value: Option<&Value>) -> String {
+pub(crate) fn shown(value: Option<&Value>) -> String {
     let Some(value) = value else {
         return ABSENT.to_owned();
     };

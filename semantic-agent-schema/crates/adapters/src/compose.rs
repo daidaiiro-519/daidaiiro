@@ -8,12 +8,13 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path as FsPath, PathBuf};
 use std::process::{self, ExitCode};
+use std::sync::Mutex;
 
 use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
-    Call, CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, RenderInput,
+    Call, CreateInput, Event, ImproveInput, JudgmentResponse, LogQuery, NextCommands, RenderInput,
     SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
-    describe, generation_requested, log, machine_violations, receive_matches, render,
+    describe, generation_requested, improve, log, machine_violations, receive_matches, render,
     search_by_conditions, search_requested, semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
@@ -438,6 +439,7 @@ fn schema_directories(command: &Command) -> &[Path] {
         Command::Create { schemas, .. }
         | Command::SemanticCreate { schemas, .. }
         | Command::Describe { schemas, .. }
+        | Command::Improve { schemas, .. }
         | Command::Update { schemas, .. }
         | Command::SemanticUpdate { schemas, .. }
         | Command::Validate { schemas, .. }
@@ -474,7 +476,9 @@ fn guarded_concrete(
                 None => Ok(None),
             }
         }
-        Command::SemanticCreate { schema_id, .. } | Command::Describe { schema_id, .. } => {
+        Command::SemanticCreate { schema_id, .. }
+        | Command::Describe { schema_id, .. }
+        | Command::Improve { schema_id, .. } => {
             concrete_of(workspace, check, directories, schema_id)
         }
         Command::Update { path, .. }
@@ -551,6 +555,34 @@ fn execute<R: Read, W: Write>(
             let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
             let event = describe(&check, &texts, path, schema_id, &next(surface))?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::Improve { schema_id, .. } => {
+            let check = needed(check)?;
+            let texts = MarkdownTexts::new()?;
+            let concrete_path = concrete_path.ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::SchemaNotFound,
+                    schema_id,
+                    format!("$id が {schema_id} の Concrete が、--schemas の中に無い"),
+                    "--schemas に、その $id の Concrete を持つディレクトリを指定する",
+                )
+            })?;
+            let records = open_records(&workspace)?;
+            // 記録にある文書は、コマンドの引数に無い。読む前に、1 つずつ予約を取る。
+            let reserved = ReservedDocuments::new(documents.clone(), workspace.root.clone());
+            let event = improve(
+                &reserved,
+                &check,
+                &check,
+                &texts,
+                &records,
+                &ImproveInput {
+                    schema_id: schema_id.clone(),
+                    concrete_path,
+                    next_commands: next(surface),
+                },
+            )?;
             finish_events(emit(output, &[event]))
         }
         Command::Update { path, patch, .. } => {
@@ -741,6 +773,55 @@ fn execute<R: Read, W: Write>(
             let events: Vec<Event> = rendered.into_iter().map(Event::Rendered).collect();
             finish_events(emit(output, &events))
         }
+    }
+}
+
+/// 開く文書の大きさに合わせて、読む前にメモリの予約を取る Documents。
+/// 開く文書が引数でなく記録で決まるコマンド（improve）が使う。文書は 1 つずつ処理するので、予約も 1 つだけ持ち、
+/// 次の文書を読む前に手放す。書く操作は使わない。
+struct ReservedDocuments {
+    inner: FsDocuments,
+    root: PathBuf,
+    held: Mutex<Option<budget::Reservation>>,
+}
+
+impl ReservedDocuments {
+    fn new(inner: FsDocuments, root: PathBuf) -> Self {
+        Self {
+            inner,
+            root,
+            held: Mutex::new(None),
+        }
+    }
+}
+
+impl Documents for ReservedDocuments {
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, Failure> {
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // 前の文書の予約を手放してから、次の予約を取る。
+        *held = None;
+        let size = fs::metadata(join_under(&self.root, path)).map_or(0, |metadata| metadata.len());
+        *held = Some(Budget::system().reserve(budget::estimate(size))?);
+        self.inner.read(path)
+    }
+
+    fn write_temporary(&mut self, path: &Path, content: &[u8]) -> Result<(), Failure> {
+        self.inner.write_temporary(path, content)
+    }
+
+    fn sync_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.sync_temporary(path)
+    }
+
+    fn rename_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.rename_temporary(path)
+    }
+
+    fn remove_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove_temporary(path)
     }
 }
 

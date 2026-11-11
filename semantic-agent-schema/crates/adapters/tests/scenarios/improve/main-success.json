@@ -1,0 +1,116 @@
+{
+  "title": "improve は、いまの Concrete を Abstract で判定した violated と、従う文書の unverified を、x-prompt の位置ごとにまとめ、いまの rule ・ good ・ bad を添えた改善の依頼を返す。返し方は Concrete の update。何も記録しない",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments-violated.json",
+      "exit": 1,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 1,
+          "/counts": {
+            "verified": 14,
+            "violated": 1,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"unverified\", \"reason\": \"終わりの日が始まりの日より後かを、日付の形式が違うので決められない\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 2,
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 2,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "improvement_requested",
+          "/text": {
+            "$prefix": "# 改善の依頼（improvement request）\n\n",
+            "$contains": [
+              "改善する Concrete は `schemas/plan.json`（`$id` は `urn:example:plan:v1`）である。",
+              "`#/properties/title`\n\n- この欄の意味（meaning）: `一覧で、ほかの計画と見分けるための題名`",
+              "#### いまの rule: `title-what`\n",
+              "- rule: `題名に、何をするか（対象と行為）を入れる`",
+              "  - `\"春の新商品の販促を始める計画\"`",
+              "  - `\"春の計画\"`",
+              "#### Concrete を Abstract の rule で判定した violated（1 件）\n",
+              "- `/properties/title/x-prompt/meaning`（rule `meaning-domain`）\n  - 判定の理由（書き直しの手がかり）: `いいえ。「一覧で、ほかの計画と見分けるための題名」は、欄の名前の言い換えに近く、業務で何を表すかが書かれていない`",
+              "#### 従う文書の unverified（1 件）\n",
+              "- `plan.json` の `/title`（rule `title-what`）\n  - いまの値: `\"春の計画\"`\n  - 判定の理由（何が決められなかったか）: `「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない`",
+              "`#/properties/end`",
+              "- `plan.json` の `/end`（rule `end-after-start`）\n  - いまの値: `\"2026-03-01\"`",
+              "Concrete の更新を実行する",
+              "つまずいたのが x-prompt でなく、文書の値の側だと見きわめた位置は、Concrete を直さない。その文書を更新で直すか、判定の依頼（意味的な検証）で判定し直す。",
+              "semantic-agent-schema update schemas/plan.json --schemas schemas --patch '<response の形に従う JSON Patch>'"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "log"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "listed",
+          "/command": "validate",
+          "/id": 2
+        },
+        {
+          "/event": "listed",
+          "/command": "validate",
+          "/id": 1
+        }
+      ]
+    }
+  ]
+}

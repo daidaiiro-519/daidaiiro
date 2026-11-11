@@ -1,0 +1,33 @@
+{
+  "title": "Git のリポジトリの外で実行すると rejected（not_in_git）",
+  "git": false,
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "not_in_git"
+        }
+      ]
+    }
+  ]
+}

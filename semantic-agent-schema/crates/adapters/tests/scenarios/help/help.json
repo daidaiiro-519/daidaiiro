@@ -15,8 +15,9 @@
           "/commands/0/command": "semantic create",
           "/commands/1/command": "create",
           "/commands/2/command": "describe",
-          "/commands/7/command": "judge",
-          "/commands/11/command": "log"
+          "/commands/3/command": "improve",
+          "/commands/8/command": "judge",
+          "/commands/12/command": "log"
         }
       ]
     },
@@ -118,6 +119,36 @@
           "/commands/0/arguments/0/name": "<path>",
           "/commands/0/arguments/1/name": "--judgments",
           "/commands/0/arguments/2/name": "--schemas"
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--help"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "help",
+          "/commands": [
+            {
+              "command": "improve",
+              "description": "improve --schemas <ディレクトリ> --schema <$id>。いまの Concrete について、判定でつまずいた位置を集め、x-prompt の改善の依頼を返す。記録しない",
+              "arguments": [
+                {
+                  "name": "--schema",
+                  "description": "改善する Concrete の $id",
+                  "required": true
+                },
+                {
+                  "name": "--schemas",
+                  "description": "Concrete を探すディレクトリ（繰り返せる）",
+                  "required": true
+                }
+              ]
+            }
+          ]
         }
       ]
     }

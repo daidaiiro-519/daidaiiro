@@ -1,0 +1,76 @@
+{
+  "title": "judge の結果に unverified があるとき、止めずに記録し、instruction に、x-prompt の改善は依頼があったときに improve で集めると知らせる。next は付けない（終了コードは 0）",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "": {
+            "contentHash": {
+              "$sha256": "plan.json"
+            },
+            "counts": {
+              "verified": 1,
+              "violated": 0,
+              "unverified": 1,
+              "not-judged": 0
+            },
+            "event": "judged",
+            "id": 2,
+            "instruction": "判定できなかった組を記録した。x-prompt の改善は、依頼があったときに improve で集める",
+            "judgments": [
+              {
+                "by": "ai",
+                "instanceLocation": "/end",
+                "reason": "はい。2026-03-01 は 2026-02-01 より後",
+                "rule": "end-after-start",
+                "verdict": "verified"
+              },
+              {
+                "by": "ai",
+                "instanceLocation": "/title",
+                "reason": "「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない",
+                "rule": "title-what",
+                "verdict": "unverified"
+              }
+            ],
+            "path": "plan.json",
+            "schemaId": "urn:example:plan:v1"
+          }
+        }
+      ]
+    }
+  ]
+}

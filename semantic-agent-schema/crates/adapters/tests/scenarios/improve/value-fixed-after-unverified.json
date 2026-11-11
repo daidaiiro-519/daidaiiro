@@ -1,0 +1,184 @@
+{
+  "title": "同じ文書 ・ 位置 ・ rule は、いまの Concrete の下の最新の判定だけを集める。文書の値を直して verified と判定したあとは、前の値の unverified は集まらない。さらに値を直して最新が unverified になれば、その理由が集まる",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "improvement_requested",
+          "/text": {
+            "$contains": [
+              "`plan.json` の `/title`（rule `title-what`）\n  - いまの値: `\"春の計画\"`"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"春の新商品の販促を始める計画\", \"reason\": \"何をするかを題名に入れる\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/id": 3
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"はい。対象と行為がある\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 4,
+          "/counts": {
+            "verified": 2,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "": {
+            "event": "nothing_to_improve",
+            "schemaId": "urn:example:plan:v1",
+            "instruction": "schemas/plan.json に、改善するものが無い。いまの Concrete を Abstract で判定した violated も、従う文書の unverified も、記録に無い"
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"春に何かをする計画\", \"reason\": \"言い換える\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/id": 5
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「何か」が対象か決められない\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 6,
+          "/counts": {
+            "verified": 1,
+            "violated": 0,
+            "unverified": 1,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "improvement_requested",
+          "/text": {
+            "$contains": [
+              "- `plan.json` の `/title`（rule `title-what`）\n  - いまの値: `\"春に何かをする計画\"`\n  - 判定の理由（何が決められなかったか）: `「何か」が対象か決められない`"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

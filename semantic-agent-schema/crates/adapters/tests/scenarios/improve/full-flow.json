@@ -1,0 +1,203 @@
+{
+  "title": "改善の流れ。あいまいな rule で文書の判定が unverified になる → improve が rule と理由を位置ごとに返す → Concrete を update する → Concrete の判定の依頼が返り判定する → 従う文書の検証が、何番の操作で Concrete が変わったかを示し、判定し直す依頼を返す → 判定し直すと verified になり、improve に集めるものは無い",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan-vague.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「分かりやすい」の基準が rule に無く、「春の計画」が分かりやすいか決められない\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 2,
+          "/counts": {
+            "verified": 1,
+            "violated": 0,
+            "unverified": 1,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "improvement_requested",
+          "/text": {
+            "$contains": [
+              "`#/properties/title`\n",
+              "- rule: `題名を、一覧で分かりやすくする`",
+              "- 理由（why）: `一覧で選びやすくするため`",
+              "- `plan.json` の `/title`（rule `title-what`）\n  - いまの値: `\"春の計画\"`\n  - 判定の理由（何が決められなかったか）: `「分かりやすい」の基準が rule に無く、「春の計画」が分かりやすいか決められない`"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/properties/title/x-prompt/rules/0/rule\", \"value\": \"題名に、何をするか（対象と行為）を入れる\", \"reason\": \"「分かりやすい」の基準を、対象と行為にする\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/id": 3
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 10,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 5
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 schemas/plan.json}\", \"judgments\": [{\"rule\": \"schema-first\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"rule-judgeable\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"why-purpose\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"examples-match\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"related-fields-exact\", \"instanceLocation\": \"/properties/title/x-prompt/rules/0\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 4,
+          "/counts": {
+            "verified": 15,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "plan.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "validated",
+          "/id": 5,
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 2
+          },
+          "/instruction": "plan.json に、まだ判定していない組が 2 件ある。続けて judgment_requested が出る。その next を実行する。Concrete schemas/plan.json が update:3 の操作で変わったので、すべての位置を判定し直す"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 2
+          },
+          "/text": {
+            "$contains": [
+              "判定する文書は `plan.json` である。判定する組（rule と位置の組）は 2 件ある。",
+              "- rule: `題名に、何をするか（対象と行為）を入れる`"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"はい。題名に対象と行為がある\"}, {\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。2026-03-01 は 2026-02-01 より後\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 6,
+          "/counts": {
+            "verified": 2,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "": {
+            "event": "nothing_to_improve",
+            "schemaId": "urn:example:plan:v1",
+            "instruction": "schemas/plan.json に、改善するものが無い。いまの Concrete を Abstract で判定した violated も、従う文書の unverified も、記録に無い"
+          }
+        }
+      ]
+    }
+  ]
+}

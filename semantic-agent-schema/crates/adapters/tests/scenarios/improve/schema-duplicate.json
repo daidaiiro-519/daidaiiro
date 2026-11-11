@@ -1,0 +1,29 @@
+{
+  "title": "同じ $id の Concrete が schemas に 2 つあると rejected（schema_duplicate）",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "schemas/plan-copy.json": {
+      "$fixture": "plan.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_duplicate"
+        }
+      ]
+    }
+  ]
+}

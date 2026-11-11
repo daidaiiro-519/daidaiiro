@@ -1,0 +1,61 @@
+{
+  "title": "集めなかった文書だけがあり、集めるものが無いとき、依頼を返さず、改善するものが無いと、集めなかった文書の path と理由を instruction で示す。next は付けない",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"unverified\", \"reason\": \"「春の計画」は時期だけで、何をするのかが読み取れない。rule の「対象と行為」を季節の語が満たすのか決められない\"}]}"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "improve",
+        "--schema",
+        "urn:example:plan:v1",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "remove": [
+        "plan.json"
+      ],
+      "events": [
+        {
+          "": {
+            "event": "nothing_to_improve",
+            "schemaId": "urn:example:plan:v1",
+            "instruction": "schemas/plan.json に、改善するものが無い。いまの Concrete を Abstract で判定した violated も、従う文書の unverified も、記録に無い。集めなかった文書：plan.json（文書がいまは無い）"
+          }
+        }
+      ]
+    }
+  ]
+}

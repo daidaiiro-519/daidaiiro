@@ -51,7 +51,7 @@ pub struct ToolSpec {
     params: &'static [Param],
 }
 
-pub const TOOLS: [ToolSpec; 8] = [
+pub const TOOLS: [ToolSpec; 9] = [
     ToolSpec {
         name: "create",
         description: "JSON ドキュメントを作る。json があれば、その内容を検証して書く。json が無く schemaId があれば、作成の依頼（AI が作る JSON ドキュメントの形と手順）を返す",
@@ -100,6 +100,14 @@ pub const TOOLS: [ToolSpec; 8] = [
                 true,
                 "作る JSON ドキュメントが従う Concrete の $id",
             ),
+        ],
+    },
+    ToolSpec {
+        name: "improve",
+        description: "x-prompt の改善の依頼を返す。いまの Concrete について、判定でつまずいた位置（Concrete の violated と、従う文書の unverified）を集め、位置ごとのいまの rule と一緒に並べる。記録しない",
+        params: &[
+            SCHEMAS,
+            param("schemaId", Shape::Text, true, "改善する Concrete の $id"),
         ],
     },
     ToolSpec {

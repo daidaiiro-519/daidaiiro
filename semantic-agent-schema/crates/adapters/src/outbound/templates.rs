@@ -11,7 +11,7 @@ use semantic_agent_schema_domain::{ErrorCode, Failure};
 use serde::Serialize;
 
 /// 組み込みのテンプレート（名前と中身）。
-const BUILT_IN: [(&str, &str); 4] = [
+const BUILT_IN: [(&str, &str); 5] = [
     ("macros.md.j2", include_str!("../../templates/macros.md.j2")),
     (
         "prompt/generation_request.md.j2",
@@ -24,6 +24,10 @@ const BUILT_IN: [(&str, &str); 4] = [
     (
         "prompt/update_request.md.j2",
         include_str!("../../templates/prompt/update_request.md.j2"),
+    ),
+    (
+        "prompt/improvement_request.md.j2",
+        include_str!("../../templates/prompt/improvement_request.md.j2"),
     ),
 ];
 

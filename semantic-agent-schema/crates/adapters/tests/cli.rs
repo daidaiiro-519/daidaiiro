@@ -235,6 +235,18 @@ fn semantic_create_は_schema_を持つ() {
 }
 
 #[test]
+fn improve_は_schema_と_schemas_を持ち_path_を持たない() {
+    let command = run(&["improve", "--schemas", "s", "--schema", "urn:x:y:v1"]);
+    assert_eq!(
+        command,
+        Command::Improve {
+            schemas: vec![path("s")],
+            schema_id: "urn:x:y:v1".to_owned(),
+        }
+    );
+}
+
+#[test]
 fn log_は_件数と1件の指定を読む() {
     let list = run(&["log", "a.json", "--limit", "2"]);
     let one = run(&["log", "--operation", "update:2"]);

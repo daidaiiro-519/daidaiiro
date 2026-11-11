@@ -205,7 +205,7 @@ fn instance_request(session: &mut Session) -> Vec<String> {
 }
 
 #[test]
-fn ツールの一覧は_8_つで_名前は_コマンド名と同じ() {
+fn ツールの一覧は_9_つで_名前は_コマンド名と同じ() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let listed = session.request("tools/list", json!({}));
@@ -218,7 +218,8 @@ fn ツールの一覧は_8_つで_名前は_コマンド名と同じ() {
     assert_eq!(
         names,
         [
-            "create", "describe", "update", "validate", "judge", "search", "log", "render"
+            "create", "describe", "improve", "update", "validate", "judge", "search", "log",
+            "render"
         ]
     );
 }
@@ -246,7 +247,7 @@ fn 各ツールの_inputschema_は_properties_を持つ_object_で_schema_を持
             )
         })
         .collect();
-    assert_eq!(shapes, vec![(true, true, true); 8]);
+    assert_eq!(shapes, vec![(true, true, true); 9]);
 }
 
 #[test]
@@ -698,5 +699,116 @@ fn 判定のツールに_特定できない組があれば_iserror_で_rejected(
             result["isError"].clone()
         ),
         (json!("response_mismatch"), json!(true))
+    );
+}
+
+// ---- x-prompt の改善（improve） ----
+
+fn improve_tool(session: &mut Session) -> Value {
+    session.call(
+        "improve",
+        json!({"schemas": ["schemas"], "schemaId": "urn:example:schedule:v1"}),
+    )
+}
+
+const IMPROVE_ARGV: [&str; 5] = [
+    "improve",
+    "--schemas",
+    "schemas",
+    "--schema",
+    "urn:example:schedule:v1",
+];
+
+/// Concrete を判定済みにし、インスタンスの最初の組を unverified、残りを verified で判定して記録する。
+fn record_unverified(session: &mut Session) {
+    let body = instance_request(session)[1].clone();
+    let hash = body
+        .split("contentHash `")
+        .nth(1)
+        .and_then(|rest| rest.split('`').next())
+        .unwrap()
+        .to_owned();
+    let answers: Vec<Value> = pairs_of(&body)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (rule, location))| {
+            let verdict = if index == 0 { "unverified" } else { "verified" };
+            json!({"rule": rule, "instanceLocation": location, "verdict": verdict, "reason": "試験の理由"})
+        })
+        .collect();
+    session.call(
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": {"contentHash": hash, "judgments": answers}}),
+    );
+}
+
+#[test]
+fn 改善のツールは_concrete_に判定の無い組があれば_判定の依頼を先に返し_コマンド行の入口と同じになる()
+ {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let blocks = texts(&improve_tool(&mut session));
+    let cli = cli_events(&repository, &IMPROVE_ARGV);
+    assert_eq!(
+        (
+            parsed(&blocks[0])["event"].clone(),
+            parsed(&blocks[0])["counts"].clone(),
+            before_how(&blocks[1]).to_owned()
+        ),
+        (
+            json!("judgment_requested"),
+            cli[0]["counts"].clone(),
+            before_how(cli[0]["text"].as_str().unwrap()).to_owned()
+        )
+    );
+}
+
+#[test]
+fn 改善のツールは_unverified_を位置ごとにまとめた依頼を返し_本文は返し方の前まで_コマンド行の入口と同じ()
+ {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    record_unverified(&mut session);
+    let result = improve_tool(&mut session);
+    let blocks = texts(&result);
+    let cli = cli_events(&repository, &IMPROVE_ARGV);
+    assert_eq!(
+        (
+            parsed(&blocks[0])["event"].clone(),
+            before_how(&blocks[1]).to_owned(),
+            result["isError"].clone()
+        ),
+        (
+            json!("improvement_requested"),
+            before_how(cli[0]["text"].as_str().unwrap()).to_owned(),
+            json!(false)
+        )
+    );
+}
+
+#[test]
+fn 改善の依頼の返し方は_concrete_の更新のツールの呼び出しの形() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    record_unverified(&mut session);
+    let body = texts(&improve_tool(&mut session))[1].clone();
+    assert!(
+        body.contains(r#"呼ぶツール: update ／ 引数: {"path":"schemas/schedule.schema.json","schemas":["schemas"],"patch": <response の形に従う JSON Patch>}"#)
+            && !body.contains("semantic-agent-schema "),
+        "{body}"
+    );
+}
+
+#[test]
+fn 改善のツールの引数が足りなければ_iserror_で_rejected() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let result = session.call("improve", json!({"schemas": ["schemas"]}));
+    assert_eq!(
+        (
+            parsed(&texts(&result)[0])["code"].clone(),
+            result["isError"].clone()
+        ),
+        (json!("arguments_invalid"), json!(true))
     );
 }

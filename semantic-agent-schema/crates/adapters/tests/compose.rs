@@ -245,3 +245,32 @@ fn 予算を超える文書が_複数の中に1つでもあれば_断る() {
         (1, Value::from("memory_limit_exceeded"))
     );
 }
+
+#[test]
+fn improve_は_操作の記録のファイルのバイト列を変えない() {
+    let temp = Temp::new("improve-bytes");
+    let work = temp.0.join("work");
+    fs::create_dir_all(work.join("schemas")).unwrap();
+    git(&work, &["init", "-q"]);
+    fs::write(work.join("schemas/memo.json"), MEMO_SCHEMA).unwrap();
+    fs::write(
+        work.join("memo.json"),
+        r#"{"$schema": "urn:example:memo:v1", "title": "定例会議"}"#,
+    )
+    .unwrap();
+    command_output(&work, &["validate", "memo.json", "--schemas", "schemas"]);
+    let records = locate(&work).unwrap().records_file;
+    let before = fs::read(&records).unwrap();
+    let (code, events) = command_output(
+        &work,
+        &[
+            "improve",
+            "--schemas",
+            "schemas",
+            "--schema",
+            "urn:example:memo:v1",
+        ],
+    );
+    let after = fs::read(&records).unwrap();
+    assert_eq!((code, events.len(), before == after), (0, 1, true));
+}

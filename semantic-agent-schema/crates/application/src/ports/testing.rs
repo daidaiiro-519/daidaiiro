@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use semantic_agent_schema_domain::{
-    Concrete, ContentHash, Document, ErrorCode, Failure, GenerationRequest, JudgedBaseline,
-    Judgment, JudgmentId, JudgmentRequest, JudgmentTarget, Operation, OperationId, OperationKind,
-    OperationRecord, Path, Pointer, PromptPair, Reason, SchemaDefinition, Timestamp,
+    Concrete, ContentHash, Document, ErrorCode, Failure, GenerationRequest, ImprovementRequest,
+    JudgedBaseline, Judgment, JudgmentId, JudgmentRequest, JudgmentTarget, Operation, OperationId,
+    OperationKind, OperationRecord, Path, Pointer, PromptPair, Reason, SchemaDefinition, Timestamp,
     UnconfirmedIntent, UpdateRequest, Violation, WriteIntent, ids, judgment_targets,
 };
 use serde_json::{Value, json};
@@ -646,6 +646,10 @@ impl PromptTexts for JsonTexts {
     }
 
     fn update_request(&self, request: &UpdateRequest) -> Result<String, Failure> {
+        Ok(request.to_json().to_string())
+    }
+
+    fn improvement_request(&self, request: &ImprovementRequest) -> Result<String, Failure> {
         Ok(request.to_json().to_string())
     }
 }

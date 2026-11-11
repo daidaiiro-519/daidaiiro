@@ -14,6 +14,12 @@
       "$ref": "#/$defs/update_requested"
     },
     {
+      "$ref": "#/$defs/improvement_requested"
+    },
+    {
+      "$ref": "#/$defs/nothing_to_improve"
+    },
+    {
       "$ref": "#/$defs/created"
     },
     {
@@ -145,6 +151,70 @@
       },
       "x-prompt": {
         "meaning": "更新の依頼を返したことを表すイベント",
+        "rules": []
+      }
+    },
+    "improvement_requested": {
+      "description": "改善の依頼を返した。改善する Concrete ・ 位置ごとの判定 ・ 次に実行するコマンド行は text に書いてある",
+      "type": "object",
+      "required": [
+        "event",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "improvement_requested"
+        },
+        "text": {
+          "description": "AI が読む Markdown の文字列。改善する Concrete ・ 位置ごとのいまの rule ・ good ・ bad ・ 集めた violated と unverified（いまの値と理由）・ 集めなかった文書 ・ 返し方（Concrete の update を実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "AI が読む Markdown の文字列。位置ごとのいまの x-prompt と、集めた判定と、返し方が書いてある",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "改善の依頼を返したことを表すイベント",
+        "rules": []
+      }
+    },
+    "nothing_to_improve": {
+      "description": "改善するものが無い。いまの Concrete の判定に violated も、従う文書に unverified も無い。next は付けない",
+      "type": "object",
+      "required": [
+        "event",
+        "schemaId",
+        "instruction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "nothing_to_improve"
+        },
+        "schemaId": {
+          "description": "改善を求めた Concrete の $id",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "改善を求めた Concrete の $id",
+            "rules": []
+          }
+        },
+        "instruction": {
+          "description": "集めるものが無かったことを伝える文。判定のときと状態が違うので集めなかった文書があれば、その path と理由も書く",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "集めるものが無かったことと、集めなかった文書を伝える文",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "改善するものが無いことを表すイベント",
         "rules": []
       }
     },
@@ -411,7 +481,7 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文。Concrete のハッシュが前回の判定のときと違うときは、何番の操作で Concrete が変わったかと、すべての位置を判定し直すことを書く。Concrete の判定の依頼を先に返すときは、そう書く",
+          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文。Concrete のハッシュが前回の判定のときと違うときは、何番の操作で Concrete が変わったかと、すべての位置を判定し直すことを書く。Concrete の判定の依頼を先に返すときは、そう書く。judge の結果に violated も not-judged も無く unverified があるときは、判定できなかった組を記録したことと、x-prompt の改善は依頼があったときに improve で集めることを書く（next は付けない）",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
