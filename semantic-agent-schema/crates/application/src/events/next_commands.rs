@@ -230,7 +230,8 @@ impl NextCommands {
                 .flag(
                     "json",
                     Arg::quoted_hole("<response の形に従う JSON ドキュメント>"),
-                ),
+                )
+                .flag("reason", Arg::quoted_hole("<作成の理由>")),
         )
     }
 
@@ -331,7 +332,7 @@ mod tests {
     fn コマンド行の入口では_作成の返し方は従来のコマンド行() {
         assert_eq!(
             next(Surface::Cli).create("a.json"),
-            "semantic-agent-schema create a.json --schemas schemas --schemas more --json '<response の形に従う JSON ドキュメント>'"
+            "semantic-agent-schema create a.json --schemas schemas --schemas more --json '<response の形に従う JSON ドキュメント>' --reason '<作成の理由>'"
         );
     }
 
@@ -339,7 +340,7 @@ mod tests {
     fn mcp_の入口では_作成の返し方は_path_を持つ引数() {
         assert_eq!(
             next(Surface::Mcp).create("a.json"),
-            r#"呼ぶツール: create ／ 引数: {"path":"a.json","schemas":["schemas","more"],"json": <response の形に従う JSON ドキュメント>}"#
+            r#"呼ぶツール: create ／ 引数: {"path":"a.json","schemas":["schemas","more"],"json": <response の形に従う JSON ドキュメント>,"reason": <作成の理由>}"#
         );
     }
 

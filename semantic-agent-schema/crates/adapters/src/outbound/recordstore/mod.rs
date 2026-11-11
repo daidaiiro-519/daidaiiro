@@ -10,9 +10,10 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
-    Change, ChangeOp, ContentHash, ErrorCode, Failure, IDENTITY_VERSION, JudgedBy, Judgment,
-    JudgmentTarget, OperationId, OperationKind, OperationRecord, Path, Pointer, Timestamp,
-    UnconfirmedIntent, Validation, Verdict, Violation, WriteIntent,
+    Change, ChangeOp, ContentHash, Document, ErrorCode, Failure, IDENTITY_VERSION, JudgedBy,
+    Judgment, JudgmentId, JudgmentTarget, OperationId, OperationKind, OperationRecord, Path,
+    Pointer, Reason, RulePair, Timestamp, UnconfirmedIntent, Validation, Verdict, Violation,
+    WriteIntent,
 };
 
 /// ロックで待つ時間の既定。
@@ -43,7 +44,7 @@ impl RecordStore {
     }
 }
 
-/// 外部キーを有効にして、最初の版を作る。
+/// 外部キーを有効にして、版 2 を作る。
 fn prepare_connection(connection: &mut Connection) -> Result<(), Failure> {
     connection
         .pragma_update(None, "foreign_keys", true)
@@ -73,10 +74,15 @@ fn prepare_connection(connection: &mut Connection) -> Result<(), Failure> {
     }
     match user_version(connection)? {
         schema::USER_VERSION => Ok(()),
-        other => Err(unavailable(format!(
-            "記録の版 {other} を、この実装は読めない（読めるのは {}）",
-            schema::USER_VERSION
-        ))),
+        other => Err(Failure::new(
+            ErrorCode::RecordUnavailable,
+            "",
+            format!(
+                "記録の版 {other} を、この実装は読めない（読めるのは {}）",
+                schema::USER_VERSION
+            ),
+            "git の共通ディレクトリの semantic-agent-schema/records.sqlite を消して、同じコマンドをもう一度実行する。記録は作り直される",
+        )),
     }
 }
 
@@ -136,18 +142,41 @@ fn op_name(op: ChangeOp) -> &'static str {
     }
 }
 
-fn change_from(
-    location: &str,
-    op: &str,
+/// changes の 1 行。
+struct ChangeRow {
+    location: String,
+    op: String,
     before: Option<String>,
     after: Option<String>,
-) -> Result<Change, Failure> {
-    let location = Pointer::new(location).map_err(|_| corrupt("changes.location", location))?;
-    match (op, before, after) {
-        ("add", None, Some(after)) => Ok(Change::add(location, after)),
-        ("remove", Some(before), None) => Ok(Change::remove(location, before)),
-        ("replace", Some(before), Some(after)) => Ok(Change::replace(location, before, after)),
-        _ => Err(corrupt("changes.op", op)),
+    reason: String,
+    fixed: Option<Vec<u8>>,
+}
+
+fn change_from(row: ChangeRow) -> Result<Change, Failure> {
+    let ChangeRow {
+        location,
+        op,
+        before,
+        after,
+        reason,
+        fixed,
+    } = row;
+    let at = Pointer::new(&location).map_err(|_| corrupt("changes.location", &location))?;
+    let reason = Reason::new(reason);
+    let change = match (op.as_str(), before, after) {
+        ("add", None, Some(after)) => Change::add(at, after, reason),
+        ("remove", Some(before), None) => Change::remove(at, before, reason),
+        ("replace", Some(before), Some(after)) => Change::replace(at, before, after, reason),
+        _ => return Err(corrupt("changes.op", &op)),
+    };
+    match fixed {
+        Some(bytes) => {
+            let hash = hash_from_blob("changes.fixed_judgment_id", &bytes)?;
+            let id = JudgmentId::parse(hash.as_str())
+                .map_err(|_| corrupt("changes.fixed_judgment_id", hash.as_str()))?;
+            Ok(change.fixing(id))
+        }
+        None => Ok(change),
     }
 }
 
@@ -279,6 +308,7 @@ impl Records for RecordStore {
                     intent.kind.as_str(),
                     intent.path.as_str(),
                     intent.schema_id,
+                    intent.concrete_hash.as_str(),
                     intent.content_hash.as_str(),
                     at.0
                 ],
@@ -302,7 +332,9 @@ impl Records for RecordStore {
                         change.instance_location().as_str(),
                         op_name(change.op()),
                         change.before(),
-                        change.after()
+                        change.after(),
+                        change.reason().as_str(),
+                        change.fixed().map(JudgmentId::to_digest)
                     ])
                     .map_err(|error| failure(&error, doing))?;
             }
@@ -337,7 +369,7 @@ impl Records for RecordStore {
         &mut self,
         validation: &Validation,
         judgments: &[Judgment],
-        model: &str,
+        document: &Document,
         at: Timestamp,
     ) -> Result<(), Failure> {
         let doing = "検証と判定を書く";
@@ -355,6 +387,7 @@ impl Records for RecordStore {
                     validation.kind().as_str(),
                     validation.path().as_str(),
                     validation.schema_id(),
+                    validation.concrete_hash().as_str(),
                     validation.document_hash().as_str(),
                     at.0
                 ],
@@ -381,7 +414,6 @@ impl Records for RecordStore {
                         judgment.verdict().as_str(),
                         judgment.by().as_str(),
                         judgment.reason(),
-                        model,
                         at.0
                     ])
                     .map_err(|error| failure(&error, doing))?;
@@ -393,6 +425,27 @@ impl Records for RecordStore {
                 params![id, violations_to_json(validation.violations())],
             )
             .map_err(|error| failure(&error, doing))?;
+        transaction
+            .execute(
+                schema::INSERT_CONTENT_IF_ABSENT,
+                params![document.hash().to_digest(), document.content()],
+            )
+            .map_err(|error| failure(&error, doing))?;
+        {
+            let mut insert = transaction
+                .prepare(schema::INSERT_UNJUDGED)
+                .map_err(|error| failure(&error, doing))?;
+            for (position, pair) in validation.unjudged_pairs().iter().enumerate() {
+                insert
+                    .execute(params![
+                        id,
+                        position as i64,
+                        pair.rule_id(),
+                        pair.instance_location().as_str()
+                    ])
+                    .map_err(|error| failure(&error, doing))?;
+            }
+        }
         if validation
             .judgments()
             .iter()
@@ -558,9 +611,9 @@ impl Records for RecordStore {
     fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure> {
         let doing = "操作を読む";
         let connection = &self.connection;
-        let head: Option<(String, String, String, String, i64)> = connection
+        let head: Option<(String, String, String, String, String, i64)> = connection
             .query_row(
-                "SELECT kind, path, schema_id, document_hash, at FROM operations WHERE id = ?1",
+                "SELECT kind, path, schema_id, concrete_hash, document_hash, at FROM operations WHERE id = ?1",
                 params![id.as_str()],
                 |row| {
                     Ok((
@@ -569,12 +622,13 @@ impl Records for RecordStore {
                         row.get(2)?,
                         row.get(3)?,
                         row.get(4)?,
+                        row.get(5)?,
                     ))
                 },
             )
             .optional()
             .map_err(|error| failure(&error, doing))?;
-        let Some((kind, path, schema_id, document_hash, at)) = head else {
+        let Some((kind, path, schema_id, concrete_hash, document_hash, at)) = head else {
             return Err(not_found(id));
         };
         let intent_hash: Option<String> = connection
@@ -606,6 +660,7 @@ impl Records for RecordStore {
             kind: kind_from(&kind)?,
             path: path_from(&path)?,
             schema_id,
+            concrete_hash: hash_from("operations.concrete_hash", &concrete_hash)?,
             document_hash: hash_from("operations.document_hash", &document_hash)?,
             at: Timestamp(at),
             intent_hash: intent_hash
@@ -618,22 +673,34 @@ impl Records for RecordStore {
                 .transpose()?
                 .unwrap_or_default(),
             judgments: self.judgments_of(id)?,
+            unjudged: self.unjudged_of(id)?,
         })
     }
 
     fn list_operations(
         &self,
         paths: &[Path],
+        locations: &[Pointer],
         limit: Option<usize>,
     ) -> Result<Vec<OperationRecord>, Failure> {
         let doing = "操作の一覧を読む";
-        let mut sql = String::from("SELECT id FROM operations");
+        let mut conditions: Vec<String> = Vec::new();
         if !paths.is_empty() {
             let marks = vec!["?"; paths.len()].join(", ");
-            sql.push_str(&format!(" WHERE path IN ({marks})"));
+            conditions.push(format!("o.path IN ({marks})"));
+        }
+        if !locations.is_empty() {
+            let marks = vec!["?"; locations.len()].join(", ");
+            conditions.push(format!(
+                "EXISTS (SELECT 1 FROM changes c WHERE c.operation_id = o.id AND c.location IN ({marks}))"
+            ));
+        }
+        let mut sql = String::from("SELECT o.id FROM operations o");
+        if !conditions.is_empty() {
+            sql.push_str(&format!(" WHERE {}", conditions.join(" AND ")));
         }
         // 追記した順に rowid が増えるので、新しい順は rowid の降順である。
-        sql.push_str(" ORDER BY rowid DESC");
+        sql.push_str(" ORDER BY o.rowid DESC");
         if let Some(limit) = limit {
             sql.push_str(&format!(" LIMIT {limit}"));
         }
@@ -641,17 +708,100 @@ impl Records for RecordStore {
             .connection
             .prepare(&sql)
             .map_err(|error| failure(&error, doing))?;
+        let parameters = paths
+            .iter()
+            .map(Path::as_str)
+            .chain(locations.iter().map(Pointer::as_str));
         let rows = statement
-            .query_map(
-                rusqlite::params_from_iter(paths.iter().map(Path::as_str)),
-                |row| row.get::<_, String>(0),
-            )
+            .query_map(rusqlite::params_from_iter(parameters), |row| {
+                row.get::<_, String>(0)
+            })
             .map_err(|error| failure(&error, doing))?;
         let mut ids = Vec::new();
         for row in rows {
             ids.push(id_from(&row.map_err(|error| failure(&error, doing))?)?);
         }
         ids.iter().map(|id| self.find_operation(id)).collect()
+    }
+
+    fn latest_judgments(
+        &self,
+        path: &Path,
+        locations: &[Pointer],
+    ) -> Result<Vec<Judgment>, Failure> {
+        let doing = "位置ごとの最新の判定を読む";
+        let mut statement = self
+            .connection
+            .prepare(schema::LATEST_JUDGMENT_AT)
+            .map_err(|error| failure(&error, doing))?;
+        let mut found = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        for location in locations {
+            if !seen.insert(location.as_str()) {
+                continue;
+            }
+            let row = statement
+                .query_row(params![path.as_str(), location.as_str()], judgment_row)
+                .optional()
+                .map_err(|error| failure(&error, doing))?;
+            if let Some(row) = row {
+                found.push(judgment_of_row(row)?);
+            }
+        }
+        Ok(found)
+    }
+
+    fn last_change_reason(
+        &self,
+        path: &Path,
+        location: &Pointer,
+    ) -> Result<Option<Reason>, Failure> {
+        let doing = "位置の最後の理由を読む";
+        self.connection
+            .query_row(
+                schema::LAST_CHANGE_REASON,
+                params![path.as_str(), location.as_str()],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map(|found| found.map(Reason::new))
+            .map_err(|error| failure(&error, doing))
+    }
+
+    fn operation_setting(
+        &self,
+        path: &Path,
+        hash: &ContentHash,
+    ) -> Result<Option<OperationRecord>, Failure> {
+        let doing = "内容にした操作を読む";
+        let id: Option<String> = self
+            .connection
+            .query_row(
+                schema::OPERATION_SETTING,
+                params![path.as_str(), hash.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| failure(&error, doing))?;
+        id.map(|id| self.find_operation(&id_from(&id)?)).transpose()
+    }
+
+    fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure> {
+        let doing = "Concrete の判定を読む";
+        let mut statement = self
+            .connection
+            .prepare(schema::JUDGMENTS_OF_CONCRETE)
+            .map_err(|error| failure(&error, doing))?;
+        let rows = statement
+            .query_map(params![concrete.as_str()], judgment_row)
+            .map_err(|error| failure(&error, doing))?;
+        let mut found = Vec::new();
+        for row in rows {
+            found.push(judgment_of_row(
+                row.map_err(|error| failure(&error, doing))?,
+            )?);
+        }
+        Ok(found)
     }
 
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {
@@ -730,24 +880,25 @@ impl RecordStore {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT location, op, before, after FROM changes \
+                "SELECT location, op, before, after, reason, fixed_judgment_id FROM changes \
                  WHERE operation_id = ?1 ORDER BY position",
             )
             .map_err(|error| failure(&error, doing))?;
         let rows = statement
             .query_map(params![id.as_str()], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                ))
+                Ok(ChangeRow {
+                    location: row.get(0)?,
+                    op: row.get(1)?,
+                    before: row.get(2)?,
+                    after: row.get(3)?,
+                    reason: row.get(4)?,
+                    fixed: row.get(5)?,
+                })
             })
             .map_err(|error| failure(&error, doing))?;
         let mut found = Vec::new();
         for row in rows {
-            let (location, op, before, after) = row.map_err(|error| failure(&error, doing))?;
-            found.push(change_from(&location, &op, before, after)?);
+            found.push(change_from(row.map_err(|error| failure(&error, doing))?)?);
         }
         Ok(found)
     }
@@ -764,36 +915,80 @@ impl RecordStore {
             )
             .map_err(|error| failure(&error, doing))?;
         let rows = statement
+            .query_map(params![id.as_str()], judgment_row)
+            .map_err(|error| failure(&error, doing))?;
+        let mut found = Vec::new();
+        for row in rows {
+            found.push(judgment_of_row(
+                row.map_err(|error| failure(&error, doing))?,
+            )?);
+        }
+        Ok(found)
+    }
+
+    /// 検証が、判定を受け取っていなかった変更点の組。並び順に引く。
+    fn unjudged_of(&self, id: &OperationId) -> Result<Vec<RulePair>, Failure> {
+        let doing = "判定を受け取っていない組を読む";
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT rule, location FROM unjudged_pairs WHERE operation_id = ?1 ORDER BY position",
+            )
+            .map_err(|error| failure(&error, doing))?;
+        let rows = statement
             .query_map(params![id.as_str()], |row| {
-                Ok((
-                    row.get::<_, u32>(0)?,
-                    row.get::<_, Vec<u8>>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, Vec<u8>>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?,
-                ))
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })
             .map_err(|error| failure(&error, doing))?;
         let mut found = Vec::new();
         for row in rows {
-            let (version, query, rule, path, location, value, verdict, judged_by, reason) =
-                row.map_err(|error| failure(&error, doing))?;
-            if version != IDENTITY_VERSION {
-                return Err(corrupt("judgments.version", &version.to_string()));
-            }
-            let target = JudgmentTarget::new(
-                hash_from_blob("judgments.query", &query)?,
-                &rule,
-                path_from(&path)?,
-                Pointer::new(&location).map_err(|_| corrupt("judgments.location", &location))?,
-                hash_from_blob("judgments.value", &value)?,
-            );
-            found.push(judgment_from(target, &verdict, &judged_by, &reason)?);
+            let (rule, location) = row.map_err(|error| failure(&error, doing))?;
+            let at = Pointer::new(&location)
+                .map_err(|_| corrupt("unjudged_pairs.location", &location))?;
+            found.push(RulePair::new(rule, at));
         }
         Ok(found)
     }
+}
+
+/// judgments の 1 行（対象の列と、判定の中身）。
+struct JudgmentRow {
+    version: u32,
+    query: Vec<u8>,
+    rule: String,
+    path: String,
+    location: String,
+    value: Vec<u8>,
+    verdict: String,
+    judged_by: String,
+    reason: String,
+}
+
+/// `version, query, rule, path, location, value, verdict, judged_by, reason` の順の行を読む。
+fn judgment_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JudgmentRow> {
+    Ok(JudgmentRow {
+        version: row.get(0)?,
+        query: row.get(1)?,
+        rule: row.get(2)?,
+        path: row.get(3)?,
+        location: row.get(4)?,
+        value: row.get(5)?,
+        verdict: row.get(6)?,
+        judged_by: row.get(7)?,
+        reason: row.get(8)?,
+    })
+}
+
+fn judgment_of_row(row: JudgmentRow) -> Result<Judgment, Failure> {
+    if row.version != IDENTITY_VERSION {
+        return Err(corrupt("judgments.version", &row.version.to_string()));
+    }
+    let target = JudgmentTarget::new(
+        hash_from_blob("judgments.query", &row.query)?,
+        &row.rule,
+        path_from(&row.path)?,
+        Pointer::new(&row.location).map_err(|_| corrupt("judgments.location", &row.location))?,
+        hash_from_blob("judgments.value", &row.value)?,
+    );
+    judgment_from(target, &row.verdict, &row.judged_by, &row.reason)
 }

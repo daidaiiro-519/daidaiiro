@@ -14,7 +14,7 @@ use semantic_agent_schema_application::{
     search_requested, semantic_validate, validate,
 };
 use semantic_agent_schema_domain::{
-    ContentHash, Failure, OperationId, Path, Pointer, ReceivedJudgment, Verdict,
+    ContentHash, Failure, OperationId, Path, Pointer, Reason, ReceivedJudgment, Verdict,
 };
 use serde_json::{Value, json};
 
@@ -33,6 +33,7 @@ fn path() -> Path {
 
 fn created(dir: &TestDir) -> Vec<Event> {
     create(
+        &dir.lock(),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -42,6 +43,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
         CreateInput {
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
+            reason: Reason::new("メモを作る"),
             next_commands: next_commands(),
         },
     )
@@ -81,7 +83,6 @@ fn judged(dir: &TestDir, hash: ContentHash, reason: &str) -> Result<Vec<Event>, 
                     reason: reason.to_owned(),
                 }],
             },
-            model: "test-model".to_owned(),
             next_commands: next_commands(),
         },
     )
@@ -232,7 +233,7 @@ fn 求めた組と合わない判定は_実物の記録にも保存されない(
 fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記録も変えない() {
     let dir = TestDir::new("read-flow-search");
     created(&dir);
-    let before = dir.records().list_operations(&[], None).unwrap().len();
+    let before = dir.records().list_operations(&[], &[], None).unwrap().len();
     let range = vec![path()];
     let prompt = search_requested(
         &dir.documents(),
@@ -283,7 +284,7 @@ fn 検索は_実物の文書と埋め込みのスキーマで通り_文書も記
         ),
         (
             "記録は増えない",
-            dir.records().list_operations(&[], None).unwrap().len() == before,
+            dir.records().list_operations(&[], &[], None).unwrap().len() == before,
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());

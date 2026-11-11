@@ -10,6 +10,7 @@ use semantic_agent_schema_adapters::outbound::documents::FsDocuments;
 use semantic_agent_schema_adapters::outbound::prompt_texts::MarkdownTexts;
 use semantic_agent_schema_adapters::outbound::recordstore::RecordStore;
 use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
+use semantic_agent_schema_adapters::outbound::write_lock::FileWriteLock;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -38,6 +39,11 @@ impl TestDir {
             .unwrap()
             .query_row("SELECT COUNT(*) FROM judgments", [], |row| row.get(0))
             .unwrap()
+    }
+
+    /// 書く操作のロック。ロックファイルは、この一時ディレクトリの中に置く。
+    pub fn lock(&self) -> FileWriteLock {
+        FileWriteLock::new(self.0.join("write.lock"))
     }
 
     pub fn schemas(&self) -> SchemaCheck {

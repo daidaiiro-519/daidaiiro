@@ -39,7 +39,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"\\u5b9a\\u4f8b\\u4f1a\\u8b70\"}"
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"\\u5b9a\\u4f8b\\u4f1a\\u8b70\"}",
+        "--reason",
+        "メモを作る"
       ],
       "exit": 1,
       "events": [
@@ -47,7 +49,7 @@
           "/event": "rejected",
           "/code": "record_unavailable",
           "/instruction": "記録のあるディレクトリの権限と空き容量を確かめて、同じコマンドをもう一度実行する",
-          "/next": "semantic-agent-schema create c.json --schemas schemas --json '<JSON ドキュメント>'"
+          "/next": "semantic-agent-schema create c.json --schemas schemas --json '<JSON ドキュメント>' --reason '<作成の理由>'"
         }
       ]
     },

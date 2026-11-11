@@ -49,6 +49,16 @@
           "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
           "rules": []
         }
+      },
+      "reason": {
+        "description": "operation の理由。値を変える operation（add ・ remove ・ replace ・ move ・ copy）が持つ",
+        "type": "string",
+        "minLength": 1,
+        "x-prompt": {
+          "meaning": "値を変える operation（add ・ remove ・ replace ・ move ・ copy）の理由。なぜこの位置を変えるか",
+          "when": "ドキュメントの更新を JSON Patch の operation で書くとき",
+          "rules": []
+        }
       }
     },
     "additionalProperties": false,
@@ -85,6 +95,26 @@
         "then": {
           "required": [
             "from"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "op": {
+              "enum": [
+                "add",
+                "remove",
+                "replace",
+                "move",
+                "copy"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "reason"
           ]
         }
       }

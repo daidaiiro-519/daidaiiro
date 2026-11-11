@@ -35,6 +35,7 @@ pub enum Command {
         path: Path,
         schemas: Vec<Path>,
         json: ValueSource,
+        reason: String,
     },
     SemanticCreate {
         path: Path,
@@ -113,10 +114,11 @@ enum Kind {
 }
 
 /// フラグの名前 ・ JSON のキー ・ 値の種類。
-const FLAGS: [(&str, &str, Kind); 12] = [
+const FLAGS: [(&str, &str, Kind); 13] = [
     ("schemas", "schemas", Kind::Repeat),
     ("schema", "schema", Kind::Text),
     ("json", "json", Kind::Text),
+    ("reason", "reason", Kind::Text),
     ("patch", "patch", Kind::Text),
     ("judgments", "judgments", Kind::Text),
     ("matches", "matches", Kind::Text),
@@ -417,6 +419,7 @@ fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
             path: first_path(args)?,
             schemas,
             json: ValueSource::of(&text(args, "json")),
+            reason: text(args, "reason"),
         },
         (true, "update") => Command::SemanticUpdate {
             path: first_path(args)?,

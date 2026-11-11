@@ -8,6 +8,7 @@ mod prompt_texts;
 mod records;
 mod schemas;
 mod validator;
+mod write_lock;
 
 pub use clock::Clock;
 pub use documents::Documents;
@@ -17,6 +18,7 @@ pub use prompt_texts::PromptTexts;
 pub use records::Records;
 pub use schemas::Schemas;
 pub use validator::Validator;
+pub use write_lock::WriteLock;
 
 #[cfg(test)]
 pub(crate) mod testing;

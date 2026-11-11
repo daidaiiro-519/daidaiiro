@@ -2,15 +2,20 @@
 //! 本物の実装との食い違いは、adapters の試験（代役を使わない試験）が見つける。
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, ErrorCode, Failure, Judgment, JudgmentId, JudgmentTarget, OperationId,
-    OperationRecord, Path, Pointer, PromptPair, SchemaDefinition, Timestamp, UnconfirmedIntent,
-    Validation, Violation, WriteIntent, ids, judgment_targets,
+    Concrete, ContentHash, Document, ErrorCode, Failure, Judgment, JudgmentId, JudgmentTarget,
+    OperationId, OperationKind, OperationRecord, Path, Pointer, PromptPair, Reason,
+    SchemaDefinition, Timestamp, UnconfirmedIntent, Validation, Violation, WriteIntent, ids,
+    judgment_targets,
 };
 use serde_json::{Value, json};
 
-use crate::ports::{Clock, Documents, Patched, Patcher, PromptTexts, Records, Schemas, Validator};
+use crate::ports::{
+    Clock, Documents, Patched, Patcher, PromptTexts, Records, Schemas, Validator, WriteLock,
+};
 use crate::{JudgmentRequest, UpdateRequest};
 
 fn injected(what: &str) -> Failure {
@@ -77,6 +82,100 @@ impl Documents for MemDocuments {
     }
 }
 
+/// 最初に読んだあと、`rival_from` 回目の読み取りから、別の書き手が書いた内容を返す Documents。
+/// 「最初に読んだあとに、別の書き手が先に書いた」状態を、1つの順に固定する。書き込みは `inner` へ届く。
+#[derive(Debug)]
+pub struct RacingDocuments {
+    pub inner: MemDocuments,
+    /// 別の書き手が書いた内容。
+    pub rival: Vec<u8>,
+    /// 何回目の読み取りから `rival` を返すか（0 から数える）。
+    pub rival_from: usize,
+    reads: AtomicUsize,
+}
+
+impl RacingDocuments {
+    pub fn new(inner: MemDocuments, rival: Vec<u8>, rival_from: usize) -> Self {
+        Self {
+            inner,
+            rival,
+            rival_from,
+            reads: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Documents for RacingDocuments {
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, Failure> {
+        let read = self.reads.fetch_add(1, Ordering::SeqCst);
+        if read >= self.rival_from {
+            return Ok(Some(self.rival.clone()));
+        }
+        self.inner.read(path)
+    }
+
+    fn write_temporary(&mut self, path: &Path, content: &[u8]) -> Result<(), Failure> {
+        self.inner.write_temporary(path, content)
+    }
+
+    fn sync_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.sync_temporary(path)
+    }
+
+    fn rename_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.rename_temporary(path)
+    }
+
+    fn remove_temporary(&mut self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove_temporary(path)
+    }
+}
+
+/// ロックの取得と解放を、起きた順に残す WriteLock の代役。
+#[derive(Debug, Default)]
+pub struct MemLock {
+    pub events: Arc<Mutex<Vec<&'static str>>>,
+}
+
+/// 落とすと、解放を残すガード。
+#[derive(Debug)]
+pub struct MemGuard {
+    events: Arc<Mutex<Vec<&'static str>>>,
+}
+
+impl Drop for MemGuard {
+    fn drop(&mut self) {
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push("released");
+    }
+}
+
+impl WriteLock for MemLock {
+    type Guard = MemGuard;
+
+    fn acquire(&self) -> Result<Self::Guard, Failure> {
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push("acquired");
+        Ok(MemGuard {
+            events: Arc::clone(&self.events),
+        })
+    }
+}
+
+impl MemLock {
+    /// 取得と解放の並び。
+    pub fn sequence(&self) -> Vec<&'static str> {
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
 /// 記録の 1 行ぶん。
 #[derive(Debug, Clone)]
 pub struct Entry {
@@ -89,7 +188,6 @@ pub struct Entry {
 #[derive(Debug, Clone)]
 pub struct ValidationRow {
     pub validation: Validation,
-    pub model: String,
     pub at: Timestamp,
 }
 
@@ -100,6 +198,8 @@ pub struct MemRecords {
     pub entries: Vec<Entry>,
     pub validations: Vec<ValidationRow>,
     pub judgments: Vec<Judgment>,
+    /// 判定した時点の内容。ハッシュごとに 1 件。
+    pub contents: BTreeMap<String, Vec<u8>>,
     pub order: Vec<OperationId>,
     pub fail_confirmation: bool,
     /// 払い出した通し番号の最後。
@@ -158,7 +258,7 @@ impl Records for MemRecords {
         &mut self,
         validation: &Validation,
         judgments: &[Judgment],
-        model: &str,
+        document: &Document,
         at: Timestamp,
     ) -> Result<(), Failure> {
         let missing: Vec<String> = validation
@@ -179,9 +279,11 @@ impl Records for MemRecords {
         }
         self.remember(validation.id());
         self.judgments.extend_from_slice(judgments);
+        self.contents
+            .entry(document.hash().as_str().to_owned())
+            .or_insert_with(|| document.content().to_vec());
         self.validations.push(ValidationRow {
             validation: validation.clone(),
-            model: model.to_owned(),
             at,
         });
         Ok(())
@@ -203,6 +305,7 @@ impl Records for MemRecords {
                 kind: entry.intent.kind,
                 path: entry.intent.path.clone(),
                 schema_id: entry.intent.schema_id.clone(),
+                concrete_hash: entry.intent.concrete_hash.clone(),
                 document_hash: entry.intent.content_hash.clone(),
                 at: entry.at,
                 intent_hash: Some(entry.intent.content_hash.clone()),
@@ -210,6 +313,7 @@ impl Records for MemRecords {
                 changes: entry.intent.changes.clone(),
                 violations: Vec::new(),
                 judgments: Vec::new(),
+                unjudged: Vec::new(),
             });
         }
         let row = self
@@ -230,6 +334,7 @@ impl Records for MemRecords {
             kind: validation.kind(),
             path: validation.path().clone(),
             schema_id: validation.schema_id().to_owned(),
+            concrete_hash: validation.concrete_hash().clone(),
             document_hash: validation.document_hash().clone(),
             at: row.at,
             intent_hash: None,
@@ -241,23 +346,106 @@ impl Records for MemRecords {
                 .iter()
                 .filter_map(|judgment_id| self.judgment_by_id(judgment_id).cloned())
                 .collect(),
+            unjudged: validation.unjudged_pairs().to_vec(),
         })
     }
 
     fn list_operations(
         &self,
         paths: &[Path],
+        locations: &[Pointer],
         limit: Option<usize>,
     ) -> Result<Vec<OperationRecord>, Failure> {
         let newest_first = self.order.iter().rev();
         let mut found = Vec::new();
         for id in newest_first {
             let operation = self.find_operation(id)?;
-            if paths.is_empty() || paths.contains(&operation.path) {
+            let on_path = paths.is_empty() || paths.contains(&operation.path);
+            let at_location = locations.is_empty()
+                || operation
+                    .changes
+                    .iter()
+                    .any(|change| locations.contains(change.instance_location()));
+            if on_path && at_location {
                 found.push(operation);
             }
         }
         found.truncate(limit.unwrap_or(usize::MAX));
+        Ok(found)
+    }
+
+    fn latest_judgments(
+        &self,
+        path: &Path,
+        locations: &[Pointer],
+    ) -> Result<Vec<Judgment>, Failure> {
+        let mut latest: Vec<Judgment> = Vec::new();
+        for judgment in self.judgments.iter().rev() {
+            let target = judgment.target();
+            let wanted = target.path() == path && locations.contains(target.instance_location());
+            let seen = latest
+                .iter()
+                .any(|kept| kept.target().instance_location() == target.instance_location());
+            if wanted && !seen {
+                latest.push(judgment.clone());
+            }
+        }
+        Ok(latest)
+    }
+
+    fn last_change_reason(
+        &self,
+        path: &Path,
+        location: &Pointer,
+    ) -> Result<Option<Reason>, Failure> {
+        Ok(self
+            .entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.confirmed_at.is_some() && &entry.intent.path == path)
+            .find_map(|entry| {
+                entry
+                    .intent
+                    .changes
+                    .iter()
+                    .rev()
+                    .find(|change| change.instance_location() == location)
+                    .map(|change| change.reason().clone())
+            }))
+    }
+
+    fn operation_setting(
+        &self,
+        path: &Path,
+        hash: &ContentHash,
+    ) -> Result<Option<OperationRecord>, Failure> {
+        let setting = self.entries.iter().rev().find(|entry| {
+            entry.confirmed_at.is_some()
+                && &entry.intent.path == path
+                && &entry.intent.content_hash == hash
+                && matches!(
+                    entry.intent.kind,
+                    OperationKind::Create | OperationKind::Update
+                )
+        });
+        setting
+            .map(|entry| self.find_operation(&entry.intent.id))
+            .transpose()
+    }
+
+    fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure> {
+        let mut found: Vec<Judgment> = Vec::new();
+        for row in &self.validations {
+            if row.validation.concrete_hash() != concrete {
+                continue;
+            }
+            for id in row.validation.judgments() {
+                let judgment = self.judgment_by_id(id);
+                if let Some(judgment) = judgment.filter(|j| !found.contains(j)) {
+                    found.push(judgment.clone());
+                }
+            }
+        }
         Ok(found)
     }
 
@@ -420,6 +608,7 @@ pub struct World {
     pub patcher: StubPatcher,
     pub records: MemRecords,
     pub clock: FixedClock,
+    pub lock: MemLock,
 }
 
 impl World {
@@ -452,6 +641,7 @@ impl World {
             patcher: StubPatcher(Err(injected("patch を決めていない"))),
             records: MemRecords::default(),
             clock: FixedClock(Timestamp(1_700_000_000)),
+            lock: MemLock::default(),
         }
     }
 }

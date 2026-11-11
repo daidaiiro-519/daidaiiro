@@ -1,10 +1,10 @@
-//! 記録の SQL。最初の版（`PRAGMA user_version = 1`）。移行は持たない。
+//! 記録の SQL。版 2（`PRAGMA user_version = 2`）。移行は持たない。版が違う記録は読めず、records.sqlite を消して作り直す。
 
 /// この実装が作る・読む記録の版。
-pub(super) const USER_VERSION: i64 = 1;
+pub(super) const USER_VERSION: i64 = 2;
 
 /// 追記専用にする表。どの表にも、更新と削除を拒否する trigger を張る。
-pub(super) const TABLES: [&str; 8] = [
+pub(super) const TABLES: [&str; 10] = [
     "sequences",
     "operations",
     "intents",
@@ -13,6 +13,8 @@ pub(super) const TABLES: [&str; 8] = [
     "judgments",
     "operation_judgments",
     "validations",
+    "contents",
+    "unjudged_pairs",
 ];
 
 /// 表と索引。件数の多い judgments と operation_judgments のハッシュは、32 バイトの BLOB で持つ。
@@ -25,9 +27,12 @@ CREATE TABLE operations (
     kind          TEXT NOT NULL,
     path          TEXT NOT NULL,
     schema_id     TEXT NOT NULL,
+    concrete_hash TEXT NOT NULL,
     document_hash TEXT NOT NULL,
     at            INTEGER NOT NULL
 );
+CREATE INDEX operations_by_path_hash ON operations (path, document_hash);
+CREATE INDEX operations_by_concrete ON operations (concrete_hash);
 CREATE TABLE intents (
     operation_id TEXT PRIMARY KEY REFERENCES operations(id),
     content_hash TEXT NOT NULL,
@@ -44,6 +49,8 @@ CREATE TABLE changes (
     op           TEXT NOT NULL,
     before       TEXT,
     after        TEXT,
+    reason       TEXT NOT NULL,
+    fixed_judgment_id BLOB,
     PRIMARY KEY (operation_id, position)
 );
 CREATE TABLE judgments (
@@ -58,10 +65,10 @@ CREATE TABLE judgments (
     verdict    TEXT NOT NULL,
     judged_by  TEXT NOT NULL,
     reason     TEXT NOT NULL,
-    model      TEXT NOT NULL,
     at         INTEGER NOT NULL
 );
 CREATE INDEX judgments_by_subject ON judgments (query, path, location, value, version);
+CREATE INDEX judgments_by_location ON judgments (path, location);
 CREATE TABLE operation_judgments (
     operation_id TEXT NOT NULL REFERENCES operations(id),
     position     INTEGER NOT NULL,
@@ -72,9 +79,20 @@ CREATE TABLE validations (
     operation_id TEXT PRIMARY KEY REFERENCES operations(id),
     violations   TEXT NOT NULL
 );
+CREATE TABLE contents (
+    hash    BLOB PRIMARY KEY,
+    content BLOB NOT NULL
+);
+CREATE TABLE unjudged_pairs (
+    operation_id TEXT NOT NULL REFERENCES operations(id),
+    position     INTEGER NOT NULL,
+    rule         TEXT NOT NULL,
+    location     TEXT NOT NULL,
+    PRIMARY KEY (operation_id, position)
+);
 ";
 
-/// 最初の版の全文（表 ・ 索引 ・ trigger）。
+/// 版 2 の全文（表 ・ 索引 ・ trigger）。
 pub(super) fn creation_sql() -> String {
     let mut sql = String::from(TABLE_SQL);
     for table in TABLES {
@@ -92,21 +110,51 @@ pub(super) fn creation_sql() -> String {
 /// 通し番号を払い出す。行を 1 つ追記し、その rowid（それまでの最大 + 1）が番号になる。行は消さないので、番号は戻らない。
 pub(super) const INSERT_SEQUENCE: &str = "INSERT INTO sequences DEFAULT VALUES";
 
-pub(super) const INSERT_OPERATION: &str = "INSERT INTO operations (id, kind, path, schema_id, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
-pub(super) const INSERT_OPERATION_IF_ABSENT: &str = "INSERT OR IGNORE INTO operations (id, kind, path, schema_id, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+pub(super) const INSERT_OPERATION: &str = "INSERT INTO operations (id, kind, path, schema_id, concrete_hash, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+pub(super) const INSERT_OPERATION_IF_ABSENT: &str = "INSERT OR IGNORE INTO operations (id, kind, path, schema_id, concrete_hash, document_hash, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
 pub(super) const INSERT_INTENT: &str =
     "INSERT INTO intents (operation_id, content_hash, at) VALUES (?1, ?2, ?3)";
 pub(super) const INSERT_CONFIRMATION: &str =
     "INSERT INTO confirmations (operation_id, at) VALUES (?1, ?2)";
 pub(super) const INSERT_CHANGE: &str = "INSERT INTO changes \
-    (operation_id, position, location, op, before, after) VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+    (operation_id, position, location, op, before, after, reason, fixed_judgment_id) \
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
 pub(super) const INSERT_JUDGMENT: &str = "INSERT INTO judgments \
-    (id, version, query, rule, path, location, value, verdict, judged_by, reason, model, at) \
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
+    (id, version, query, rule, path, location, value, verdict, judged_by, reason, at) \
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
 pub(super) const INSERT_REFERENCE: &str =
     "INSERT INTO operation_judgments (operation_id, position, judgment_id) VALUES (?1, ?2, ?3)";
 pub(super) const INSERT_VALIDATION: &str =
     "INSERT INTO validations (operation_id, violations) VALUES (?1, ?2)";
+/// 判定した時点の内容は、同じハッシュが無いときだけ足す。
+pub(super) const INSERT_CONTENT_IF_ABSENT: &str =
+    "INSERT OR IGNORE INTO contents (hash, content) VALUES (?1, ?2)";
+pub(super) const INSERT_UNJUDGED: &str =
+    "INSERT INTO unjudged_pairs (operation_id, position, rule, location) VALUES (?1, ?2, ?3, ?4)";
+
+/// path の位置ごとの最新の判定。位置の索引（judgments_by_location）で引き、位置ごとに seq が最後の 1 行を返す。
+pub(super) const LATEST_JUDGMENT_AT: &str = "SELECT version, query, rule, path, location, value, verdict, judged_by, reason \
+    FROM judgments WHERE path = ?1 AND location = ?2 ORDER BY seq DESC LIMIT 1";
+
+/// path の位置の最後の change の理由。確定した操作の change だけを、操作を追記した順の新しいほうから引く。
+pub(super) const LAST_CHANGE_REASON: &str = "SELECT c.reason FROM changes c \
+    JOIN operations o ON o.id = c.operation_id \
+    WHERE o.path = ?1 AND c.location = ?2 \
+      AND EXISTS (SELECT 1 FROM confirmations f WHERE f.operation_id = o.id) \
+    ORDER BY o.rowid DESC, c.position DESC LIMIT 1";
+
+/// path の内容を、そのハッシュにした最後の操作（作成か更新で、確定したもの）。
+pub(super) const OPERATION_SETTING: &str = "SELECT o.id FROM operations o \
+    WHERE o.path = ?1 AND o.document_hash = ?2 AND o.kind IN ('create', 'update') \
+      AND EXISTS (SELECT 1 FROM confirmations f WHERE f.operation_id = o.id) \
+    ORDER BY o.rowid DESC LIMIT 1";
+
+/// Concrete のハッシュの操作が参照した判定（同じ判定は 1 件）。判定の追記の順に返す。
+pub(super) const JUDGMENTS_OF_CONCRETE: &str = "SELECT j.version, j.query, j.rule, j.path, j.location, j.value, j.verdict, j.judged_by, j.reason \
+    FROM judgments j WHERE j.id IN ( \
+        SELECT r.judgment_id FROM operation_judgments r \
+        JOIN operations o ON o.id = r.operation_id WHERE o.concrete_hash = ?1) \
+    GROUP BY j.id ORDER BY MIN(j.seq)";
 
 /// 判定を対象で引く。対象の列の索引（judgments_by_subject）で引き、後に追記したものを使う。
 pub(super) const FIND_JUDGMENT: &str = "SELECT rule, verdict, judged_by, reason FROM judgments \

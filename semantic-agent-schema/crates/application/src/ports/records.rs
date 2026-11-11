@@ -1,6 +1,6 @@
 use semantic_agent_schema_domain::{
-    Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path, Timestamp,
-    UnconfirmedIntent, Validation, WriteIntent,
+    ContentHash, Document, Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path,
+    Pointer, Reason, Timestamp, UnconfirmedIntent, Validation, WriteIntent,
 };
 
 /// 操作の記録。追記だけで、既存の行を書き換えも消しもしない。
@@ -18,14 +18,15 @@ pub trait Records {
     fn write_confirmation(&mut self, id: &OperationId, at: Timestamp) -> Result<(), Failure>;
 
     /// 検証と、今回新しく受け取った判定を、1つのトランザクションで追記する。
-    /// `judgments` は今回新しく受け取った判定だけで、それだけを判定の行として足す。`model` はそれを判定したモデルの名前。
+    /// `judgments` は今回新しく受け取った判定だけで、それだけを判定の行として足す。
+    /// `document` は判定した時点の内容で、同じハッシュの内容が記録に無いときだけ足す。
     /// 検証が参照する判定のうち `judgments` に無いものは、記録に既に在る判定でなければならない。
     /// 無ければ `response_mismatch` で、何も書かない。参照の表には、新しい判定と既存の判定の両方を書く。
     fn append_validation(
         &mut self,
         validation: &Validation,
         judgments: &[Judgment],
-        model: &str,
+        document: &Document,
         at: Timestamp,
     ) -> Result<(), Failure>;
 
@@ -52,12 +53,39 @@ pub trait Records {
     fn find_operation(&self, id: &OperationId) -> Result<OperationRecord, Failure>;
 
     /// 操作を新しい順に返す。`paths` が空ならすべての path、空でなければその path の操作だけ。
+    /// `locations` が空なら位置で絞らない。空でなければ、その位置の change を持つ操作だけ。
     /// `limit` が `None` なら件数を絞らない。
     fn list_operations(
         &self,
         paths: &[Path],
+        locations: &[Pointer],
         limit: Option<usize>,
     ) -> Result<Vec<OperationRecord>, Failure>;
+
+    /// `path` の `locations` ごとの、最新の判定を返す。位置に判定が無ければ、その位置は返さない。
+    /// 同じ位置に rule や内容の違う判定が複数在るときも、最後に追記した 1 件だけを位置ごとに返す。
+    fn latest_judgments(
+        &self,
+        path: &Path,
+        locations: &[Pointer],
+    ) -> Result<Vec<Judgment>, Failure>;
+
+    /// `path` の `location` の、最後の change の理由。確定した操作の change だけを数える。無ければ `None`。
+    fn last_change_reason(
+        &self,
+        path: &Path,
+        location: &Pointer,
+    ) -> Result<Option<Reason>, Failure>;
+
+    /// `path` の内容を `hash` にした、最後の操作（作成か更新で、確定したもの）。無ければ `None`。
+    fn operation_setting(
+        &self,
+        path: &Path,
+        hash: &ContentHash,
+    ) -> Result<Option<OperationRecord>, Failure>;
+
+    /// Concrete のハッシュが `concrete` の操作が参照した判定を、重ねずに返す。
+    fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure>;
 
     /// 確定のない意図の一覧を、書いた順に返す。
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure>;

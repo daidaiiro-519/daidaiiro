@@ -2,11 +2,13 @@
 //! 検査の関数は、問題の一覧を返す。試験の本体は `assert_eq!(問題の一覧, 空)` の形にする。
 
 use semantic_agent_schema_domain::{
-    Change, ContentHash, ErrorCode, Failure, JudgedBy, Judgment, OperationId, Path, Pointer,
-    Timestamp, Verdict,
+    Change, ChangeOp, ContentHash, ErrorCode, Failure, JudgedBy, Judgment, OperationId, Path,
+    Pointer, Reason, Timestamp, Verdict,
 };
 
-use crate::ports::testing::{MEMO, Stage, World, material, memo, title_target, unmet};
+use crate::ports::testing::{
+    MEMO, RacingDocuments, Stage, World, material, memo, title_target, unmet,
+};
 use crate::ports::{Patched, Records};
 use crate::{
     CreateInput, Event, NextCommands, UpdateInput, create, generation_requested,
@@ -28,12 +30,14 @@ fn create_input(content: Vec<u8>) -> CreateInput {
     CreateInput {
         path: path(),
         content,
+        reason: Reason::new("メモを作る"),
         next_commands: next_commands(),
     }
 }
 
 fn run_create(world: &mut World, input: CreateInput) -> Result<Vec<Event>, Failure> {
     create(
+        &world.lock,
         &mut world.documents,
         &world.validator,
         &world.schemas,
@@ -44,10 +48,9 @@ fn run_create(world: &mut World, input: CreateInput) -> Result<Vec<Event>, Failu
     )
 }
 
-fn update_input(expected: &[u8]) -> UpdateInput {
+fn update_input() -> UpdateInput {
     UpdateInput {
         path: path(),
-        expected: ContentHash::of(expected),
         patch: "[]".to_owned(),
         next_commands: next_commands(),
     }
@@ -55,6 +58,7 @@ fn update_input(expected: &[u8]) -> UpdateInput {
 
 fn run_update(world: &mut World, input: UpdateInput) -> Result<Vec<Event>, Failure> {
     update(
+        &world.lock,
         &mut world.documents,
         &world.validator,
         &world.schemas,
@@ -71,6 +75,7 @@ fn title_change() -> Change {
         Pointer::new("/title").unwrap(),
         "\"定例会議\"".to_owned(),
         "\"週次会議\"".to_owned(),
+        Reason::new("題名を週次にする"),
     )
 }
 
@@ -386,7 +391,7 @@ fn 確定の行の前に失敗すると_文書は完全な内容で在り_意図
 fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確定として残る() {
     let mut world = world_with_document();
     world.documents.fail_at = Some(Stage::BeforeRename);
-    let result = run_update(&mut world, update_input(&memo("定例会議")));
+    let result = run_update(&mut world, update_input());
     let problems = unmet(&[
         ("失敗を返す", result.is_err()),
         (
@@ -410,7 +415,7 @@ fn 更新の途中で失敗しても_元の文書は変わらず_意図が未確
 #[test]
 fn 更新に成功すると_差分を当てた内容になり_変更の1件が位置ごとに記録される() {
     let mut world = world_with_document();
-    let events = run_update(&mut world, update_input(&memo("定例会議"))).unwrap();
+    let events = run_update(&mut world, update_input()).unwrap();
     let entry = operation(&world, "update:1");
     let updated = events.first().map(Event::to_json);
     let problems = unmet(&[
@@ -439,19 +444,111 @@ fn 更新に成功すると_差分を当てた内容になり_変更の1件が�
     assert_eq!(problems, Vec::<String>::new());
 }
 
+/// 最初に読んだあと、`rival_from` 回目の読み取りから別の書き手の内容が見える世界で、更新を実行する。
+fn update_while_racing(
+    world: &mut World,
+    rival_from: usize,
+) -> (Result<Vec<Event>, Failure>, RacingDocuments) {
+    let mut racing = RacingDocuments::new(
+        std::mem::take(&mut world.documents),
+        memo("別の書き手の題名"),
+        rival_from,
+    );
+    let result = update(
+        &world.lock,
+        &mut racing,
+        &world.validator,
+        &world.schemas,
+        &world.texts,
+        &world.patcher,
+        &mut world.records,
+        &world.clock,
+        update_input(),
+    );
+    (result, racing)
+}
+
 #[test]
-fn 呼び出し側のハッシュが現在と違えば_hash_mismatch_で_文書は変わらない() {
+fn 最初に読んだあとで別の書き手が書いていれば_意図を書く前に_hash_mismatch_で断る() {
     let mut world = world_with_document();
-    let failure = run_update(&mut world, update_input(&memo("別の内容"))).unwrap_err();
+    let (result, racing) = update_while_racing(&mut world, 1);
+    let failure = result.unwrap_err();
     let problems = unmet(&[
         (
             "code が hash_mismatch",
             failure.code() == ErrorCode::HashMismatch,
         ),
         (
-            "文書は変わらない",
-            file(&world, "memo.json") == Some(memo("定例会議")),
+            "文書は書かれない",
+            racing.inner.files.get("memo.json") == Some(&memo("定例会議")),
         ),
+        (
+            "一時ファイルは残らない",
+            racing.inner.temporaries.is_empty(),
+        ),
+        (
+            "断った要求は記録に残らない",
+            world.records.entries.is_empty(),
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 意図を書いたあとに別の書き手が書いていれば_書く直前の確かめで断り_確定を書かない() {
+    let mut world = world_with_document();
+    let (result, racing) = update_while_racing(&mut world, 2);
+    let failure = result.unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が hash_mismatch",
+            failure.code() == ErrorCode::HashMismatch,
+        ),
+        (
+            "文書は書かれない",
+            racing.inner.files.get("memo.json") == Some(&memo("定例会議")),
+        ),
+        (
+            "一時ファイルは残らない",
+            racing.inner.temporaries.is_empty(),
+        ),
+        (
+            "意図は残るが確定は無い",
+            operation(&world, "update:1").is_some_and(|e| e.confirmed_at.is_none()),
+        ),
+        (
+            "確定の無い意図は読むときに知らせる",
+            unconfirmed_intent_failures(&world.records).unwrap().len() == 1,
+        ),
+    ]);
+    assert_eq!(problems, Vec::<String>::new());
+}
+
+#[test]
+fn 書く直前に作成先へ別の書き手が書いていれば_file_exists_で断り_記録に残さない() {
+    let mut world = World::new();
+    let mut racing = RacingDocuments::new(
+        std::mem::take(&mut world.documents),
+        memo("別の書き手の題名"),
+        1,
+    );
+    let failure = create(
+        &world.lock,
+        &mut racing,
+        &world.validator,
+        &world.schemas,
+        &world.texts,
+        &mut world.records,
+        &world.clock,
+        create_input(memo("定例会議")),
+    )
+    .unwrap_err();
+    let problems = unmet(&[
+        (
+            "code が file_exists",
+            failure.code() == ErrorCode::FileExists,
+        ),
+        ("文書は書かれない", racing.inner.files.is_empty()),
         ("記録は空", world.records.entries.is_empty()),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -460,7 +557,7 @@ fn 呼び出し側のハッシュが現在と違えば_hash_mismatch_で_文書�
 #[test]
 fn 対象の文書が無ければ_file_not_found() {
     let mut world = World::new();
-    let failure = run_update(&mut world, update_input(&memo("定例会議"))).unwrap_err();
+    let failure = run_update(&mut world, update_input()).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::FileNotFound);
 }
 
@@ -473,7 +570,7 @@ fn 差分が当てられなければ_patch_not_applicable_で_文書は変わら
         "/x が無い".to_owned(),
         "path を直す",
     ));
-    let failure = run_update(&mut world, update_input(&memo("定例会議"))).unwrap_err();
+    let failure = run_update(&mut world, update_input()).unwrap_err();
     let problems = unmet(&[
         (
             "code が patch_not_applicable",
@@ -486,6 +583,126 @@ fn 差分が当てられなければ_patch_not_applicable_で_文書は変わら
         ("記録は空", world.records.entries.is_empty()),
     ]);
     assert_eq!(problems, Vec::<String>::new());
+}
+
+// ---- ロック ----
+
+#[test]
+fn 書く操作は_ロックを1回取り_書き終えたあとに放す() {
+    let mut world = World::new();
+    run_create(&mut world, create_input(memo("定例会議"))).unwrap();
+    assert_eq!(world.lock.sequence(), vec!["acquired", "released"]);
+}
+
+#[test]
+fn 書く前に断った操作は_ロックを取らない() {
+    let mut world = World::new();
+    world.validator.violations = vec![semantic_agent_schema_domain::Violation::new(
+        Pointer::new("/title").unwrap(),
+        format!("{MEMO}#/properties/title/minLength"),
+        "minLength: got 0, want 1".to_owned(),
+    )];
+    run_create(&mut world, create_input(memo(""))).unwrap_err();
+    assert_eq!(world.lock.sequence(), Vec::<&str>::new());
+}
+
+#[test]
+fn 書く途中で失敗しても_ロックは放される() {
+    let mut world = World::new();
+    world.documents.fail_at = Some(Stage::BeforeRename);
+    run_create(&mut world, create_input(memo("定例会議"))).unwrap_err();
+    assert_eq!(world.lock.sequence(), vec!["acquired", "released"]);
+}
+
+// ---- 変更と理由 ----
+
+#[test]
+fn 作成は_ルートを含むすべての位置を_add_の_change_として_作成の理由つきで記録する() {
+    let mut world = World::new();
+    run_create(&mut world, create_input(memo("定例会議"))).unwrap();
+    let changes = operation(&world, "create:1")
+        .map(|entry| entry.intent.changes)
+        .unwrap_or_default();
+    let rows: Vec<(&str, ChangeOp, &str)> = changes
+        .iter()
+        .map(|change| {
+            (
+                change.instance_location().as_str(),
+                change.op(),
+                change.reason().as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("", ChangeOp::Add, "メモを作る"),
+            ("/$schema", ChangeOp::Add, "メモを作る"),
+            ("/title", ChangeOp::Add, "メモを作る"),
+        ]
+    );
+}
+
+#[test]
+fn 更新は_差分の理由を_その操作の_change_に付けて記録する() {
+    let mut world = world_with_document();
+    run_update(&mut world, update_input()).unwrap();
+    let reasons: Vec<String> = operation(&world, "update:1")
+        .map(|entry| entry.intent.changes)
+        .unwrap_or_default()
+        .iter()
+        .map(|change| change.reason().as_str().to_owned())
+        .collect();
+    assert_eq!(reasons, vec!["題名を週次にする".to_owned()]);
+}
+
+/// 定例会議の題名についての判定を、記録に追記する。
+fn record_title_judgment(world: &mut World, verdict: Verdict, reason: &str) -> Judgment {
+    let judgment = Judgment::new(
+        title_target(&memo("定例会議")),
+        verdict,
+        JudgedBy::Ai,
+        reason,
+    )
+    .unwrap();
+    world.records.judgments.push(judgment.clone());
+    judgment
+}
+
+fn fixed_of_update(world: &World) -> Vec<Option<String>> {
+    operation(world, "update:1")
+        .map(|entry| entry.intent.changes)
+        .unwrap_or_default()
+        .iter()
+        .map(|change| change.fixed().map(ToString::to_string))
+        .collect()
+}
+
+#[test]
+fn 変えた位置の最新の判定が_violated_なら_更新の_change_はその判定と結び付く() {
+    let mut world = world_with_document();
+    let violated = record_title_judgment(&mut world, Verdict::Violated, "長すぎる");
+    run_update(&mut world, update_input()).unwrap();
+    assert_eq!(
+        fixed_of_update(&world),
+        vec![Some(violated.id().to_string())]
+    );
+}
+
+#[test]
+fn 変えた位置に_violated_があっても_その後の判定が_verified_なら_結び付かない() {
+    let mut world = world_with_document();
+    record_title_judgment(&mut world, Verdict::Violated, "長すぎる");
+    record_title_judgment(&mut world, Verdict::Verified, "直った");
+    run_update(&mut world, update_input()).unwrap();
+    assert_eq!(fixed_of_update(&world), vec![None]);
+}
+
+#[test]
+fn 変えた位置に判定が無ければ_結び付かない() {
+    let mut world = world_with_document();
+    run_update(&mut world, update_input()).unwrap();
+    assert_eq!(fixed_of_update(&world), vec![None]);
 }
 
 // ---- prompt ----

@@ -1,14 +1,14 @@
 //! ユースケース create（作成）。
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, OperationId, OperationKind, Path, Write,
+    ContentHash, Document, ErrorCode, Failure, OperationId, OperationKind, Path, Reason, Write,
     WriteIntent, convention,
 };
 
 use crate::events::event::{Event, WriteResult};
 use crate::events::next_commands::NextCommands;
 use crate::events::prompt::schema_id_of;
-use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
+use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator, WriteLock};
 use crate::use_cases::assess::{assess, judgment_event};
 use crate::use_cases::commit::{commit, violations_failure};
 
@@ -19,6 +19,8 @@ pub struct CreateInput {
     pub path: Path,
     /// 書く内容。`$schema` が従う具体スキーマを指す。
     pub content: Vec<u8>,
+    /// 作成の理由。すべての位置の change に付く。
+    pub reason: Reason,
     pub next_commands: NextCommands,
 }
 
@@ -39,9 +41,24 @@ pub(crate) fn operation_id(kind: OperationKind, sequence: u64) -> Result<Operati
 ///
 /// 事前：作成先の path と、従う具体スキーマ（`$schema`）が決まっている。
 /// 成功：path に文書が在る。ハッシュは内容から決まる。機械的な検証を通っている。作法を確かめた Write で書く。
-/// 記録に意図と確定が残る。判定を求める組があれば、判定の prompt を持つイベントも返す。
-/// 失敗：path に文書は作られない。通し番号も使わない。path に文書が在れば `file_exists`、検証に通らなければ `schema_violation`。
-pub fn create<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
+/// 記録に意図と確定が残り、ルートを含むすべての位置が、作成の理由つきの add の change として残る。
+/// 判定を求める組があれば、判定の prompt を持つイベントも返す。
+/// 失敗：path に文書は作られない。通し番号も使わない。path に文書が在れば `file_exists`（書く直前にも確かめる）、
+/// 検証に通らなければ `schema_violation`。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "port を generics の引数で受ける規則のため、port が増えると引数が増える"
+)]
+pub fn create<
+    L: WriteLock,
+    D: Documents,
+    V: Validator,
+    S: Schemas,
+    T: PromptTexts,
+    R: Records,
+    C: Clock,
+>(
+    lock: &L,
     documents: &mut D,
     validator: &V,
     schemas: &S,
@@ -66,8 +83,9 @@ pub fn create<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
     let request = judgment_event(texts, &document, &assessment, &input.next_commands)?;
+    let changes = document.creation_changes(&input.reason)?;
     let conformance = convention::check(document, &[])?;
-    // まだ無いファイルの内容として、空の内容のハッシュを期待値にする。
+    // まだ無いファイルの内容として、空の内容のハッシュを期待値にする（作成は、ファイルが無いことを確かめる）。
     let write = Write::new(conformance, ContentHash::of(&[]));
     // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。
     let sequence = records.next_sequence()?;
@@ -77,10 +95,11 @@ pub fn create<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records
         kind: OperationKind::Create,
         path: input.path.clone(),
         schema_id: schema_id.clone(),
+        concrete_hash: assessment.concrete_hash.clone(),
         content_hash: write.document().hash().clone(),
-        changes: Vec::new(),
+        changes,
     };
-    commit(documents, records, clock, &intent, &write)?;
+    commit(lock, documents, records, clock, &intent, &write)?;
     let mut events = vec![Event::Created(WriteResult {
         sequence,
         path: input.path.clone(),

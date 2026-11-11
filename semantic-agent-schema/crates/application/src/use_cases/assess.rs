@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use semantic_agent_schema_domain::{
-    Concrete, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict, Violation,
-    convention, judgment_targets, require_coverage,
+    Concrete, ContentHash, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict,
+    Violation, convention, judgment_targets, require_coverage,
 };
 
 use crate::events::event::{Event, VerdictCounts};
@@ -28,6 +28,9 @@ pub fn machine_violations<V: Validator>(
 /// 網羅の状況。
 pub(crate) struct Assessment {
     pub counts: VerdictCounts,
+    /// 文書が従うスキーマのハッシュ。Concrete なら Concrete のハッシュ（参照先の定義を含む）、
+    /// rule を持たないスキーマなら、そのスキーマの内容のハッシュ。
+    pub concrete_hash: ContentHash,
     /// 判定が無い組。判定を求める組である。
     pub unjudged: Vec<RulePair>,
     pub subschemas: Vec<PromptSubschema>,
@@ -53,6 +56,7 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     let subschemas = loaded.subschemas();
     if !Concrete::judges_documents(loaded.root()) {
         return Ok(Assessment {
+            concrete_hash: ContentHash::of(loaded.root().to_string().as_bytes()),
             counts: VerdictCounts {
                 verified: 0,
                 violated: 0,
@@ -82,6 +86,7 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
             .count() as u64
     };
     Ok(Assessment {
+        concrete_hash: concrete.digest().clone(),
         counts: VerdictCounts {
             verified: counted(Verdict::Verified),
             violated: counted(Verdict::Violated),

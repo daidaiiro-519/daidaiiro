@@ -19,14 +19,16 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}"
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
       ],
       "exit": 1,
       "events": [
         {
           "/event": "rejected",
           "/code": "path_outside",
-          "/next": "semantic-agent-schema create <working tree の中の path> --schemas schemas --json '<JSON ドキュメント>'"
+          "/next": "semantic-agent-schema create <working tree の中の path> --schemas schemas --json '<JSON ドキュメント>' --reason '<作成の理由>'"
         }
       ]
     }

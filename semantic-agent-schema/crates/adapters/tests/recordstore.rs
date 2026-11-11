@@ -10,7 +10,8 @@ use semantic_agent_schema_adapters::outbound::recordstore::RecordStore;
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
     Change, ContentHash, Document, ErrorCode, JudgedBy, Judgment, JudgmentTarget, OperationId,
-    OperationKind, Path, Pointer, RulePair, Timestamp, Validation, Verdict, Violation, WriteIntent,
+    OperationKind, Path, Pointer, Reason, RulePair, Timestamp, Validation, Verdict, Violation,
+    WriteIntent,
 };
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -93,20 +94,44 @@ fn validation_of(
     violations: Vec<Violation>,
     judgments: &[Judgment],
 ) -> Validation {
+    validation_with_unjudged(id, kind, document, violations, judgments, &[])
+}
+
+/// `unjudged` の対象は、いまの評価で当たるが、判定を受け取っていない組になる。
+fn validation_with_unjudged(
+    id: &str,
+    kind: OperationKind,
+    document: &Document,
+    violations: Vec<Violation>,
+    judgments: &[Judgment],
+    unjudged: &[JudgmentTarget],
+) -> Validation {
     let current: Vec<(RulePair, JudgmentTarget)> = judgments
         .iter()
-        .map(|judgment| pair_of(judgment.target()))
+        .map(Judgment::target)
+        .chain(unjudged)
+        .map(pair_of)
         .collect();
     Validation::new(
         operation(id),
         kind,
         document,
         "urn:test:c:v1",
+        concrete(),
         violations,
         judgments,
         &current,
     )
     .unwrap()
+}
+
+/// 試験で使う Concrete のハッシュ。
+fn concrete() -> ContentHash {
+    ContentHash::of(b"concrete")
+}
+
+fn why(text: &str) -> Reason {
+    Reason::new(text)
 }
 
 fn document(file: &str, content: &[u8]) -> Document {
@@ -122,7 +147,7 @@ fn append(store: &mut RecordStore, id: &str, judgments: &[Judgment]) {
         judgments,
     );
     store
-        .append_validation(&validation, judgments, "model-x", AT)
+        .append_validation(&validation, judgments, &document("a.json", b"{}"), AT)
         .unwrap();
 }
 
@@ -132,6 +157,7 @@ fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> WriteIntent {
         kind: OperationKind::Update,
         path: path("a.json"),
         schema_id: "urn:test:c:v1".to_owned(),
+        concrete_hash: concrete(),
         content_hash: ContentHash::of(content),
         changes,
     }
@@ -141,22 +167,28 @@ fn intent(id: &str, content: &[u8], changes: Vec<Change>) -> WriteIntent {
 fn filled(dir: &TestDir) {
     let mut store = dir.store();
     store.next_sequence().unwrap();
-    let change = Change::replace(pointer("/p"), "1".to_owned(), "2".to_owned());
+    let change = Change::replace(pointer("/p"), "1".to_owned(), "2".to_owned(), why("直す"));
     store
         .write_intent(&intent("op-1", b"{\"p\":2}", vec![change]), AT)
         .unwrap();
     store.write_confirmation(&operation("op-1"), AT).unwrap();
     let judgments = [judgment(base(), Verdict::Verified, "理由")];
     let violation = Violation::new(pointer("/p"), "/type".to_owned(), "型が違う".to_owned());
-    let validation = validation_of(
+    let validation = validation_with_unjudged(
         "op-1",
         OperationKind::Update,
         &document("a.json", b"{\"p\":2}"),
         vec![violation],
         &judgments,
+        &[target("q", "a.json", "/u", "1")],
     );
     store
-        .append_validation(&validation, &judgments, "model-x", AT)
+        .append_validation(
+            &validation,
+            &judgments,
+            &document("a.json", b"{\"p\":2}"),
+            AT,
+        )
         .unwrap();
 }
 
@@ -185,7 +217,7 @@ fn mutations_not_rejected(raw: &Connection) -> Vec<String> {
     problems
 }
 
-/// 全表の全行の、列の値のバイト数の合計。
+/// contents 以外の全表の全行の、列の値のバイト数の合計。contents は、判定した時点の内容を置く表なので、文書の大きさに比例する。
 fn stored_bytes(raw: &Connection) -> usize {
     let tables: Vec<String> = raw
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -194,7 +226,11 @@ fn stored_bytes(raw: &Connection) -> usize {
         .unwrap()
         .map(Result::unwrap)
         .collect();
-    tables.iter().map(|table| table_bytes(raw, table)).sum()
+    tables
+        .iter()
+        .filter(|table| *table != "contents")
+        .map(|table| table_bytes(raw, table))
+        .sum()
 }
 
 fn table_bytes(raw: &Connection, table: &str) -> usize {
@@ -235,7 +271,9 @@ fn table_has_text(raw: &Connection, table: &str, needle: &str) -> bool {
     let mut rows = statement.query([]).unwrap();
     while let Some(row) = rows.next().unwrap() {
         let hit = (0..columns).any(|column| match row.get_ref(column).unwrap() {
-            ValueRef::Text(bytes) => String::from_utf8_lossy(bytes).contains(needle),
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+                String::from_utf8_lossy(bytes).contains(needle)
+            }
             _ => false,
         });
         if hit {
@@ -273,6 +311,8 @@ fn 追記専用の試験は_どの表にも行が在る記録で行う() {
         "judgments",
         "operation_judgments",
         "validations",
+        "contents",
+        "unjudged_pairs",
     ]
     .into_iter()
     .filter(|table| count(&raw, table) == 0)
@@ -281,14 +321,14 @@ fn 追記専用の試験は_どの表にも行が在る記録で行う() {
 }
 
 #[test]
-fn 版は_1_で作られる() {
+fn 版は_2_で作られる() {
     let dir = TestDir::new();
     drop(dir.store());
     let version: i64 = dir
         .raw()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
 }
 
 #[test]
@@ -438,7 +478,7 @@ fn 参照する判定が渡されなければ_何も書かれない() {
         vec![],
         &referenced,
     );
-    let result = store.append_validation(&validation, &[], "m", AT);
+    let result = store.append_validation(&validation, &[], &document("a.json", b"{}"), AT);
     assert_eq!(
         (result.is_err(), count(&dir.raw(), "operations")),
         (true, 0)
@@ -458,7 +498,7 @@ fn 検証した操作は_違反と文書のハッシュと種類を読める() {
         vec![violation.clone()],
         &[],
     );
-    store.append_validation(&validation, &[], "m", AT).unwrap();
+    store.append_validation(&validation, &[], &doc, AT).unwrap();
     let stored = store.find_operation(&operation("op-1")).unwrap();
     assert_eq!(
         (
@@ -481,9 +521,9 @@ fn 意図と確定と変更の1件を読める() {
     let dir = TestDir::new();
     let mut store = dir.store();
     let changes = vec![
-        Change::add(pointer("/n"), "1".to_owned()),
-        Change::remove(pointer("/o"), "2".to_owned()),
-        Change::replace(pointer("/p"), "3".to_owned(), "4".to_owned()),
+        Change::add(pointer("/n"), "1".to_owned(), why("足す")),
+        Change::remove(pointer("/o"), "2".to_owned(), why("消す")),
+        Change::replace(pointer("/p"), "3".to_owned(), "4".to_owned(), why("直す")),
     ];
     let written = intent("op-1", b"{}", changes.clone());
     store.write_intent(&written, AT).unwrap();
@@ -720,12 +760,12 @@ fn validate_with_content(dir: &TestDir, content: Vec<u8>) {
     let judgments = [judgment(base(), Verdict::Verified, "r")];
     let validation = validation_of("op-1", OperationKind::Validate, &doc, vec![], &judgments);
     dir.store()
-        .append_validation(&validation, &judgments, "m", AT)
+        .append_validation(&validation, &judgments, &doc, AT)
         .unwrap();
 }
 
 #[test]
-fn 文書を大きくしても_保存した行の大きさは増えない() {
+fn 文書を大きくしても_contents_以外の保存した行の大きさは増えない() {
     let small = TestDir::new();
     let large = TestDir::new();
     validate_with_content(&small, vec![b'x'; 10]);
@@ -734,7 +774,7 @@ fn 文書を大きくしても_保存した行の大きさは増えない() {
 }
 
 #[test]
-fn 文書の全文は_どの表にも入らない() {
+fn 文書の全文は_contents_にだけ入る() {
     let dir = TestDir::new();
     let marker = "全文にだけ在る印";
     let content = format!("{{\"p\":\"{marker}\"}}");
@@ -742,9 +782,12 @@ fn 文書の全文は_どの表にも入らない() {
     let judgments = [judgment(base(), Verdict::Verified, "r")];
     let validation = validation_of("op-1", OperationKind::Validate, &doc, vec![], &judgments);
     dir.store()
-        .append_validation(&validation, &judgments, "m", AT)
+        .append_validation(&validation, &judgments, &doc, AT)
         .unwrap();
-    assert_eq!(tables_containing(&dir.raw(), marker), Vec::<String>::new());
+    assert_eq!(
+        tables_containing(&dir.raw(), marker),
+        vec!["contents".to_owned()]
+    );
 }
 
 #[test]
@@ -766,7 +809,7 @@ fn 開けない場所の記録は_record_unavailable() {
 #[test]
 fn 読めない版の記録は_record_unavailable() {
     let dir = TestDir::new();
-    dir.raw().pragma_update(None, "user_version", 2).unwrap();
+    dir.raw().pragma_update(None, "user_version", 3).unwrap();
     let failure = RecordStore::open(&dir.file()).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::RecordUnavailable);
 }
@@ -818,7 +861,9 @@ fn three_operations(dir: &TestDir) -> RecordStore {
         vec![],
         &[],
     );
-    store.append_validation(&on_b, &[], "m", AT).unwrap();
+    store
+        .append_validation(&on_b, &[], &document("b.json", b"{}"), AT)
+        .unwrap();
     append(&mut store, "op-3", &[]);
     store
 }
@@ -827,7 +872,7 @@ fn three_operations(dir: &TestDir) -> RecordStore {
 fn 操作の一覧は_追記した新しい順に返す() {
     let dir = TestDir::new();
     let store = three_operations(&dir);
-    let listed = store.list_operations(&[], None).unwrap();
+    let listed = store.list_operations(&[], &[], None).unwrap();
     assert_eq!(ids_of(&listed), ["op-3", "op-2", "op-1"]);
 }
 
@@ -835,10 +880,12 @@ fn 操作の一覧は_追記した新しい順に返す() {
 fn 操作の一覧は_path_と件数で絞れる() {
     let dir = TestDir::new();
     let store = three_operations(&dir);
-    let on_a = store.list_operations(&[path("a.json")], None).unwrap();
-    let limited = store.list_operations(&[], Some(2)).unwrap();
-    let on_b_limited = store.list_operations(&[path("b.json")], Some(5)).unwrap();
-    let none = store.list_operations(&[path("c.json")], None).unwrap();
+    let on_a = store.list_operations(&[path("a.json")], &[], None).unwrap();
+    let limited = store.list_operations(&[], &[], Some(2)).unwrap();
+    let on_b_limited = store
+        .list_operations(&[path("b.json")], &[], Some(5))
+        .unwrap();
+    let none = store.list_operations(&[path("c.json")], &[], None).unwrap();
     assert_eq!(
         (
             ids_of(&on_a),
@@ -862,7 +909,7 @@ fn 操作の一覧は_参照した判定を読み_記録は変わらない() {
     let judgments = [judgment(base(), Verdict::Verified, "理由")];
     append(&mut store, "op-1", &judgments);
     let before = count(&dir.raw(), "operations");
-    let listed = store.list_operations(&[], None).unwrap();
+    let listed = store.list_operations(&[], &[], None).unwrap();
     assert_eq!(
         (listed[0].judgments.clone(), count(&dir.raw(), "operations")),
         (judgments.to_vec(), before)
@@ -878,7 +925,9 @@ fn append_referencing(store: &mut RecordStore, id: &str, referenced: &[Judgment]
         vec![],
         referenced,
     );
-    store.append_validation(&validation, &[], "", AT).unwrap();
+    store
+        .append_validation(&validation, &[], &document("a.json", b"{}"), AT)
+        .unwrap();
 }
 
 #[test]
@@ -946,7 +995,12 @@ fn 新しく受け取った判定だけが_判定の行として増える() {
         &both,
     );
     store
-        .append_validation(&validation, std::slice::from_ref(&new), "m", AT)
+        .append_validation(
+            &validation,
+            std::slice::from_ref(&new),
+            &document("a.json", b"{}"),
+            AT,
+        )
         .unwrap();
     assert_eq!(
         (
@@ -970,7 +1024,7 @@ fn 参照する判定が記録にも渡された判定にも無ければ_拒否�
         std::slice::from_ref(&unknown),
     );
     let failure = store
-        .append_validation(&validation, &[], "", AT)
+        .append_validation(&validation, &[], &document("a.json", b"{}"), AT)
         .unwrap_err();
     assert_eq!(
         (
@@ -1053,4 +1107,316 @@ fn duplicated_when_concurrent(dir: &TestDir) -> Vec<u64> {
 fn 二つの接続を同時に動かしても_番号は重ならない() {
     let dir = TestDir::new();
     assert_eq!(duplicated_when_concurrent(&dir), Vec::<u64>::new());
+}
+
+// ---- 版 2：理由 ・ Concrete のハッシュ ・ 内容 ・ 判定を受け取っていない組 ----
+
+/// 位置 `location` に理由 `reason` の add を持つ、path の操作の意図。
+fn intent_on(id: &str, file: &str, content: &[u8], location: &str, reason: &str) -> WriteIntent {
+    let change = Change::add(pointer(location), "1".to_owned(), why(reason));
+    WriteIntent {
+        path: path(file),
+        ..intent(id, content, vec![change])
+    }
+}
+
+/// 意図を書き、`confirm` なら確定も書く。
+fn write_operation(store: &mut RecordStore, written: &WriteIntent, confirm: bool) {
+    store.write_intent(written, AT).unwrap();
+    if confirm {
+        store.write_confirmation(&written.id, AT).unwrap();
+    }
+}
+
+#[test]
+fn 版_1_の記録は_record_unavailable_で_records_sqlite_を消す案内を持つ() {
+    let dir = TestDir::new();
+    dir.raw().pragma_update(None, "user_version", 1).unwrap();
+    let failure = RecordStore::open(&dir.file()).unwrap_err();
+    assert_eq!(
+        (
+            failure.code(),
+            failure.next_action().contains("records.sqlite")
+        ),
+        (ErrorCode::RecordUnavailable, true)
+    );
+}
+
+#[test]
+fn judgments_は_model_の列を持たない() {
+    let dir = TestDir::new();
+    drop(dir.store());
+    let columns: Vec<String> = dir
+        .raw()
+        .prepare("SELECT name FROM pragma_table_info('judgments')")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(!columns.contains(&"model".to_owned()), "{columns:?}");
+}
+
+#[test]
+fn 同じ内容の検証を重ねても_contents_は1行で_違う内容なら増える() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let same = document("a.json", b"{\"p\":1}");
+    let other = document("a.json", b"{\"p\":2}");
+    let mut validate = |id: &str, doc: &Document| {
+        let validation = validation_of(id, OperationKind::Validate, doc, vec![], &[]);
+        store.append_validation(&validation, &[], doc, AT).unwrap();
+    };
+    validate("op-1", &same);
+    validate("op-2", &same);
+    validate("op-3", &other);
+    let stored: Vec<u8> = dir
+        .raw()
+        .query_row(
+            "SELECT content FROM contents WHERE hash = ?1",
+            [same.hash().to_digest()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        (count(&dir.raw(), "contents"), stored),
+        (2, b"{\"p\":1}".to_vec())
+    );
+}
+
+#[test]
+fn 操作は_concrete_のハッシュを持ち_判定を受け取っていない組を並びのまま読める() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let judged = judgment(base(), Verdict::Verified, "r");
+    let doc = document("a.json", b"{}");
+    let validation = validation_with_unjudged(
+        "op-1",
+        OperationKind::Validate,
+        &doc,
+        vec![],
+        std::slice::from_ref(&judged),
+        &[
+            target("q", "a.json", "/z", "1"),
+            target("q", "a.json", "/a", "1"),
+        ],
+    );
+    store
+        .append_validation(&validation, std::slice::from_ref(&judged), &doc, AT)
+        .unwrap();
+    let stored = store.find_operation(&operation("op-1")).unwrap();
+    let pairs: Vec<(String, String)> = stored
+        .unjudged
+        .iter()
+        .map(|pair| {
+            (
+                pair.rule_id().to_owned(),
+                pair.instance_location().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        (stored.concrete_hash, pairs),
+        (
+            concrete(),
+            vec![
+                ("r".to_owned(), "/z".to_owned()),
+                ("r".to_owned(), "/a".to_owned())
+            ]
+        )
+    );
+}
+
+#[test]
+fn change_は_理由と直した判定を持ち帰る() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let violated = judgment(base(), Verdict::Violated, "長い");
+    let change = Change::replace(
+        pointer("/p"),
+        "1".to_owned(),
+        "2".to_owned(),
+        why("短くする"),
+    )
+    .fixing(violated.id());
+    let plain = Change::add(pointer("/q"), "1".to_owned(), why("足す"));
+    store
+        .write_intent(
+            &intent("op-1", b"{}", vec![change.clone(), plain.clone()]),
+            AT,
+        )
+        .unwrap();
+    let stored = store.find_operation(&operation("op-1")).unwrap();
+    assert_eq!(stored.changes, vec![change, plain]);
+}
+
+#[test]
+fn 位置ごとの最新の判定は_位置ごとに後に追記した1件を返し_別の_path_と判定の無い位置は返さない() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let at = |file: &str, location: &str, value: &str| target("q", file, location, value);
+    let old = judgment(at("a.json", "/p", "1"), Verdict::Violated, "前");
+    let new = judgment(at("a.json", "/p", "2"), Verdict::Verified, "後");
+    let other_location = judgment(at("a.json", "/q", "1"), Verdict::Violated, "別の位置");
+    let other_path = judgment(at("b.json", "/p", "1"), Verdict::Violated, "別の path");
+    append(&mut store, "op-1", std::slice::from_ref(&old));
+    append(&mut store, "op-2", &[new.clone(), other_location.clone()]);
+    append(&mut store, "op-3", std::slice::from_ref(&other_path));
+    let latest = store
+        .latest_judgments(
+            &path("a.json"),
+            &[pointer("/p"), pointer("/q"), pointer("/r")],
+        )
+        .unwrap();
+    assert_eq!(latest, vec![new, other_location]);
+}
+
+#[test]
+fn 位置の最後の_change_の理由は_確定した操作のうち最後のもの() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    write_operation(
+        &mut store,
+        &intent_on("op-1", "a.json", b"1", "/t", "前"),
+        true,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("op-2", "a.json", b"2", "/t", "後"),
+        true,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("op-3", "a.json", b"3", "/t", "未確定"),
+        false,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("op-4", "b.json", b"4", "/t", "別の path"),
+        true,
+    );
+    let reasons = (
+        store
+            .last_change_reason(&path("a.json"), &pointer("/t"))
+            .unwrap(),
+        store
+            .last_change_reason(&path("a.json"), &pointer("/u"))
+            .unwrap(),
+    );
+    assert_eq!(reasons, (Some(why("後")), None));
+}
+
+#[test]
+fn path_をそのハッシュにした操作は_確定した作成か更新のうち最後のもの() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let mut created = intent_on("create-1", "a.json", b"v1", "", "作る");
+    created.kind = OperationKind::Create;
+    write_operation(&mut store, &created, true);
+    write_operation(
+        &mut store,
+        &intent_on("update-2", "a.json", b"v2", "/t", "直す"),
+        true,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("update-3", "a.json", b"v3", "/t", "未確定"),
+        false,
+    );
+    let doc = document("a.json", b"v1");
+    let validation = validation_of("validate-4", OperationKind::Validate, &doc, vec![], &[]);
+    store.append_validation(&validation, &[], &doc, AT).unwrap();
+    let setting = |content: &[u8]| {
+        store
+            .operation_setting(&path("a.json"), &ContentHash::of(content))
+            .unwrap()
+            .map(|operation| operation.id.to_string())
+    };
+    assert_eq!(
+        (
+            setting(b"v1"),
+            setting(b"v2"),
+            setting(b"v3"),
+            setting(b"v9")
+        ),
+        (
+            Some("create-1".to_owned()),
+            Some("update-2".to_owned()),
+            None,
+            None
+        )
+    );
+}
+
+#[test]
+fn concrete_のハッシュで引く判定は_そのハッシュの操作が参照したものだけを重ねずに返す() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    let first = judgment(target("q", "a.json", "/p", "1"), Verdict::Verified, "一");
+    let second = judgment(target("q", "a.json", "/q", "1"), Verdict::Violated, "二");
+    let doc = document("a.json", b"{}");
+    let with_concrete = |id: &str, hash: &[u8], judgments: &[Judgment]| {
+        let current: Vec<(RulePair, JudgmentTarget)> =
+            judgments.iter().map(|j| pair_of(j.target())).collect();
+        Validation::new(
+            operation(id),
+            OperationKind::Validate,
+            &doc,
+            "urn:test:c:v1",
+            ContentHash::of(hash),
+            vec![],
+            judgments,
+            &current,
+        )
+        .unwrap()
+    };
+    let on_one = with_concrete("op-1", b"c1", std::slice::from_ref(&first));
+    store
+        .append_validation(&on_one, std::slice::from_ref(&first), &doc, AT)
+        .unwrap();
+    let on_two = with_concrete("op-2", b"c2", std::slice::from_ref(&second));
+    store
+        .append_validation(&on_two, std::slice::from_ref(&second), &doc, AT)
+        .unwrap();
+    let again = with_concrete("op-3", b"c1", std::slice::from_ref(&first));
+    store.append_validation(&again, &[], &doc, AT).unwrap();
+    let judged = |hash: &[u8]| store.judgments_of_concrete(&ContentHash::of(hash)).unwrap();
+    assert_eq!(
+        (judged(b"c1"), judged(b"c2"), judged(b"c3")),
+        (vec![first], vec![second], vec![])
+    );
+}
+
+#[test]
+fn 操作の一覧は_位置の条件で_その位置の_change_を持つ操作に絞れる() {
+    let dir = TestDir::new();
+    let mut store = dir.store();
+    write_operation(
+        &mut store,
+        &intent_on("op-1", "a.json", b"1", "/t", "題名"),
+        true,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("op-2", "a.json", b"2", "/b", "本文"),
+        true,
+    );
+    write_operation(
+        &mut store,
+        &intent_on("op-3", "a.json", b"3", "/t", "題名の続き"),
+        true,
+    );
+    let on = |locations: &[Pointer]| ids_of(&store.list_operations(&[], locations, None).unwrap());
+    assert_eq!(
+        (
+            on(&[pointer("/t")]),
+            on(&[pointer("/t"), pointer("/b")]),
+            on(&[pointer("/none")]),
+        ),
+        (
+            vec!["op-3".to_owned(), "op-1".to_owned()],
+            vec!["op-3".to_owned(), "op-2".to_owned(), "op-1".to_owned()],
+            Vec::<String>::new()
+        )
+    );
 }

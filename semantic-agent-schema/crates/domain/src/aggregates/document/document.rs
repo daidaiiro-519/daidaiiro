@@ -4,8 +4,11 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 
 use crate::failure::{ErrorCode, Failure};
+use crate::values::change::Change;
 use crate::values::hash::ContentHash;
 use crate::values::path::Path;
+use crate::values::pointer::Pointer;
+use crate::values::reason::Reason;
 
 /// 集約 Document。path で決まる1つの JSON ドキュメントの内容と、その内容のハッシュ。
 /// 守る不変条件は、ハッシュが常に内容から決まった値であること。
@@ -121,6 +124,37 @@ impl Document {
         Ok(Self::new(self.path.clone(), content))
     }
 
+    /// 作成の change。ルートを含むすべての instance location を add で出し、どれにも作成の理由を付ける。
+    /// 位置は、親が子より先で、オブジェクトのキーは辞書順に並ぶ。JSON として読めなければ `invalid_json`。
+    pub fn creation_changes(&self, reason: &Reason) -> Result<Vec<Change>, Failure> {
+        let root = self.json()?;
+        let mut changes = Vec::new();
+        // (位置の文字列, 値)。子は逆順に積み、先頭の子から取り出す。
+        let mut pending: Vec<(String, &Value)> = vec![(String::new(), &*root)];
+        while let Some((location, value)) = pending.pop() {
+            changes.push(Change::add(
+                Pointer::new(&location)?,
+                value.to_string(),
+                reason.clone(),
+            ));
+            match value {
+                Value::Object(members) => {
+                    for (key, child) in members.iter().rev() {
+                        let token = key.replace('~', "~0").replace('/', "~1");
+                        pending.push((format!("{location}/{token}"), child));
+                    }
+                }
+                Value::Array(items) => {
+                    for (index, child) in items.iter().enumerate().rev() {
+                        pending.push((format!("{location}/{index}"), child));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(changes)
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -137,6 +171,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::values::change::ChangeOp;
 
     fn document(content: &[u8]) -> Document {
         Document::new(Path::new("a.json").unwrap(), content.to_vec())
@@ -205,5 +240,51 @@ mod tests {
         assert_eq!(doc, other);
         let copy = doc.clone();
         assert!(!Arc::ptr_eq(&doc.json().unwrap(), &copy.json().unwrap()));
+    }
+
+    #[test]
+    fn 作成の_change_は_ルートを含むすべての位置を_add_で_同じ理由つきで出す() {
+        let doc = document(br#"{"a/b": [10, {"c": null}], "d": "x"}"#);
+        let changes = doc.creation_changes(&Reason::new("作成する")).unwrap();
+        let rows: Vec<(&str, ChangeOp, Option<&str>, &str)> = changes
+            .iter()
+            .map(|change| {
+                (
+                    change.instance_location().as_str(),
+                    change.op(),
+                    change.after(),
+                    change.reason().as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "",
+                    ChangeOp::Add,
+                    Some(r#"{"a/b":[10,{"c":null}],"d":"x"}"#),
+                    "作成する"
+                ),
+                (
+                    "/a~1b",
+                    ChangeOp::Add,
+                    Some(r#"[10,{"c":null}]"#),
+                    "作成する"
+                ),
+                ("/a~1b/0", ChangeOp::Add, Some("10"), "作成する"),
+                ("/a~1b/1", ChangeOp::Add, Some(r#"{"c":null}"#), "作成する"),
+                ("/a~1b/1/c", ChangeOp::Add, Some("null"), "作成する"),
+                ("/d", ChangeOp::Add, Some(r#""x""#), "作成する"),
+            ]
+        );
+    }
+
+    #[test]
+    fn 作成の_change_は_json_として読めない内容なら_invalid_json() {
+        let failure = document(b"{")
+            .creation_changes(&Reason::new("作成する"))
+            .unwrap_err();
+        assert_eq!(failure.code(), ErrorCode::InvalidJson);
     }
 }

@@ -86,19 +86,27 @@ pub struct Validation {
     kind: OperationKind,
     path: Path,
     schema_id: String,
+    concrete_hash: ContentHash,
     document_hash: ContentHash,
     violations: Vec<Violation>,
     judgments: Vec<JudgmentId>,
+    unjudged: Vec<RulePair>,
 }
 
 impl Validation {
     /// 検証を作る。`referenced` の判定の対象が、`current`（いまの評価から作った組と対象）のどれかと同じでなければ、
     /// `response_mismatch` の Failure を返す。同じ判定を複数回参照しても、参照は 1 つにする。
+    /// 判定を受け取っていない組（`current` のうち、参照する判定の対象に当たらないもの）は、組の並びとして持つ。
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "操作の同一性（id ・ 種類 ・ 文書 ・ スキーマ ・ Concrete）と結果（違反 ・ 参照 ・ 組）を、作るときに全部そろえる"
+    )]
     pub fn new(
         id: OperationId,
         kind: OperationKind,
         document: &Document,
         schema_id: &str,
+        concrete_hash: ContentHash,
         violations: Vec<Violation>,
         referenced: &[Judgment],
         current: &[(RulePair, JudgmentTarget)],
@@ -130,14 +138,23 @@ impl Validation {
             .map(Judgment::id)
             .filter(|id| seen.insert(id.clone()))
             .collect();
+        let referenced_targets: HashSet<&JudgmentTarget> =
+            referenced.iter().map(Judgment::target).collect();
+        let unjudged: Vec<RulePair> = current
+            .iter()
+            .filter(|(_, target)| !referenced_targets.contains(target))
+            .map(|(pair, _)| pair.clone())
+            .collect();
         Ok(Self {
             id,
             kind,
             path: document.path().clone(),
             schema_id: schema_id.to_owned(),
+            concrete_hash,
             document_hash: document.hash().clone(),
             violations,
             judgments,
+            unjudged,
         })
     }
 
@@ -156,6 +173,16 @@ impl Validation {
     /// 文書が従うスキーマの `$id`。
     pub fn schema_id(&self) -> &str {
         &self.schema_id
+    }
+
+    /// 操作の時点で、文書が従った Concrete のハッシュ。
+    pub fn concrete_hash(&self) -> &ContentHash {
+        &self.concrete_hash
+    }
+
+    /// 判定を受け取っていない変更点の組。判定の rule と位置の並びで、いまの評価の順。
+    pub fn unjudged_pairs(&self) -> &[RulePair] {
+        &self.unjudged
     }
 
     /// 操作の時点の文書のハッシュ。
@@ -229,6 +256,7 @@ mod tests {
             OperationKind::SemanticValidate,
             &document(),
             "urn:test:c:v1",
+            ContentHash::of(b"concrete"),
             vec![],
             referenced,
             current,
@@ -265,6 +293,20 @@ mod tests {
         assert_eq!(made.document_hash(), document().hash());
         assert_eq!(made.violations(), []);
         assert_eq!(made.judgments(), [judgments[0].id()]);
+        assert_eq!(made.concrete_hash(), &ContentHash::of(b"concrete"));
+    }
+
+    #[test]
+    fn 判定を受け取っていない組を_組の並びとして持つ() {
+        let current = [entry("a", b"1"), entry("b", b"1"), entry("c", b"1")];
+        let judgments = [judgment(&current[1], Verdict::Verified)];
+        let made = validation(&judgments, &current).unwrap();
+        let rules: Vec<&str> = made
+            .unjudged_pairs()
+            .iter()
+            .map(RulePair::rule_id)
+            .collect();
+        assert_eq!(rules, ["a", "c"]);
     }
 
     #[test]

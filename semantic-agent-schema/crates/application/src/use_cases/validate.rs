@@ -44,6 +44,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
         subschemas,
         entries,
         found,
+        concrete_hash,
         ..
     } = assess(validator, schemas, &*records, &document, &schema_id)?;
     // 参照する判定は、いまの組に当たる記録の判定。組の並びで参照する。
@@ -59,12 +60,13 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
         OperationKind::Validate,
         &document,
         &schema_id,
+        concrete_hash,
         violations.clone(),
         &referenced,
         &entries,
     )?;
     // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
-    records.append_validation(&validation, &[], "", clock.now())?;
+    records.append_validation(&validation, &[], &document, clock.now())?;
     let mut result = build_report(
         Identity {
             sequence,

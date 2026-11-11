@@ -81,8 +81,6 @@ fn received_judgment_of(item: &Value) -> Result<ReceivedJudgment, Failure> {
 pub struct SemanticValidateInput {
     pub path: Path,
     pub response: JudgmentResponse,
-    /// 判定した AI のモデルの名前。判定と一緒に記録する。
-    pub model: String,
     pub next_commands: NextCommands,
 }
 
@@ -112,6 +110,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         entries,
         mut found,
         concrete,
+        concrete_hash,
         ..
     } = assess(validator, schemas, &*records, &document, &schema_id)?;
     let accepted = match concrete {
@@ -141,12 +140,13 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         OperationKind::SemanticValidate,
         &document,
         &schema_id,
+        concrete_hash,
         violations.clone(),
         &referenced,
         &entries,
     )?;
     // 判定の行になるのは、今回新しく受け取った判定だけ。
-    records.append_validation(&validation, &received, &input.model, clock.now())?;
+    records.append_validation(&validation, &received, &document, clock.now())?;
     let result = build_report(
         Identity {
             sequence,

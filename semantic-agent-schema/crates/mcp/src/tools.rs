@@ -70,6 +70,12 @@ pub const TOOLS: [ToolSpec; 6] = [
                 "作る JSON ドキュメントの内容（JSON のオブジェクト）。作成の依頼に従って作る",
             ),
             param(
+                "reason",
+                Shape::Text,
+                false,
+                "json があるとき、作る理由（1 文字以上。必須）。すべての位置の変更に付く",
+            ),
+            param(
                 "schemaId",
                 Shape::Text,
                 false,

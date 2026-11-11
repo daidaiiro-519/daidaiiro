@@ -129,6 +129,8 @@ fn 一方の_worktree_で作った操作を_もう一方の_log_で読める() {
             "schemas",
             "--json",
             "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+            "--reason",
+            "メモを作る",
         ],
     );
     let listed = command_output(&main, &["log"]);

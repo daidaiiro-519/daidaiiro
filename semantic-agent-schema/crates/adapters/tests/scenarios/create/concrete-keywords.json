@@ -13,7 +13,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:ref:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:ref:v1\"}, \"memo\": {\"$ref\": \"urn:example:memo:v1\", \"x-prompt\": {\"meaning\": \"メモ\", \"when\": \"書くとき\", \"rules\": []}}}}"
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:ref:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:ref:v1\"}, \"memo\": {\"$ref\": \"urn:example:memo:v1\", \"x-prompt\": {\"meaning\": \"メモ\", \"when\": \"書くとき\", \"rules\": []}}}}",
+        "--reason",
+        "スキーマを作る"
       ],
       "exit": 1,
       "events": [
@@ -35,7 +37,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:fmt:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:fmt:v1\"}, \"phone\": {\"type\": \"string\", \"format\": \"phone\", \"x-prompt\": {\"meaning\": \"電話番号\", \"when\": \"書くとき\", \"rules\": []}}}}"
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:fmt:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:fmt:v1\"}, \"phone\": {\"type\": \"string\", \"format\": \"phone\", \"x-prompt\": {\"meaning\": \"電話番号\", \"when\": \"書くとき\", \"rules\": []}}}}",
+        "--reason",
+        "スキーマを作る"
       ],
       "exit": 1,
       "events": [
@@ -57,7 +61,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:cond:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:cond:v1\"}, \"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}, \"if\": {\"properties\": {\"kind\": {\"const\": \"a\"}}}, \"then\": {\"required\": [\"place\"], \"properties\": {\"place\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"会場の名前\", \"when\": \"書くとき\", \"rules\": []}}}, \"x-prompt\": {\"meaning\": \"a の形\", \"when\": \"書くとき\", \"rules\": []}}, \"unevaluatedProperties\": false}"
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:cond:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:cond:v1\"}, \"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}, \"if\": {\"properties\": {\"kind\": {\"const\": \"a\"}}}, \"then\": {\"required\": [\"place\"], \"properties\": {\"place\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"会場の名前\", \"when\": \"書くとき\", \"rules\": []}}}, \"x-prompt\": {\"meaning\": \"a の形\", \"when\": \"書くとき\", \"rules\": []}}, \"unevaluatedProperties\": false}",
+        "--reason",
+        "スキーマを作る"
       ],
       "exit": 0,
       "events": [
@@ -82,7 +88,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:items:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:items:v1\"}, \"items\": {\"type\": \"array\", \"x-prompt\": {\"meaning\": \"品の一覧\", \"when\": \"書くとき\", \"rules\": []}, \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"品\", \"when\": \"書くとき\", \"rules\": []}, \"properties\": {\"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}}}}}"
+        "{\"$schema\": \"urn:semantic-agent-schema:abstract:v1\", \"$id\": \"urn:example:items:v1\", \"required\": [\"$schema\"], \"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"テスト用の項目\", \"when\": \"テストを書くとき\", \"rules\": []}, \"properties\": {\"$schema\": {\"const\": \"urn:example:items:v1\"}, \"items\": {\"type\": \"array\", \"x-prompt\": {\"meaning\": \"品の一覧\", \"when\": \"書くとき\", \"rules\": []}, \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"x-prompt\": {\"meaning\": \"品\", \"when\": \"書くとき\", \"rules\": []}, \"properties\": {\"kind\": {\"type\": \"string\", \"x-prompt\": {\"meaning\": \"種類\", \"when\": \"書くとき\", \"rules\": []}}}}}}}",
+        "--reason",
+        "スキーマを作る"
       ],
       "exit": 0,
       "events": [

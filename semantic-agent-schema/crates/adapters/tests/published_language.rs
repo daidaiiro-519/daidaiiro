@@ -666,14 +666,26 @@ fn accepts_arguments(arguments: &Value) -> bool {
 
 #[test]
 fn create_の引数は受け入れる() {
-    let arguments =
-        json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}"});
+    let arguments = json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}", "reason": "メモを作る"});
     assert!(accepts_arguments(&arguments));
 }
 
 #[test]
+fn create_に_reason_が無ければ拒否する() {
+    let arguments =
+        json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}"});
+    assert!(!accepts_arguments(&arguments));
+}
+
+#[test]
+fn create_の_reason_が空なら拒否する() {
+    let arguments = json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}", "reason": ""});
+    assert!(!accepts_arguments(&arguments));
+}
+
+#[test]
 fn create_に定義の無い引数を足すと拒否する() {
-    let arguments = json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}", "limit": 1});
+    let arguments = json!({"command": "create", "paths": ["a.json"], "schemas": ["s"], "json": "{}", "reason": "r", "limit": 1});
     assert!(!accepts_arguments(&arguments));
 }
 

@@ -55,14 +55,16 @@ impl Command {
             (Self::Create { path, schemas, .. }, ErrorCode::InvalidJson) => Call::new("create")
                 .paths(one(path))
                 .schemas(args(schemas))
-                .flag("json", quoted("<直した JSON ドキュメント>")),
+                .flag("json", quoted("<直した JSON ドキュメント>"))
+                .flag("reason", quoted("<作成の理由>")),
             (
                 Self::Create { path, schemas, .. },
                 ErrorCode::SchemaViolation | ErrorCode::ConventionViolation,
             ) => Call::new("create")
                 .paths(one(path))
                 .schemas(args(schemas))
-                .flag("json", quoted("<違反を直した JSON ドキュメント>")),
+                .flag("json", quoted("<違反を直した JSON ドキュメント>"))
+                .flag("reason", quoted("<作成の理由>")),
             (
                 Self::SemanticCreate {
                     path, schema_id, ..
@@ -155,7 +157,8 @@ impl Command {
             } => Call::new("create")
                 .paths(path_args(std::slice::from_ref(p)))
                 .schemas(schema_args(schemas))
-                .flag("json", quoted("<JSON ドキュメント>")),
+                .flag("json", quoted("<JSON ドキュメント>"))
+                .flag("reason", quoted("<作成の理由>")),
             Self::SemanticCreate {
                 path: p,
                 schemas,

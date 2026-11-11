@@ -172,7 +172,7 @@ impl UpdateRequest {
     pub(crate) fn example_of(location: &str) -> String {
         let quoted = Value::String(location.to_owned()).to_string();
         format!(
-            "[\n  {{\n    \"op\": \"replace\",\n    \"path\": {quoted},\n    \"value\": \"<直した値>\"\n  }}\n]"
+            "[\n  {{\n    \"op\": \"replace\",\n    \"path\": {quoted},\n    \"value\": \"<直した値>\",\n    \"reason\": \"<直す理由>\"\n  }}\n]"
         )
     }
 }

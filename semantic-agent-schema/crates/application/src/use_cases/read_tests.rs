@@ -3,7 +3,7 @@
 
 use semantic_agent_schema_domain::{
     Change, ContentHash, ErrorCode, Failure, JudgedBy, Judgment, OperationId, OperationKind, Path,
-    Pointer, ReceivedJudgment, Timestamp, Verdict, Violation, WriteIntent,
+    Pointer, Reason, ReceivedJudgment, Timestamp, Verdict, Violation, WriteIntent,
 };
 use serde_json::{Value, json};
 
@@ -96,7 +96,6 @@ fn run_semantic_validate(
                 hash,
                 judgments: received_judgments,
             },
-            model: "test-model".to_owned(),
             next_commands: next_commands(),
         },
     )
@@ -429,12 +428,11 @@ fn 判定を受け取ると_対象つきで保存され_検証に参照が追記
                 .is_some_and(|j| j.reason() == "20 文字以内" && j.verdict() == Verdict::Verified),
         ),
         (
-            "検証が判定を参照し 判定したモデルを残す",
+            "検証が判定を参照する",
             row.is_some_and(|r| {
                 r.validation.id().as_str() == "semantic_validate:1"
                     && Some(r.validation.judgments().to_vec())
                         == stored.as_ref().map(|j| vec![j.id()])
-                    && r.model == "test-model"
             }),
         ),
     ]);
@@ -960,11 +958,13 @@ fn update_intent(sequence: u64) -> WriteIntent {
         kind: OperationKind::Update,
         path: path(),
         schema_id: MEMO.to_owned(),
+        concrete_hash: ContentHash::of(b"concrete"),
         content_hash: ContentHash::of(b"after"),
         changes: vec![Change::replace(
             pointer("/title"),
             "\"定例会議\"".to_owned(),
             "\"週次会議\"".to_owned(),
+            Reason::new("題名を週次にする"),
         )],
     }
 }

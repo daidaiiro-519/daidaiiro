@@ -8,6 +8,7 @@ pub mod judgment_target;
 pub mod path;
 pub mod pointer;
 pub mod prompt_pair;
+pub mod reason;
 pub mod record;
 pub mod rule;
 pub mod schema_definition;

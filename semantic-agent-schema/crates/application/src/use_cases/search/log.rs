@@ -127,7 +127,7 @@ pub struct LogResult {
 pub fn log<R: Records>(records: &R, query: LogQuery) -> Result<LogResult, Failure> {
     let events = match query {
         LogQuery::List { paths, limit } => records
-            .list_operations(&paths, limit)?
+            .list_operations(&paths, &[], limit)?
             .iter()
             .map(|operation| listed(operation, false).map(Event::Listed))
             .collect::<Result<Vec<Event>, Failure>>()?,

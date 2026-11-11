@@ -2,11 +2,13 @@
 //!
 //! 外部の crate は使わない。操作ごとに、位置ごとの変更の 1 件（Change）を返す必要があり、
 //! RFC 6902 の 6 操作は serde_json の値の上で短く書けるため。
+//! 値を変える操作（add ・ remove ・ replace ・ move ・ copy）は、その操作の理由（`reason`）を持つ。
+//! move は remove と add の 2 件の change になり、どちらにも同じ理由が付く。test は値を変えないので理由を見ない。
 //! 差分は先頭から順に当てる。途中で失敗したら、部分的に当てた結果を返さない。
 //! 当てたあとの内容は、字下げ 2 文字の JSON と末尾の改行。オブジェクトのキーは辞書順になる（serde_json の既定）。
 
 use semantic_agent_schema_application::ports::{Patched, Patcher};
-use semantic_agent_schema_domain::{Change, ErrorCode, Failure, Pointer};
+use semantic_agent_schema_domain::{Change, ErrorCode, Failure, Pointer, Reason};
 use serde_json::{Map, Value};
 
 /// JSON Patch を当てる Patcher。
@@ -120,6 +122,11 @@ fn text(member: &str, operation: &Map<String, Value>) -> Result<String, Failure>
     }
 }
 
+/// 値を変える操作の理由。文字列の `reason` が無ければ、当てられない。空かどうかは見ない（入口のスキーマが断る）。
+fn reason_of(operation: &Map<String, Value>) -> Result<Reason, Failure> {
+    text("reason", operation).map(Reason::new)
+}
+
 fn value_of(operation: &Map<String, Value>) -> Result<Value, Failure> {
     operation
         .get("value")
@@ -151,14 +158,21 @@ fn apply_one(
     let target = tokens(&path)?;
     match name.as_str() {
         "add" => {
-            let change = add_at(document, &path, &target, value_of(operation)?)?;
+            let reason = reason_of(operation)?;
+            let change = add_at(document, &path, &target, value_of(operation)?, &reason)?;
             changes.push(change);
         }
         "remove" => {
+            let reason = reason_of(operation)?;
             let removed = remove_at(document, &path, &target)?;
-            changes.push(Change::remove(pointer_of(&target)?, removed.to_string()));
+            changes.push(Change::remove(
+                pointer_of(&target)?,
+                removed.to_string(),
+                reason,
+            ));
         }
         "replace" => {
+            let reason = reason_of(operation)?;
             let value = value_of(operation)?;
             let slot =
                 lookup_mut(document, &target).ok_or_else(|| missing(&path, "置き換える位置"))?;
@@ -167,9 +181,11 @@ fn apply_one(
                 pointer_of(&target)?,
                 before.to_string(),
                 value.to_string(),
+                reason,
             ));
         }
         "move" => {
+            let reason = reason_of(operation)?;
             let from = text("from", operation)?;
             let source = tokens(&from)?;
             if target.len() > source.len() && target.starts_with(&source) {
@@ -179,17 +195,22 @@ fn apply_one(
                 ));
             }
             let removed = remove_at(document, &from, &source)?;
-            changes.push(Change::remove(pointer_of(&source)?, removed.to_string()));
-            let change = add_at(document, &path, &target, removed)?;
+            changes.push(Change::remove(
+                pointer_of(&source)?,
+                removed.to_string(),
+                reason.clone(),
+            ));
+            let change = add_at(document, &path, &target, removed, &reason)?;
             changes.push(change);
         }
         "copy" => {
+            let reason = reason_of(operation)?;
             let from = text("from", operation)?;
             let source = tokens(&from)?;
             let copied = lookup(document, &source)
                 .ok_or_else(|| missing(&from, "写す元の位置"))?
                 .clone();
-            let change = add_at(document, &path, &target, copied)?;
+            let change = add_at(document, &path, &target, copied, &reason)?;
             changes.push(change);
         }
         "test" => {
@@ -220,6 +241,7 @@ fn add_at(
     path: &str,
     target: &[String],
     value: Value,
+    reason: &Reason,
 ) -> Result<Change, Failure> {
     let after = value.to_string();
     let Some((last, parent_tokens)) = target.split_last() else {
@@ -228,6 +250,7 @@ fn add_at(
             pointer_of(target)?,
             before.to_string(),
             after,
+            reason.clone(),
         ));
     };
     let parent = lookup_mut(document, parent_tokens).ok_or_else(|| {
@@ -242,8 +265,9 @@ fn add_at(
                 pointer_of(target)?,
                 before.to_string(),
                 after,
+                reason.clone(),
             )),
-            None => Ok(Change::add(pointer_of(target)?, after)),
+            None => Ok(Change::add(pointer_of(target)?, after, reason.clone())),
         },
         Value::Array(items) => {
             let index = if last == "-" {
@@ -261,7 +285,7 @@ fn add_at(
             items.insert(index, value);
             let mut resolved = parent_tokens.to_vec();
             resolved.push(index.to_string());
-            Ok(Change::add(pointer_of(&resolved)?, after))
+            Ok(Change::add(pointer_of(&resolved)?, after, reason.clone()))
         }
         _ => Err(not_applicable(
             Pointer::new(path).ok(),

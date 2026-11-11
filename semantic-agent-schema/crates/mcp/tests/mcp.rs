@@ -126,7 +126,7 @@ const PLAN: &str = r#"{"$schema":"urn:example:schedule:v1","title":"設計を見
 fn create_plan(session: &mut Session) -> Value {
     session.call(
         "create",
-        json!({"path": "schedule.json", "schemas": ["schemas"], "json": parsed(PLAN)}),
+        json!({"path": "schedule.json", "schemas": ["schemas"], "json": parsed(PLAN), "reason": "予定を作る"}),
     )
 }
 
@@ -380,7 +380,7 @@ fn 作成の依頼は_json_が無く_schemaid_があるときに返る() {
         (
             json!("generation_requested"),
             json!(
-                r#"呼ぶツール: create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>}"#
+                r#"呼ぶツール: create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>,"reason": <作成の理由>}"#
             )
         )
     );

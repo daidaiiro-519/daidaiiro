@@ -53,7 +53,7 @@ fn mismatches(cases: &[(&str, &[&str], &str, Option<&str>)]) -> Vec<String> {
 
 #[test]
 fn 引数の形の誤りは_違反した値の位置つきの_arguments_invalid_になる() {
-    let cases: [(&str, &[&str], &str, Option<&str>); 8] = [
+    let cases: [(&str, &[&str], &str, Option<&str>); 10] = [
         (
             "path が2つ",
             &[
@@ -64,15 +64,47 @@ fn 引数の形の誤りは_違反した値の位置つきの_arguments_invalid_
                 "s",
                 "--json",
                 "{}",
+                "--reason",
+                "r",
             ],
             "semantic-agent-schema create <直した引数>",
             Some("/paths"),
         ),
         (
             "path が working tree の外",
-            &["create", "../a.json", "--schemas", "s", "--json", "{}"],
+            &[
+                "create",
+                "../a.json",
+                "--schemas",
+                "s",
+                "--json",
+                "{}",
+                "--reason",
+                "r",
+            ],
             "semantic-agent-schema create <直した引数>",
             Some("/paths/0"),
+        ),
+        (
+            "create に --reason が無い",
+            &["create", "a.json", "--schemas", "s", "--json", "{}"],
+            "semantic-agent-schema create <直した引数>",
+            Some(""),
+        ),
+        (
+            "create の --reason が空",
+            &[
+                "create",
+                "a.json",
+                "--schemas",
+                "s",
+                "--json",
+                "{}",
+                "--reason",
+                "",
+            ],
+            "semantic-agent-schema create <直した引数>",
+            Some("/reason"),
         ),
         (
             "知らないフラグ",
@@ -250,6 +282,8 @@ fn 次のコマンド行は_実行したコマンドと失敗の_code_から組�
         "t",
         "--json",
         "{}",
+        "--reason",
+        "メモを作る",
     ]);
     let failure = Failure::new(
         ErrorCode::FileExists,
@@ -260,5 +294,28 @@ fn 次のコマンド行は_実行したコマンドと失敗の_code_から組�
     assert_eq!(
         command.next(Surface::Cli, &failure),
         "semantic-agent-schema semantic update a.json --schemas s --schemas t"
+    );
+}
+
+#[test]
+fn create_は_reason_を持つ() {
+    let command = run(&[
+        "create",
+        "a.json",
+        "--schemas",
+        "s",
+        "--json",
+        "{}",
+        "--reason",
+        "メモを作る",
+    ]);
+    assert_eq!(
+        command,
+        Command::Create {
+            path: path("a.json"),
+            schemas: vec![path("s")],
+            json: ValueSource::Inline("{}".to_owned()),
+            reason: "メモを作る".to_owned(),
+        }
     );
 }

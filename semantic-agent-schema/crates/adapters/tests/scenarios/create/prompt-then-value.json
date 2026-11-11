@@ -63,7 +63,7 @@
               }
             }
           ],
-          "/prompt/next": "semantic-agent-schema create memo.json --schemas schemas --json '<response の形に従う JSON ドキュメント>'",
+          "/prompt/next": "semantic-agent-schema create memo.json --schemas schemas --json '<response の形に従う JSON ドキュメント>' --reason '<作成の理由>'",
           "/event": "generation_requested",
           "/prompt/response/$id": "urn:example:memo:v1"
         }
@@ -79,7 +79,9 @@
         "--schemas",
         "schemas",
         "--json",
-        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}"
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
       ],
       "exit": 0,
       "events": [

@@ -17,7 +17,7 @@ use semantic_agent_schema_application::{
     search_requested, semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, OperationId, Path, Violation, ids,
+    Document, ErrorCode, Failure, OperationId, Path, Reason, Violation, ids,
 };
 
 pub use semantic_agent_schema_application::Surface;
@@ -32,17 +32,16 @@ use crate::outbound::patcher::JsonPatcher;
 use crate::outbound::prompt_texts::MarkdownTexts;
 use crate::outbound::recordstore::RecordStore;
 use crate::outbound::schemacheck::SchemaCheck;
+use crate::outbound::write_lock::FileWriteLock;
 use crate::output::Output;
 use crate::rejection::rejection_for;
 
-/// 判定したモデルの名前。コマンド行からは分からないので、この値で記録する。
-const MODEL: &str = "unknown";
-
-/// working tree の根と、操作の記録のファイル。
+/// working tree の根と、操作の記録のファイルと、書く操作のロックのファイル。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
     pub root: PathBuf,
     pub records_file: PathBuf,
+    pub lock_file: PathBuf,
 }
 
 /// コマンドを終えた理由（成功以外）。
@@ -203,12 +202,14 @@ pub fn locate(cwd: &FsPath) -> Result<Workspace, Failure> {
     let text = String::from_utf8_lossy(&output.stdout);
     let mut lines = text.lines();
     match (lines.next(), lines.next()) {
-        (Some(root), Some(common)) => Ok(Workspace {
-            root: PathBuf::from(root),
-            records_file: PathBuf::from(common)
-                .join("semantic-agent-schema")
-                .join("records.sqlite"),
-        }),
+        (Some(root), Some(common)) => {
+            let directory = PathBuf::from(common).join("semantic-agent-schema");
+            Ok(Workspace {
+                root: PathBuf::from(root),
+                records_file: directory.join("records.sqlite"),
+                lock_file: directory.join("write.lock"),
+            })
+        }
         _ => Err(not_in_git("git の出力を読めない".to_owned())),
     }
 }
@@ -437,6 +438,7 @@ fn execute<R: Read, W: Write>(
             path,
             schemas,
             json,
+            reason,
         } => {
             let check = schemas_of(&workspace, schemas)?;
             let texts = MarkdownTexts::new()?;
@@ -446,6 +448,7 @@ fn execute<R: Read, W: Write>(
             }
             let mut records = open_records(&workspace)?;
             let events = create(
+                &FileWriteLock::new(workspace.lock_file.clone()),
                 &mut documents.clone(),
                 &check,
                 &check,
@@ -455,6 +458,7 @@ fn execute<R: Read, W: Write>(
                 CreateInput {
                     path: path.clone(),
                     content: normalized(&content).into_bytes(),
+                    reason: Reason::new(reason.clone()),
                     next_commands: next_commands(surface, schemas),
                 },
             )?;
@@ -481,12 +485,9 @@ fn execute<R: Read, W: Write>(
             let text = value_of(patch, stdin, "--patch")?;
             check_argument(&check, "--patch", &text, ids::PATCH)?;
             verify_used(&workspace, &documents, &check, schemas, path)?;
-            let expected = match documents.read(path)? {
-                Some(content) => ContentHash::of(&content),
-                None => ContentHash::of(&[]),
-            };
             let mut records = open_records(&workspace)?;
             let events = update(
+                &FileWriteLock::new(workspace.lock_file.clone()),
                 &mut documents.clone(),
                 &check,
                 &check,
@@ -496,7 +497,6 @@ fn execute<R: Read, W: Write>(
                 &SystemClock,
                 UpdateInput {
                     path: path.clone(),
-                    expected,
                     patch: text,
                     next_commands: next_commands(surface, schemas),
                 },
@@ -565,7 +565,6 @@ fn execute<R: Read, W: Write>(
                 SemanticValidateInput {
                     path: path.clone(),
                     response,
-                    model: MODEL.to_owned(),
                     next_commands: next_commands(surface, schemas),
                 },
             )?;

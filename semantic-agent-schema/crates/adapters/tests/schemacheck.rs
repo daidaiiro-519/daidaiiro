@@ -590,13 +590,46 @@ fn シナリオ_judgments_hash_が無い() {
 
 #[test]
 fn シナリオ_patch_の_value_が無い() {
-    let target = document(r#"[{"op": "replace", "path": "/title"}]"#);
+    let target = document(r#"[{"op": "replace", "path": "/title", "reason": "直す"}]"#);
     let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
     let expected = location(
         "/0",
         "urn:semantic-agent-schema:patch:v1#/items/allOf/0/then/required",
     );
     assert_eq!(found, expected);
+}
+
+#[test]
+fn シナリオ_patch_の_reason_が無い() {
+    let target = document(r#"[{"op": "replace", "path": "/title", "value": "週次"}]"#);
+    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
+    let expected = location(
+        "/0",
+        "urn:semantic-agent-schema:patch:v1#/items/allOf/2/then/required",
+    );
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn シナリオ_patch_の_reason_が空() {
+    let target =
+        document(r#"[{"op": "replace", "path": "/title", "value": "週次", "reason": ""}]"#);
+    let found = rejected_at(&inline(&[]), "urn:semantic-agent-schema:patch:v1", &target);
+    let expected = location(
+        "/0/reason",
+        "urn:semantic-agent-schema:patch:v1#/items/properties/reason/minLength",
+    );
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn シナリオ_patch_の_test_は_reason_が無くても通る() {
+    let target = document(r#"[{"op": "test", "path": "/title", "value": "週次"}]"#);
+    let violations = SchemaCheck::new(Vec::new())
+        .unwrap()
+        .check("urn:semantic-agent-schema:patch:v1", &target)
+        .unwrap();
+    assert_eq!(violations, Vec::new());
 }
 
 #[test]

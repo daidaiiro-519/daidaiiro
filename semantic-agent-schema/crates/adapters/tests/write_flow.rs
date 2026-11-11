@@ -4,12 +4,16 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use common::TestDir;
 use semantic_agent_schema_adapters::outbound::clock::SystemClock;
+use semantic_agent_schema_adapters::outbound::documents::FsDocuments;
 use semantic_agent_schema_adapters::outbound::patcher::JsonPatcher;
 use semantic_agent_schema_adapters::outbound::schemacheck::SchemaCheck;
+use semantic_agent_schema_adapters::outbound::write_lock::FileWriteLock;
 use semantic_agent_schema_adapters::rejection::rejection_for;
-use semantic_agent_schema_application::ports::{Records, Validator};
+use semantic_agent_schema_application::ports::{Documents, Records, Validator};
 use semantic_agent_schema_application::{
     CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, Rendered, SearchCondition,
     SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
@@ -17,13 +21,15 @@ use semantic_agent_schema_application::{
     update_requested, validate,
 };
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, OperationId, Path, Pointer, ReceivedJudgment, Verdict,
-    Violation, ids,
+    ContentHash, Document, ErrorCode, OperationId, Path, Pointer, Reason, ReceivedJudgment,
+    Verdict, Violation, ids,
 };
 
 const CONTENT: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
 const UPDATED: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n";
-const PATCH: &str = r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#;
+const EDITED: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"外で直した\"\n}\n";
+const PATCH: &str =
+    r#"[{"op": "replace", "path": "/title", "value": "週次会議", "reason": "週次になった"}]"#;
 
 fn next_commands() -> NextCommands {
     NextCommands {
@@ -36,8 +42,13 @@ fn path() -> Path {
     Path::new("memo.json").unwrap()
 }
 
+fn lock(dir: &TestDir) -> FileWriteLock {
+    FileWriteLock::new(dir.root().join("write.lock"))
+}
+
 fn create_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
     create(
+        &lock(dir),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -47,16 +58,22 @@ fn create_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain
         CreateInput {
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
+            reason: Reason::new("メモを作る"),
             next_commands: next_commands(),
         },
     )
 }
 
-fn update_memo(
+fn update_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
+    update_with(dir, PATCH)
+}
+
+fn update_with(
     dir: &TestDir,
-    expected: &str,
+    patch: &str,
 ) -> Result<Vec<Event>, semantic_agent_schema_domain::Failure> {
     update(
+        &lock(dir),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -66,8 +83,7 @@ fn update_memo(
         &SystemClock,
         UpdateInput {
             path: path(),
-            expected: ContentHash::of(expected.as_bytes()),
-            patch: PATCH.to_owned(),
+            patch: patch.to_owned(),
             next_commands: next_commands(),
         },
     )
@@ -91,7 +107,7 @@ fn 作成して更新すると_文書と記録とイベントが実物でそろ�
     let dir = TestDir::new("write-flow");
     let created = create_memo(&dir).unwrap();
     let after_create = dir.read("memo.json");
-    let updated = update_memo(&dir, CONTENT).unwrap();
+    let updated = update_memo(&dir).unwrap();
     let records = dir.records();
     let create_record = records.find_operation(&operation_id("create:1")).unwrap();
     let update_record = records.find_operation(&operation_id("update:2")).unwrap();
@@ -142,25 +158,93 @@ fn 作成して更新すると_文書と記録とイベントが実物でそろ�
     assert_eq!(problems, Vec::<String>::new());
 }
 
+/// 最初に文書を読んだ直後に、外のエディターが同じファイルを書き換えた状態にする Documents。実際のファイルを使う。
+struct EditedAfterFirstRead {
+    inner: FsDocuments,
+    root: std::path::PathBuf,
+    edited: AtomicBool,
+}
+
+impl Documents for EditedAfterFirstRead {
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, semantic_agent_schema_domain::Failure> {
+        let content = self.inner.read(path)?;
+        if !self.edited.swap(true, Ordering::SeqCst) {
+            std::fs::write(self.root.join(path.as_str()), EDITED).unwrap();
+        }
+        Ok(content)
+    }
+
+    fn write_temporary(
+        &mut self,
+        path: &Path,
+        content: &[u8],
+    ) -> Result<(), semantic_agent_schema_domain::Failure> {
+        self.inner.write_temporary(path, content)
+    }
+
+    fn sync_temporary(&mut self, path: &Path) -> Result<(), semantic_agent_schema_domain::Failure> {
+        self.inner.sync_temporary(path)
+    }
+
+    fn rename_temporary(
+        &mut self,
+        path: &Path,
+    ) -> Result<(), semantic_agent_schema_domain::Failure> {
+        self.inner.rename_temporary(path)
+    }
+
+    fn remove_temporary(
+        &mut self,
+        path: &Path,
+    ) -> Result<(), semantic_agent_schema_domain::Failure> {
+        self.inner.remove_temporary(path)
+    }
+}
+
 #[test]
-fn 古いハッシュで更新すると_hash_mismatch_で_実際の文書は変わらない() {
+fn 最初に読んだあとにファイルが変わると_hash_mismatch_で_変えた内容は残り_更新の記録は無い() {
     let dir = TestDir::new("write-flow-stale");
     create_memo(&dir).unwrap();
-    let failure = update_memo(&dir, UPDATED).unwrap_err();
+    let failure = update(
+        &lock(&dir),
+        &mut EditedAfterFirstRead {
+            inner: dir.documents(),
+            root: dir.root().to_path_buf(),
+            edited: AtomicBool::new(false),
+        },
+        &dir.schemas(),
+        &dir.schemas(),
+        &dir.texts(),
+        &JsonPatcher,
+        &mut dir.records(),
+        &SystemClock,
+        UpdateInput {
+            path: path(),
+            patch: PATCH.to_owned(),
+            next_commands: next_commands(),
+        },
+    )
+    .unwrap_err();
     let problems = unmet(&[
         (
             "code が hash_mismatch",
             failure.code() == ErrorCode::HashMismatch,
         ),
         (
-            "文書は変わらない",
-            dir.read("memo.json").as_deref() == Some(CONTENT),
+            "外で書き換えた内容が残る（更新は書かない）",
+            dir.read("memo.json").as_deref() == Some(EDITED),
         ),
         (
             "更新の記録は無い",
             dir.records()
                 .find_operation(&operation_id("update:2"))
                 .is_err(),
+        ),
+        (
+            "確定の無い意図は無い",
+            unconfirmed_intent_failures(&dir.records())
+                .unwrap()
+                .is_empty(),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -222,7 +306,7 @@ fn name_of(event: &Event) -> &'static str {
 /// 実物の流れで作った、種類ごとのイベント。
 fn one_of_each(dir: &TestDir) -> Vec<Event> {
     let mut events = create_memo(dir).unwrap();
-    events.extend(update_memo(dir, CONTENT).unwrap());
+    events.extend(update_memo(dir).unwrap());
     events.push(
         generation_requested(
             &dir.schemas(),
@@ -255,7 +339,11 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
         path: path(),
         out: Path::new("site/memo.html").unwrap(),
     }));
-    let failure = update_memo(dir, CONTENT).unwrap_err();
+    let failure = update_with(
+        dir,
+        r#"[{"op": "remove", "path": "/none", "reason": "無い位置を消す"}]"#,
+    )
+    .unwrap_err();
     events.push(Event::Rejected(rejection_for(
         failure,
         "semantic-agent-schema update memo.json".to_owned(),
@@ -298,7 +386,6 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
                         reason: "長すぎる".to_owned(),
                     }],
                 },
-                model: "test-model".to_owned(),
                 next_commands: next_commands(),
             },
         )

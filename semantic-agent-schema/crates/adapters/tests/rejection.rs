@@ -15,7 +15,7 @@ use semantic_agent_schema_application::ports::Patcher;
 use semantic_agent_schema_application::{
     CreateInput, Event, NextCommands, UpdateInput, create, update,
 };
-use semantic_agent_schema_domain::{ContentHash, ErrorCode, Failure, Path, Pointer, Violation};
+use semantic_agent_schema_domain::{ErrorCode, Failure, Path, Pointer, Reason, Violation};
 use serde_json::Value;
 
 const MEMO: &str = "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}\n";
@@ -82,6 +82,7 @@ fn rejection_mismatches(failure: Failure, scenario: &str, code: &str) -> Vec<Str
 fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_と同じ位置が出る() {
     let dir = TestDir::new("reject-result-violation");
     create(
+        &dir.lock(),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -91,11 +92,13 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         CreateInput {
             path: path("memo.json"),
             content: MEMO.as_bytes().to_vec(),
+            reason: Reason::new("メモを作る"),
             next_commands: next_commands(),
         },
     )
     .unwrap();
     let failure = update(
+        &dir.lock(),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -105,8 +108,8 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
         &SystemClock,
         UpdateInput {
             path: path("memo.json"),
-            expected: ContentHash::of(MEMO.as_bytes()),
-            patch: r#"[{"op": "replace", "path": "/title", "value": ""}]"#.to_owned(),
+            patch: r#"[{"op": "replace", "path": "/title", "value": "", "reason": "空にする"}]"#
+                .to_owned(),
             next_commands: next_commands(),
         },
     )
@@ -120,7 +123,10 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
 #[test]
 fn 適用できない差分は_シナリオの_rejected_と同じ位置が出る() {
     let failure = JsonPatcher
-        .apply(MEMO.as_bytes(), r#"[{"op": "remove", "path": "/nothing"}]"#)
+        .apply(
+            MEMO.as_bytes(),
+            r#"[{"op": "remove", "path": "/nothing", "reason": "無い位置を消す"}]"#,
+        )
         .unwrap_err();
     assert_eq!(
         rejection_mismatches(
@@ -136,6 +142,7 @@ fn 適用できない差分は_シナリオの_rejected_と同じ位置が出る
 fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_next_が出る() {
     let dir = TestDir::new("reject-file-not-found");
     let failure = update(
+        &dir.lock(),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -145,8 +152,7 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
         &SystemClock,
         UpdateInput {
             path: path("missing.json"),
-            expected: ContentHash::of(b""),
-            patch: r#"[{"op": "replace", "path": "/title", "value": "週次会議"}]"#.to_owned(),
+            patch: r#"[{"op": "replace", "path": "/title", "value": "週次会議", "reason": "週次になった"}]"#.to_owned(),
             next_commands: next_commands(),
         },
     )
@@ -161,6 +167,7 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
 fn 必須の項目が無いと_根の位置と_required_のキーワードの位置が出る() {
     let dir = TestDir::new("reject-required");
     let failure = create(
+        &dir.lock(),
         &mut dir.documents(),
         &dir.schemas(),
         &dir.schemas(),
@@ -170,6 +177,7 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
         CreateInput {
             path: path("memo.json"),
             content: b"{\"$schema\": \"urn:example:memo:v1\"}".to_vec(),
+            reason: Reason::new("メモを作る"),
             next_commands: next_commands(),
         },
     )

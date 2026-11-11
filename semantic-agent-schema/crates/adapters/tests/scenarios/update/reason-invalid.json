@@ -1,0 +1,91 @@
+{
+  "title": "値を変える操作に理由（reason）が無いか空だと rejected を返し、ファイルを変えない。test は値を変えないので理由が要らない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\"}]"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/0",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:patch:v1#/items/allOf/2/then/required",
+          "/next": "semantic-agent-schema update memo.json --schemas schemas --patch '<違反を直した JSON Patch>'",
+          "/instruction": {
+            "$prefix": "渡した --patch の JSON の \"/0\" を"
+          }
+        }
+      ],
+      "files": {
+        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}"
+      }
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\", \"reason\": \"\"}]"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/0/reason",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:patch:v1#/items/properties/reason/minLength",
+          "/next": "semantic-agent-schema update memo.json --schemas schemas --patch '<違反を直した JSON Patch>'",
+          "/instruction": {
+            "$prefix": "渡した --patch の JSON の \"/0/reason\" を"
+          }
+        }
+      ],
+      "files": {
+        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"定例会議\"\n}"
+      }
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"test\", \"path\": \"/title\", \"value\": \"定例会議\"}, {\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\", \"reason\": \"週次になった\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/contentHash": {
+            "$sha256": "memo.json"
+          }
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ],
+      "files": {
+        "memo.json": "{\n  \"$schema\": \"urn:example:memo:v1\",\n  \"title\": \"週次会議\"\n}\n"
+      }
+    }
+  ]
+}

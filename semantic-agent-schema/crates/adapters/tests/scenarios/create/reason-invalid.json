@@ -1,0 +1,56 @@
+{
+  "title": "作成に理由（--reason）が無いか空だと arguments_invalid を返し、ファイルを作らない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "",
+          "/next": "semantic-agent-schema create <直した引数>"
+        }
+      ],
+      "files": {
+        "memo.json": null
+      }
+    },
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        ""
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/reason",
+          "/next": "semantic-agent-schema create <直した引数>"
+        }
+      ],
+      "files": {
+        "memo.json": null
+      }
+    }
+  ]
+}

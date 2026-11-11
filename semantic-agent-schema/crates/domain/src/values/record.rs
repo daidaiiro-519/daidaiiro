@@ -3,6 +3,7 @@
 use crate::aggregates::validation::validation::{OperationId, OperationKind};
 use crate::aggregates::validation::violation::Violation;
 use crate::values::change::Change;
+use crate::values::concrete::RulePair;
 use crate::values::hash::ContentHash;
 use crate::values::judgment::Judgment;
 use crate::values::path::Path;
@@ -19,9 +20,11 @@ pub struct WriteIntent {
     pub path: Path,
     /// 文書が従うスキーマの `$id`。
     pub schema_id: String,
+    /// 文書が従う Concrete のハッシュ。
+    pub concrete_hash: ContentHash,
     /// 書こうとする内容のハッシュ。
     pub content_hash: ContentHash,
-    /// 位置ごとの変更の1件。作成なら空でよい。
+    /// 位置ごとの変更の1件。理由を持つ。作成は、ルートを含むすべての位置の add。
     pub changes: Vec<Change>,
 }
 
@@ -43,6 +46,8 @@ pub struct OperationRecord {
     pub path: Path,
     /// 文書が従うスキーマの `$id`。
     pub schema_id: String,
+    /// 操作の時点で文書が従った Concrete のハッシュ。
+    pub concrete_hash: ContentHash,
     pub document_hash: ContentHash,
     pub at: Timestamp,
     /// 意図の行があれば、その内容のハッシュ。
@@ -54,4 +59,6 @@ pub struct OperationRecord {
     pub violations: Vec<Violation>,
     /// 参照した判定。参照した順。
     pub judgments: Vec<Judgment>,
+    /// 判定を受け取っていない変更点の組。検証でなければ空。
+    pub unjudged: Vec<RulePair>,
 }

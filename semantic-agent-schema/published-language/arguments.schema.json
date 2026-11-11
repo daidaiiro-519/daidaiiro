@@ -264,13 +264,14 @@
       }
     },
     "create": {
-      "description": "create <path> --schemas <ディレクトリ> --json <JSON | ->。AI が作った JSON ドキュメントを受け取って作る",
+      "description": "create <path> --schemas <ディレクトリ> --json <JSON | -> --reason <作成の理由>。AI が作った JSON ドキュメントを受け取って作る",
       "type": "object",
       "required": [
         "command",
         "paths",
         "schemas",
-        "json"
+        "json",
+        "reason"
       ],
       "additionalProperties": false,
       "properties": {
@@ -321,6 +322,16 @@
           "minLength": 1,
           "x-prompt": {
             "meaning": "JSON ドキュメントの文字列。- なら標準入力から読む",
+            "when": "AI が作った JSON ドキュメントを渡すとき",
+            "rules": []
+          }
+        },
+        "reason": {
+          "description": "作成の理由。すべての位置の変更に付く",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "このドキュメントを作る理由。ルートを含むすべての位置の変更に付く",
             "when": "AI が作った JSON ドキュメントを渡すとき",
             "rules": []
           }
