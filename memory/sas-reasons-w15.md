@@ -18,4 +18,5 @@ metadata:
 - 2026-11-10 夜：両ページ（version 7）を最新の実装（357d28b5、バイナリ 11-10）と docs/rust の承認（approve-markdown-prompt ・ approve-output ・ approve-mcp）に照らして直した。依頼の形は approve-output のまま（Markdown の text を直下に置く）。どちらのページも、冒頭に「変える決定 ・ 変えない決定」の表を置いた。検証の記録は scratchpad の audit/result.md ・ result2.md にある。
 - 2026-11-11 現在地（ユースケース駆動ドメインモデリング、Skill usecase-driven-modeling）：段1〜6 を承認 ・ 適用済み。段1〜5 は抽象モデリング（08c55bef ・ 740ab32b ・ c33e2008 ・ c3eabc0d ・ 8db5f0cc）、段6 は DESIGN-MODELING.md（f1c6bac8。承認のページ Artifact RcEgWtXUDadP4rSwg6HxTA）。本質 W17（review も責務、ee382fe1）。コマンドは9つ（describe ・ create ・ update ・ validate ・ judge ・ render ・ history ・ improve ・ review）。actor は持たない。
 - 段7 適用済み（91a9a6e9。承認のページ Artifact KQLGis5LhpJ7JgmQdKR6mo）：集約は「ドキュメント」と「操作」（「検証」から改名）。change は op ごとに出し理由を付ける。判定の無い組は組の並び。記録の表は contents。
-- 次：段8 実装構造 → 実装計画 → Sonnet でステップごとに実装。実装で直すこと：ロックが無く書く直前にハッシュを照らし直していない（commit.rs）・ create が change を出さない ・ Change に理由が無い ・ schema.rs が段6 ・ 段7 の形でない ・ OperationKind の semantic_validate を judge に。
+- 段8 適用済み（18165ba1。Artifact LdG8MJrnLrkYsh2bUS5wD1）。実装計画とテストの計画は承認済み（Artifact 2REiKFwKg1aw6Xve4Depto、9ステップ。qa-advisor の回答は scratchpad の test-plan-answer.json）。AI の試走の合格は「3回 × 2つの AI ツールで、どの回も violated ・ not-judged が0、人の介入0」。
+- 2026-11-11 現在地：ステップ1と2（記録の形 ・ 書く経路）を1つのコミットにまとめて Sonnet で実装中。理由の入力（create --reason ・ patch の op の reason）は v1 のスキーマに足し、ステップ3で v2 にする。次はステップ3 公開する言葉 v2。
