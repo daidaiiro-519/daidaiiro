@@ -7,9 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use semantic_agent_schema_domain::{
     Concrete, ContentHash, Document, ErrorCode, Failure, Judgment, JudgmentId, JudgmentTarget,
-    OperationId, OperationKind, OperationRecord, Path, Pointer, PromptPair, Reason,
-    SchemaDefinition, Timestamp, UnconfirmedIntent, Validation, Violation, WriteIntent, ids,
-    judgment_targets,
+    Operation, OperationId, OperationKind, OperationRecord, Path, Pointer, PromptPair, Reason,
+    SchemaDefinition, Timestamp, UnconfirmedIntent, Violation, WriteIntent, ids, judgment_targets,
 };
 use serde_json::{Value, json};
 
@@ -186,8 +185,8 @@ pub struct Entry {
 
 /// 追記した検証の 1 行ぶん。参照は判定の id で持つ（判定の複製は持たない）。
 #[derive(Debug, Clone)]
-pub struct ValidationRow {
-    pub validation: Validation,
+pub struct OperationRow {
+    pub operation: Operation,
     pub at: Timestamp,
 }
 
@@ -196,7 +195,7 @@ pub struct ValidationRow {
 #[derive(Debug, Default)]
 pub struct MemRecords {
     pub entries: Vec<Entry>,
-    pub validations: Vec<ValidationRow>,
+    pub operations: Vec<OperationRow>,
     pub judgments: Vec<Judgment>,
     /// 判定した時点の内容。ハッシュごとに 1 件。
     pub contents: BTreeMap<String, Vec<u8>>,
@@ -254,14 +253,14 @@ impl Records for MemRecords {
         Ok(())
     }
 
-    fn append_validation(
+    fn append_operation(
         &mut self,
-        validation: &Validation,
+        operation: &Operation,
         judgments: &[Judgment],
         document: &Document,
         at: Timestamp,
     ) -> Result<(), Failure> {
-        let missing: Vec<String> = validation
+        let missing: Vec<String> = operation
             .judgments()
             .iter()
             .filter(|id| {
@@ -272,18 +271,18 @@ impl Records for MemRecords {
         if !missing.is_empty() {
             return Err(Failure::new(
                 ErrorCode::ResponseMismatch,
-                validation.path().as_str(),
+                operation.path().as_str(),
                 format!("検証が参照する判定が、渡された判定にも記録にも無い：{missing:?}"),
                 "新しく受け取った判定は judgments に含め、それ以外は記録に在る判定だけを参照する",
             ));
         }
-        self.remember(validation.id());
+        self.remember(operation.id());
         self.judgments.extend_from_slice(judgments);
         self.contents
             .entry(document.hash().as_str().to_owned())
             .or_insert_with(|| document.content().to_vec());
-        self.validations.push(ValidationRow {
-            validation: validation.clone(),
+        self.operations.push(OperationRow {
+            operation: operation.clone(),
             at,
         });
         Ok(())
@@ -317,9 +316,9 @@ impl Records for MemRecords {
             });
         }
         let row = self
-            .validations
+            .operations
             .iter()
-            .find(|row| row.validation.id() == id)
+            .find(|row| row.operation.id() == id)
             .ok_or_else(|| {
                 Failure::new(
                     ErrorCode::OperationNotFound,
@@ -328,25 +327,25 @@ impl Records for MemRecords {
                     "log で記録に在る操作を確かめる",
                 )
             })?;
-        let validation = &row.validation;
+        let operation = &row.operation;
         Ok(OperationRecord {
             id: id.clone(),
-            kind: validation.kind(),
-            path: validation.path().clone(),
-            schema_id: validation.schema_id().to_owned(),
-            concrete_hash: validation.concrete_hash().clone(),
-            document_hash: validation.document_hash().clone(),
+            kind: operation.kind(),
+            path: operation.path().clone(),
+            schema_id: operation.schema_id().to_owned(),
+            concrete_hash: operation.concrete_hash().clone(),
+            document_hash: operation.document_hash().clone(),
             at: row.at,
             intent_hash: None,
             confirmed_at: None,
             changes: Vec::new(),
-            violations: validation.violations().to_vec(),
-            judgments: validation
+            violations: operation.violations().to_vec(),
+            judgments: operation
                 .judgments()
                 .iter()
                 .filter_map(|judgment_id| self.judgment_by_id(judgment_id).cloned())
                 .collect(),
-            unjudged: validation.unjudged_pairs().to_vec(),
+            unjudged: operation.unjudged_pairs().to_vec(),
         })
     }
 
@@ -435,11 +434,11 @@ impl Records for MemRecords {
 
     fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure> {
         let mut found: Vec<Judgment> = Vec::new();
-        for row in &self.validations {
-            if row.validation.concrete_hash() != concrete {
+        for row in &self.operations {
+            if row.operation.concrete_hash() != concrete {
                 continue;
             }
-            for id in row.validation.judgments() {
+            for id in row.operation.judgments() {
                 let judgment = self.judgment_by_id(id);
                 if let Some(judgment) = judgment.filter(|j| !found.contains(j)) {
                     found.push(judgment.clone());

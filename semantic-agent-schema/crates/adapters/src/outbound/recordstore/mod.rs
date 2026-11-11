@@ -11,9 +11,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, pa
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
     Change, ChangeOp, ContentHash, Document, ErrorCode, Failure, IDENTITY_VERSION, JudgedBy,
-    Judgment, JudgmentId, JudgmentTarget, OperationId, OperationKind, OperationRecord, Path,
-    Pointer, Reason, RulePair, Timestamp, UnconfirmedIntent, Validation, Verdict, Violation,
-    WriteIntent,
+    Judgment, JudgmentId, JudgmentTarget, Operation, OperationId, OperationKind, OperationRecord,
+    Path, Pointer, Reason, RulePair, Timestamp, UnconfirmedIntent, Verdict, Violation, WriteIntent,
 };
 
 /// ロックで待つ時間の既定。
@@ -365,9 +364,9 @@ impl Records for RecordStore {
         transaction.commit().map_err(|error| failure(&error, doing))
     }
 
-    fn append_validation(
+    fn append_operation(
         &mut self,
-        validation: &Validation,
+        operation: &Operation,
         judgments: &[Judgment],
         document: &Document,
         at: Timestamp,
@@ -377,18 +376,18 @@ impl Records for RecordStore {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| failure(&error, doing))?;
-        let id = validation.id().as_str();
+        let id = operation.id().as_str();
         // 書く操作は、意図の行が操作の行を先に作っている。検証だけの操作は、ここで作る。
         transaction
             .execute(
                 schema::INSERT_OPERATION_IF_ABSENT,
                 params![
                     id,
-                    validation.kind().as_str(),
-                    validation.path().as_str(),
-                    validation.schema_id(),
-                    validation.concrete_hash().as_str(),
-                    validation.document_hash().as_str(),
+                    operation.kind().as_str(),
+                    operation.path().as_str(),
+                    operation.schema_id(),
+                    operation.concrete_hash().as_str(),
+                    operation.document_hash().as_str(),
                     at.0
                 ],
             )
@@ -422,7 +421,7 @@ impl Records for RecordStore {
         transaction
             .execute(
                 schema::INSERT_VALIDATION,
-                params![id, violations_to_json(validation.violations())],
+                params![id, violations_to_json(operation.violations())],
             )
             .map_err(|error| failure(&error, doing))?;
         transaction
@@ -435,7 +434,7 @@ impl Records for RecordStore {
             let mut insert = transaction
                 .prepare(schema::INSERT_UNJUDGED)
                 .map_err(|error| failure(&error, doing))?;
-            for (position, pair) in validation.unjudged_pairs().iter().enumerate() {
+            for (position, pair) in operation.unjudged_pairs().iter().enumerate() {
                 insert
                     .execute(params![
                         id,
@@ -446,7 +445,7 @@ impl Records for RecordStore {
                     .map_err(|error| failure(&error, doing))?;
             }
         }
-        if validation
+        if operation
             .judgments()
             .iter()
             .any(|judgment_id| !written.contains(&judgment_id.to_digest()))
@@ -459,12 +458,12 @@ impl Records for RecordStore {
             let mut insert = transaction
                 .prepare(schema::INSERT_REFERENCE)
                 .map_err(|error| failure(&error, doing))?;
-            for (position, judgment_id) in validation.judgments().iter().enumerate() {
+            for (position, judgment_id) in operation.judgments().iter().enumerate() {
                 let digest = judgment_id.to_digest();
                 if !written.contains(&digest) && !judgment_exists(&transaction, &digest)? {
                     return Err(Failure::new(
                         ErrorCode::ResponseMismatch,
-                        validation.path().as_str(),
+                        operation.path().as_str(),
                         format!(
                             "検証が参照する判定 {judgment_id} が、渡された判定にも記録にも無い"
                         ),

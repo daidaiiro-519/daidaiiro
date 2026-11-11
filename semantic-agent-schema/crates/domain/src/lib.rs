@@ -2,7 +2,7 @@
 //! 値オブジェクト（Path ・ ContentHash ・ Pointer ・ Change）、失敗（Failure）、
 //! 集約（Document）、検査の結果（Violation ・ PromptPair ・ SchemaDefinition）、
 //! 具体スキーマ（Concrete ・ Rule ・ RulePair）、作法の確認（convention ・ Conformance）、書く操作（Write）、
-//! 判定の対象（JudgmentTarget）・ 判定（Judgment）・ 理由（Reason）・ 網羅を求める（require_coverage）・ 判定を受け取る（receive_judgments）・ 直した違反を結ぶ（link_fixed_violations）・ 集約（Validation）、
+//! 判定の対象（JudgmentTarget）・ 判定（Judgment）・ 理由（Reason）・ 網羅を求める（require_coverage）・ 判定を受け取る（receive_judgments）・ 直した違反を結ぶ（link_fixed_violations）・ 集約（Operation）、
 //! 記録に書く・読む値（WriteIntent ・ OperationRecord ・ Timestamp）を持つ。
 
 mod aggregates;
@@ -17,8 +17,8 @@ pub use support::ids;
 pub use aggregates::document::convention::Conformance;
 pub use aggregates::document::document::Document;
 pub use aggregates::document::write::Write;
-pub use aggregates::validation::validation::{OperationId, OperationKind, Validation};
-pub use aggregates::validation::violation::Violation;
+pub use aggregates::operation::operation::{Operation, OperationId, OperationKind};
+pub use aggregates::operation::violation::Violation;
 pub use failure::{ErrorCode, Failure};
 pub use services::coverage::{Coverage, require_coverage};
 pub use services::link_fixed::link_fixed_violations;

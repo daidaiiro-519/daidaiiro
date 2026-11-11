@@ -142,7 +142,7 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
     let mut world = world_with_document();
     let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
-    let row = world.records.validations.first();
+    let row = world.records.operations.first();
     let problems = unmet(&[
         (
             "イベントは validated と judgment_requested",
@@ -201,22 +201,19 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
             "判定の依頼の件数も同じ",
             shown[1]["counts"] == shown[0]["counts"],
         ),
-        (
-            "検証が 1 件追記される",
-            world.records.validations.len() == 1,
-        ),
+        ("検証が 1 件追記される", world.records.operations.len() == 1),
         (
             "検証の種類 ・ path ・ ハッシュ",
             row.is_some_and(|r| {
-                r.validation.id().as_str() == "validate:1"
-                    && r.validation.kind() == OperationKind::Validate
-                    && r.validation.path() == &path()
-                    && r.validation.document_hash() == &document_hash()
+                r.operation.id().as_str() == "validate:1"
+                    && r.operation.kind() == OperationKind::Validate
+                    && r.operation.path() == &path()
+                    && r.operation.document_hash() == &document_hash()
             }),
         ),
         (
             "参照する判定は無い",
-            row.is_some_and(|r| r.validation.judgments().is_empty()),
+            row.is_some_and(|r| r.operation.judgments().is_empty()),
         ),
         (
             "文書は変わらない",
@@ -233,7 +230,7 @@ fn 同じ対象の判定が記録にあれば_検証はそれを参照し_判定
     world.records.judgments.push(stored.clone());
     let events = run_validate(&mut world).unwrap();
     let shown = json_of(&events);
-    let row = world.records.validations.first();
+    let row = world.records.operations.first();
     let problems = unmet(&[
         ("イベントは validated だけ", names(&events) == ["validated"]),
         (
@@ -253,7 +250,7 @@ fn 同じ対象の判定が記録にあれば_検証はそれを参照し_判定
         ),
         (
             "検証は判定の id を参照する",
-            row.is_some_and(|r| r.validation.judgments() == [stored.id()]),
+            row.is_some_and(|r| r.operation.judgments() == [stored.id()]),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -287,9 +284,9 @@ fn 文書の値が変わると_前の判定は数えず_判定を求める組に
             "検証は判定を参照しない",
             world
                 .records
-                .validations
+                .operations
                 .first()
-                .is_some_and(|r| r.validation.judgments().is_empty()),
+                .is_some_and(|r| r.operation.judgments().is_empty()),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -329,9 +326,9 @@ fn 機械的な違反は失敗でなく結果で_違反の並びと件数と_upd
             "検証が違反を持つ",
             world
                 .records
-                .validations
+                .operations
                 .first()
-                .is_some_and(|r| r.validation.violations() == [title_violation()]),
+                .is_some_and(|r| r.operation.violations() == [title_violation()]),
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -347,7 +344,7 @@ fn 文書が無ければ_file_not_found_で_記録に何も書かない() {
             failure.code() == ErrorCode::FileNotFound,
         ),
         ("次にすることが空でない", !failure.next_action().is_empty()),
-        ("検証は追記されない", world.records.validations.is_empty()),
+        ("検証は追記されない", world.records.operations.is_empty()),
     ]);
     assert_eq!(problems, Vec::<String>::new());
 }
@@ -403,7 +400,7 @@ fn 判定を受け取ると_対象つきで保存され_検証に参照が追記
         .records
         .find_judgment(&title_target(&memo(TITLE)))
         .unwrap();
-    let row = world.records.validations.first();
+    let row = world.records.operations.first();
     let problems = unmet(&[
         ("イベントは judged だけ", names(&events) == ["judged"]),
         (
@@ -430,8 +427,8 @@ fn 判定を受け取ると_対象つきで保存され_検証に参照が追記
         (
             "検証が判定を参照する",
             row.is_some_and(|r| {
-                r.validation.id().as_str() == "semantic_validate:1"
-                    && Some(r.validation.judgments().to_vec())
+                r.operation.id().as_str() == "judge:1"
+                    && Some(r.operation.judgments().to_vec())
                         == stored.as_ref().map(|j| vec![j.id()])
             }),
         ),
@@ -529,7 +526,7 @@ fn wrongly_handled(cases: &[Case]) -> Vec<&'static str> {
                 run_semantic_validate(&mut world, hash.clone(), received_judgments.clone());
             let rejected_as_expected = result.err().map(|failure| failure.code()) == Some(*code);
             let nothing_saved =
-                world.records.judgments.is_empty() && world.records.validations.is_empty();
+                world.records.judgments.is_empty() && world.records.operations.is_empty();
             !(rejected_as_expected && nothing_saved)
         })
         .map(|(name, _, _, _)| *name)
@@ -1131,10 +1128,7 @@ fn 書く操作を指すと_変更を位置ごとに返す() {
 #[test]
 fn 検証を指すと_その操作が参照した判定を返す() {
     let world = world_with_history();
-    let rows = listed(
-        &world,
-        LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
-    );
+    let rows = listed(&world, LogQuery::ById(OperationId::new("judge:2").unwrap()));
     let problems = unmet(&[
         ("検証の種類は judged", rows[0]["validation"] == "judged"),
         (
@@ -1164,10 +1158,7 @@ fn 判定は参照で返し_後から同じ対象の判定が追記されても_
         .find_judgment(&title_target(&memo(TITLE)))
         .unwrap()
         .map(|j| j.reason().to_owned());
-    let rows = listed(
-        &world,
-        LogQuery::ById(OperationId::new("semantic_validate:2").unwrap()),
-    );
+    let rows = listed(&world, LogQuery::ById(OperationId::new("judge:2").unwrap()));
     let problems = unmet(&[
         (
             "対象で引くと最新の判定",

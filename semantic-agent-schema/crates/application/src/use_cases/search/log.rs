@@ -147,11 +147,7 @@ pub fn log<R: Records>(records: &R, query: LogQuery) -> Result<LogResult, Failur
 fn find_listed<R: Records>(records: &R, id: &OperationId) -> Result<OperationRecord, Failure> {
     records.find_operation(id).or_else(|failure| {
         let judged = id.as_str().strip_prefix("validate:").and_then(|number| {
-            OperationId::new(&format!(
-                "{}:{number}",
-                OperationKind::SemanticValidate.as_str()
-            ))
-            .ok()
+            OperationId::new(&format!("{}:{number}", OperationKind::Judge.as_str())).ok()
         });
         match judged {
             Some(judged) if failure.code() == ErrorCode::OperationNotFound => {
@@ -167,7 +163,7 @@ fn listed(operation: &OperationRecord, with_detail: bool) -> Result<ListedOperat
         OperationKind::Create => ("create", None),
         OperationKind::Update => ("update", None),
         OperationKind::Validate => ("validate", Some("validated")),
-        OperationKind::SemanticValidate => ("validate", Some("judged")),
+        OperationKind::Judge => ("validate", Some("judged")),
     };
     let detail = with_detail.then(|| match validation {
         Some(_) => OperationDetail::Judgments(operation.judgments.clone()),

@@ -1,8 +1,8 @@
 //! ユースケース semantic_validate（意味的な検証）。AI が返した判定の response を受け取って記録する。
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, JudgedBy, OperationKind, Path, Pointer,
-    ReceivedJudgment, Validation, Verdict, receive_judgments,
+    ContentHash, Document, ErrorCode, Failure, JudgedBy, Operation, OperationKind, Path, Pointer,
+    ReceivedJudgment, Verdict, receive_judgments,
 };
 use serde_json::Value;
 
@@ -134,10 +134,10 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         .collect();
     // 通し番号は、記録を追記すると決まった所で払い出す。受け取りを断った操作は番号を使わない。
     let sequence = records.next_sequence()?;
-    let id = operation_id(OperationKind::SemanticValidate, sequence)?;
-    let validation = Validation::new(
+    let id = operation_id(OperationKind::Judge, sequence)?;
+    let operation = Operation::new(
         id,
-        OperationKind::SemanticValidate,
+        OperationKind::Judge,
         &document,
         &schema_id,
         concrete_hash,
@@ -146,7 +146,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         &entries,
     )?;
     // 判定の行になるのは、今回新しく受け取った判定だけ。
-    records.append_validation(&validation, &received, &document, clock.now())?;
+    records.append_operation(&operation, &received, &document, clock.now())?;
     let result = build_report(
         Identity {
             sequence,

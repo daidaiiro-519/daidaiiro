@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::aggregates::document::document::Document;
-use crate::aggregates::validation::violation::Violation;
+use crate::aggregates::operation::violation::Violation;
 use crate::failure::{ErrorCode, Failure};
 use crate::services::coverage::{Coverage, require_coverage};
 use crate::values::concrete::RulePair;
@@ -11,7 +11,7 @@ use crate::values::judgment::{Judgment, JudgmentId};
 use crate::values::judgment_target::JudgmentTarget;
 use crate::values::path::Path;
 
-/// 操作の id。検証（集約）を識別する。空でない文字列。
+/// 操作の id。集約「操作」を識別する。空でない文字列。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperationId(String);
 
@@ -40,13 +40,13 @@ impl fmt::Display for OperationId {
     }
 }
 
-/// 検証を記録する操作の種類。
+/// 操作の種類。create ・ update は書く操作、validate は機械的な検証、judge は意味的な検証の判定の受け取り。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperationKind {
     Create,
     Update,
     Validate,
-    SemanticValidate,
+    Judge,
 }
 
 impl OperationKind {
@@ -54,7 +54,7 @@ impl OperationKind {
         OperationKind::Create,
         OperationKind::Update,
         OperationKind::Validate,
-        OperationKind::SemanticValidate,
+        OperationKind::Judge,
     ];
 
     /// `as_str` の逆。どれでもなければ None。
@@ -67,21 +67,25 @@ impl OperationKind {
             OperationKind::Create => "create",
             OperationKind::Update => "update",
             OperationKind::Validate => "validate",
-            OperationKind::SemanticValidate => "semantic_validate",
+            OperationKind::Judge => "judge",
         }
     }
 }
 
-/// 集約 Validation（検証）。1 回の操作の、機械的な検証の結果と、頼りにした判定への参照。追記だけの記録の 1 件になる。
+/// 集約「操作」。1 回の操作の記録で、追記だけの記録の 1 件になる。ID は操作の id、種類は create ・ update ・ validate ・ judge。
 ///
-/// 守る不変条件は 2 つ。
+/// 持つのは、対象の path ・ Concrete の `$id` とハッシュ ・ 文書のハッシュ ・ 機械的な検証の結果（違反の一覧）・
+/// 参照する判定の id の並び ・ 判定を受け取っていない変更点の組の並び。判定の複製も、文書の全文も持たない。
+///
+/// この型が守る不変条件は 3 つ。
 /// - 参照する判定は、その操作の時点で、いまの評価から作った組と同じ対象のものである（作る関数が照合する）。
+/// - 判定を受け取っていない変更点の組は、判定にせず、組の並びとして持つ。
 /// - 網羅の件数（判定済み ・ 違反 ・ 未判定）は持たず、参照から導く（`coverage`）。
 ///
-/// 持つのは参照（判定の id）だけで、判定の複製も、文書の全文も持たない。作ったあとに変える関数は無い。
-/// 「書き換えも削除もしない」は、保存の仕組みが守る。
+/// 作ったあとに変える関数は無い。「書き換えも削除もしない」は、保存の仕組みが守る。
+/// 書く操作のロックとハッシュの照合は、application が書く経路の順で守る。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Validation {
+pub struct Operation {
     id: OperationId,
     kind: OperationKind,
     path: Path,
@@ -93,8 +97,8 @@ pub struct Validation {
     unjudged: Vec<RulePair>,
 }
 
-impl Validation {
-    /// 検証を作る。`referenced` の判定の対象が、`current`（いまの評価から作った組と対象）のどれかと同じでなければ、
+impl Operation {
+    /// 操作を作る。`referenced` の判定の対象が、`current`（いまの評価から作った組と対象）のどれかと同じでなければ、
     /// `response_mismatch` の Failure を返す。同じ判定を複数回参照しても、参照は 1 つにする。
     /// 判定を受け取っていない組（`current` のうち、参照する判定の対象に当たらないもの）は、組の並びとして持つ。
     #[expect(
@@ -243,17 +247,17 @@ mod tests {
         Document::new(Path::new("a.json").unwrap(), b"{}".to_vec())
     }
 
-    fn operation() -> OperationId {
+    fn operation_id() -> OperationId {
         OperationId::new("op-1").unwrap()
     }
 
-    fn validation(
+    fn operation(
         referenced: &[Judgment],
         current: &[(RulePair, JudgmentTarget)],
-    ) -> Result<Validation, Failure> {
-        Validation::new(
-            operation(),
-            OperationKind::SemanticValidate,
+    ) -> Result<Operation, Failure> {
+        Operation::new(
+            operation_id(),
+            OperationKind::Judge,
             &document(),
             "urn:test:c:v1",
             ContentHash::of(b"concrete"),
@@ -269,7 +273,7 @@ mod tests {
             OperationId::new("").unwrap_err().code(),
             ErrorCode::ArgumentsInvalid
         );
-        assert_eq!(operation().as_str(), "op-1");
+        assert_eq!(operation_id().as_str(), "op-1");
     }
 
     #[test]
@@ -286,9 +290,9 @@ mod tests {
     fn 作ると_持つものを取り出せる() {
         let current = [entry("a", b"1")];
         let judgments = [judgment(&current[0], Verdict::Verified)];
-        let made = validation(&judgments, &current).unwrap();
-        assert_eq!(made.id(), &operation());
-        assert_eq!(made.kind(), OperationKind::SemanticValidate);
+        let made = operation(&judgments, &current).unwrap();
+        assert_eq!(made.id(), &operation_id());
+        assert_eq!(made.kind(), OperationKind::Judge);
         assert_eq!(made.path().as_str(), "a.json");
         assert_eq!(made.document_hash(), document().hash());
         assert_eq!(made.violations(), []);
@@ -300,7 +304,7 @@ mod tests {
     fn 判定を受け取っていない組を_組の並びとして持つ() {
         let current = [entry("a", b"1"), entry("b", b"1"), entry("c", b"1")];
         let judgments = [judgment(&current[1], Verdict::Verified)];
-        let made = validation(&judgments, &current).unwrap();
+        let made = operation(&judgments, &current).unwrap();
         let rules: Vec<&str> = made
             .unjudged_pairs()
             .iter()
@@ -313,7 +317,7 @@ mod tests {
     fn 対象が組と違う判定の参照は拒否する() {
         let current = [entry("a", b"1")];
         let stale = judgment(&entry("a", b"2"), Verdict::Verified);
-        let failure = validation(&[stale], &current).unwrap_err();
+        let failure = operation(&[stale], &current).unwrap_err();
         assert_eq!(failure.code(), ErrorCode::ResponseMismatch);
         assert_eq!(failure.path(), "a.json");
         assert!(!failure.next_action().is_empty());
@@ -324,14 +328,14 @@ mod tests {
         let current = [entry("a", b"1"), entry("b", b"1")];
         let good = judgment(&current[0], Verdict::Verified);
         let foreign = judgment(&entry("c", b"1"), Verdict::Verified);
-        assert!(validation(&[good, foreign], &current).is_err());
+        assert!(operation(&[good, foreign], &current).is_err());
     }
 
     #[test]
     fn 同じ判定を重ねて参照しても_参照は_1_つ() {
         let current = [entry("a", b"1")];
         let one = judgment(&current[0], Verdict::Verified);
-        let made = validation(&[one.clone(), one.clone()], &current).unwrap();
+        let made = operation(&[one.clone(), one.clone()], &current).unwrap();
         assert_eq!(made.judgments(), [one.id()]);
     }
 
@@ -342,7 +346,7 @@ mod tests {
             judgment(&current[0], Verdict::Verified),
             judgment(&current[1], Verdict::Violated),
         ];
-        let made = validation(&judgments, &current).unwrap();
+        let made = operation(&judgments, &current).unwrap();
         let store: HashMap<JudgmentId, Judgment> =
             judgments.iter().map(|j| (j.id(), j.clone())).collect();
         let now = made.coverage(&current, |id| store.get(id));
@@ -376,7 +380,7 @@ mod tests {
     fn 引けない参照は_判定が無いものとして数える() {
         let current = [entry("a", b"1")];
         let judgments = [judgment(&current[0], Verdict::Verified)];
-        let made = validation(&judgments, &current).unwrap();
+        let made = operation(&judgments, &current).unwrap();
         let now = made.coverage(&current, |_| None);
         assert_eq!((now.judged_count(), now.unjudged_count()), (0, 1));
     }

@@ -129,10 +129,7 @@ fn 作成_検証_意味的な検証_記録の参照が_実物でつながる() {
             limit: None,
         },
     );
-    let detail = listed_log(
-        &dir,
-        LogQuery::ById(OperationId::new("semantic_validate:3").unwrap()),
-    );
+    let detail = listed_log(&dir, LogQuery::ById(OperationId::new("judge:3").unwrap()));
     let summary: Vec<String> = all
         .iter()
         .map(|row| {

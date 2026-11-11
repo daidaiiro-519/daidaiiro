@@ -427,7 +427,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
     events.extend(
         log(
             &dir.records(),
-            LogQuery::ById(OperationId::new("semantic_validate:4").unwrap()),
+            LogQuery::ById(OperationId::new("judge:4").unwrap()),
         )
         .unwrap()
         .events,

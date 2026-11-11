@@ -1,7 +1,7 @@
 //! 記録に書く・読む値。不変条件を持たない受動的なデータなので、フィールドは公開する。
 
-use crate::aggregates::validation::validation::{OperationId, OperationKind};
-use crate::aggregates::validation::violation::Violation;
+use crate::aggregates::operation::operation::{OperationId, OperationKind};
+use crate::aggregates::operation::violation::Violation;
 use crate::values::change::Change;
 use crate::values::concrete::RulePair;
 use crate::values::hash::ContentHash;

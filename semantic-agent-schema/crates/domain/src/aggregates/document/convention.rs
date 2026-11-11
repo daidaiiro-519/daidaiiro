@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use crate::aggregates::document::document::Document;
-use crate::aggregates::validation::violation::Violation;
+use crate::aggregates::operation::violation::Violation;
 use crate::failure::Failure;
 use crate::values::concrete::{Concrete, Problem, rule_problems};
 use crate::values::pointer::Pointer;

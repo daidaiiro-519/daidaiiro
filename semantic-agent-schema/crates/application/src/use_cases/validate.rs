@@ -1,6 +1,6 @@
 //! ユースケース validate（検証）。
 
-use semantic_agent_schema_domain::{Document, Failure, OperationKind, Path, Validation};
+use semantic_agent_schema_domain::{Document, Failure, Operation, OperationKind, Path};
 
 use crate::events::event::Event;
 use crate::events::next_commands::NextCommands;
@@ -55,7 +55,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
     // 通し番号は、記録を追記すると決まった所で払い出す。
     let sequence = records.next_sequence()?;
     let id = operation_id(OperationKind::Validate, sequence)?;
-    let validation = Validation::new(
+    let operation = Operation::new(
         id,
         OperationKind::Validate,
         &document,
@@ -66,7 +66,7 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
         &entries,
     )?;
     // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
-    records.append_validation(&validation, &[], &document, clock.now())?;
+    records.append_operation(&operation, &[], &document, clock.now())?;
     let mut result = build_report(
         Identity {
             sequence,

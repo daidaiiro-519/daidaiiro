@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::aggregates::validation::violation::Violation;
+use crate::aggregates::operation::violation::Violation;
 use crate::values::pointer::Pointer;
 
 /// 失敗の種類。値は published-language/error-code.schema.json の列挙と同じ（試験が一致を確かめる）。

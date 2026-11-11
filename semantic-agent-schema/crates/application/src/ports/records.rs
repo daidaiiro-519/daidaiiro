@@ -1,6 +1,6 @@
 use semantic_agent_schema_domain::{
-    ContentHash, Document, Failure, Judgment, JudgmentTarget, OperationId, OperationRecord, Path,
-    Pointer, Reason, Timestamp, UnconfirmedIntent, Validation, WriteIntent,
+    ContentHash, Document, Failure, Judgment, JudgmentTarget, Operation, OperationId,
+    OperationRecord, Path, Pointer, Reason, Timestamp, UnconfirmedIntent, WriteIntent,
 };
 
 /// 操作の記録。追記だけで、既存の行を書き換えも消しもしない。
@@ -22,9 +22,9 @@ pub trait Records {
     /// `document` は判定した時点の内容で、同じハッシュの内容が記録に無いときだけ足す。
     /// 検証が参照する判定のうち `judgments` に無いものは、記録に既に在る判定でなければならない。
     /// 無ければ `response_mismatch` で、何も書かない。参照の表には、新しい判定と既存の判定の両方を書く。
-    fn append_validation(
+    fn append_operation(
         &mut self,
-        validation: &Validation,
+        operation: &Operation,
         judgments: &[Judgment],
         document: &Document,
         at: Timestamp,
