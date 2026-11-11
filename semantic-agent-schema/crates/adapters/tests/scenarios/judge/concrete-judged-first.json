@@ -1,0 +1,188 @@
+{
+  "title": "Concrete を直すと、従う文書の validate は、文書の判定の依頼より先に Concrete の判定の依頼を返し、instruction に、何番の操作で Concrete が変わったかを書く。Concrete を判定し終えると、従う文書のすべての組を判定し直す依頼を返す。Concrete の依頼の対象は、AI が渡した schemas の中から、文書の $schema が指すものを引く",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 2,
+          "/counts": {
+            "verified": 2,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/properties/title/x-prompt/meaning\", \"value\": \"一覧で、ほかの計画と見分けるための題名（対象と行為を含む）\", \"reason\": \"題名の意味を具体にする\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated",
+          "/id": 3,
+          "/schemaId": "urn:semantic-agent-schema:abstract:v2"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 14,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 1
+          },
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する文書は `schemas/plan.json` である。判定する組（rule と位置の組）は 1 件ある。",
+              "## `meaning-domain`\n",
+              "- 対象の位置（1 件）:\n  - `/properties/title/x-prompt/meaning`\n    - いまの値: `\"一覧で、ほかの計画と見分けるための題名（対象と行為を含む）\"`\n"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "plan.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "validated",
+          "/id": 4,
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 2
+          },
+          "/instruction": "plan.json に、まだ判定していない組が 2 件ある。先に、Concrete schemas/plan.json の判定していない組を判定する。続けて judgment_requested が出る。その next を実行する。Concrete schemas/plan.json が update:3 の操作で変わったので、すべての位置を判定し直す"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 14,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 1
+          },
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する文書は `schemas/plan.json` である。",
+              "## この文書の目的\n\n- `Concrete。Abstract の拡張項目を継承し、用途ごとに拡張したスキーマ`\n",
+              "semantic-agent-schema judge schemas/plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 schemas/plan.json}\", \"judgments\": [{\"rule\": \"meaning-domain\", \"instanceLocation\": \"/properties/title/x-prompt/meaning\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 5,
+          "/counts": {
+            "verified": 15,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "plan.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "validated",
+          "/id": 6,
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 2
+          },
+          "/instruction": "plan.json に、まだ判定していない組が 2 件ある。続けて judgment_requested が出る。その next を実行する。Concrete schemas/plan.json が update:3 の操作で変わったので、すべての位置を判定し直す"
+        },
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 2
+          },
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "判定する文書は `plan.json` である。判定する組（rule と位置の組）は 2 件ある。",
+              "## この文書の目的\n\n- `部署の定例で合意した今期の計画。部署の全員が、一覧で題名を見て選ぶ`\n",
+              "semantic-agent-schema judge plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

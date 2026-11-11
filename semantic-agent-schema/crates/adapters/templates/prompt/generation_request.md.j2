@@ -1,0 +1,56 @@
+{% from "macros.md.j2" import code, fence, entry, bullet, rule_section %}
+# 生成の依頼（generation request）
+
+作る文書は {{ code(path) }}、従う Concrete は {{ code(schema_id) }} である。下の x-prompt に従って、JSON ドキュメントを生成する。
+
+## この文書の目的
+
+{% if purpose %}
+{{ bullet(purpose) }}
+{% else %}
+ルートの x-prompt に、文書の目的は書かれていない。
+{% endif %}
+
+## 位置ごとの x-prompt
+
+位置は、Concrete の側の位置（keyword location）で指す。x-prompt は位置ごとに 1 回だけ書く。
+
+{% for s in steps %}
+### {{ loop.index }}. {{ code(s.keyword_location) }}
+
+{% if s.title %}
+{{ entry("title", s.title) }}
+{% endif %}
+{% if s.description %}
+{{ entry("description", s.description) }}
+{% endif %}
+{{ entry("この欄の意味（meaning）", s.meaning) }}
+{% for r in s.rules %}
+
+#### rule: {{ code(r.id) }}
+
+{{ rule_section(r, false, false) | trim }}
+{% endfor %}
+
+{% endfor %}
+## 文書の形
+
+x-prompt を除いた JSON Schema である。文書はこの形に従う。
+
+{{ fence(shape, "json") }}
+
+## 返し方
+
+1. 文書の `$schema` に {{ code(schema_id) }} を書く。
+2. 上の x-prompt の meaning と rule に従って、JSON ドキュメントを作る。
+3. 作る理由を添えて、作成を実行する。
+
+{% if mcp %}
+呼ぶツール（引数の `<…>` の所に JSON ドキュメントと作成の理由を入れる）:
+
+{{ fence(next, "") }}
+{% else %}
+実行するコマンド（`<…>` の所に JSON ドキュメントと作成の理由を入れる）:
+
+{{ fence(next, "sh") }}
+{% endif %}

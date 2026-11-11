@@ -1,0 +1,54 @@
+{
+  "$schema": "urn:semantic-agent-schema:abstract:v2",
+  "$id": "urn:example:doc:v1",
+  "title": "申請書",
+  "type": "object",
+  "required": [
+    "$schema",
+    "applicant",
+    "reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "urn:example:doc:v1"
+    },
+    "applicant": {
+      "type": "string",
+      "title": "申請者",
+      "x-prompt": {
+        "meaning": "申請書を出す人の名前",
+        "rules": []
+      }
+    },
+    "reason": {
+      "type": "string",
+      "title": "理由",
+      "x-prompt": {
+        "meaning": "申請する理由",
+        "rules": []
+      }
+    }
+  },
+  "x-prompt": {
+    "meaning": "社内の備品を申請する書類。承認する人が、申請者と理由を読んで可否を決める",
+    "rules": [
+      {
+        "id": "doc-consistent",
+        "rule": "申請者と理由が、書類全体として矛盾しない",
+        "why": "承認する人が、読み返さずに可否を決められるようにするため",
+        "related_fields": [],
+        "bad": [
+          {
+            "value": "申請者が経理部なのに、理由が営業先への訪問の交通費になっている"
+          }
+        ],
+        "good": [
+          {
+            "value": "申請者が営業部で、理由が営業先への訪問の交通費になっている"
+          }
+        ]
+      }
+    ]
+  }
+}

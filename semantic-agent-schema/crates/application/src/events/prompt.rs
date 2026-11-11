@@ -6,8 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use semantic_agent_schema_domain::{
-    ContentHash, Document, ErrorCode, Failure, JudgedBy, Path, Pointer, PromptPair, RulePair,
-    SchemaDefinition, Verdict, Violation, convention,
+    Change, Document, ErrorCode, Failure, GenerationRequest, GenerationStep, JudgedBy,
+    JudgmentHead, JudgmentRequest, MaterialContext, Path, Pointer, PromptPair, Reason, RulePair,
+    RuleSection, RuleSource, RuleUse, SchemaDefinition, UpdateHead, Verdict, Violation,
+    ViolationInput, convention, judgment_material, update_material,
 };
 use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -15,9 +17,6 @@ use serde_json::{Map, Value, json};
 
 use crate::events::event::Event;
 use crate::events::next_commands::{NextCommands, Surface};
-use crate::events::request::{
-    JudgmentRequest, RuleSection, UpdateRequest, UpdateStep, ViolationText,
-};
 use crate::ports::{Documents, PromptTexts, Records, Schemas, Validator};
 use crate::use_cases::assess::assess;
 use crate::use_cases::subschema::{PromptSubschema, Resource, collect, keyword_location};
@@ -317,69 +316,117 @@ pub fn update_requested<D: Documents, V: Validator, S: Schemas, R: Records, T: P
     // 評価の順に依らず、値の位置 → サブスキーマの位置の順に並べる。
     steps.sort_by(|a, b| (a.0.as_str(), &a.1).cmp(&(b.0.as_str(), &b.1)));
     let subschemas = referenced(&all, steps.iter().map(|(_, location)| location.as_str()));
-    let request = UpdateRequest {
-        path: path.as_str().to_owned(),
-        next: next_commands.update(path.as_str()),
-        mcp: next_commands.surface == Surface::Mcp,
-        example: UpdateRequest::example_of(
-            steps.first().map_or("", |(location, _)| location.as_str()),
-        ),
-        steps: steps
-            .iter()
-            .map(|(location, keyword)| UpdateStep {
-                instance_location: location.as_str().to_owned(),
-                meaning: subschemas
+    let rule_uses = update_rule_uses(&subschemas, &steps, &violations);
+    let inputs: Vec<ViolationInput> = violations.iter().map(violation_input).collect();
+    let mut locations: Vec<&Pointer> = steps.iter().map(|(location, _)| location).collect();
+    locations.extend(rule_uses.iter().map(|(_, location)| location));
+    let reasons = change_reasons(records, path, locations.into_iter(), &[])?;
+    let context = MaterialContext {
+        purpose: &purpose_of(&all),
+        document: &document,
+        change_reason: |location: &Pointer| reasons.get(location.as_str()).cloned(),
+    };
+    let rule_uses: Vec<RuleUse<'_>> = rule_uses
+        .iter()
+        .map(|(source, location)| RuleUse {
+            source: *source,
+            location,
+        })
+        .collect();
+    let step_texts: Vec<(Pointer, String)> = steps
+        .iter()
+        .map(|(location, keyword)| {
+            (
+                location.clone(),
+                subschemas
                     .iter()
                     .find(|sub| sub.keyword_location() == keyword)
                     .map_or_else(String::new, |sub| sub.meaning().to_owned()),
-            })
-            .collect(),
-        rules: update_rules(&subschemas, &steps, &violations),
-        violations: violations.iter().map(violation_text).collect(),
-    };
+            )
+        })
+        .collect();
+    let request = update_material(
+        UpdateHead {
+            path: path.as_str().to_owned(),
+            next: next_commands.update(path.as_str()),
+            mcp: next_commands.surface == Surface::Mcp,
+        },
+        &context,
+        step_texts,
+        &inputs,
+        &rule_uses,
+    )?;
     Ok(Event::UpdateRequested(texts.update_request(&request)?))
 }
 
-fn violation_text(violation: &PromptViolation) -> ViolationText {
-    ViolationText {
+fn violation_input(violation: &PromptViolation) -> ViolationInput {
+    ViolationInput {
         rule: violation.rule.clone(),
-        instance_location: violation.instance_location.as_str().to_owned(),
-        by: violation.by.as_str().to_owned(),
+        instance_location: violation.instance_location.clone(),
+        by: violation.by,
         reason: violation.reason.clone(),
-        related_fields: violation
-            .related_fields
-            .iter()
-            .map(|field| field.as_str().to_owned())
-            .collect(),
+        related_fields: violation.related_fields.clone(),
     }
 }
 
-/// 直すときに守る rule の節。AI の判定の違反があれば、その rule だけ（違反の位置を添える）。
-/// 違反が無ければ、直す位置を指すサブスキーマが持つ rule すべて（その位置を添える）。
-fn update_rules(
-    subschemas: &[PromptSubschema],
+/// 文書の目的。ルートの x-prompt の meaning。ルートに x-prompt が無ければ空。
+pub(crate) fn purpose_of(subschemas: &[PromptSubschema]) -> String {
+    subschemas
+        .iter()
+        .find(|sub| sub.keyword_location() == "#")
+        .map(|sub| sub.meaning().to_owned())
+        .unwrap_or_default()
+}
+
+/// 位置ごとの最後の変更の理由を、記録から読む。同じ位置は 1 度だけ引く。
+/// `fresh` は、いま書こうとしている change（記録にまだ無い）。同じ位置は、記録より `fresh` の理由を使う。
+pub(crate) fn change_reasons<'a, R: Records>(
+    records: &R,
+    path: &Path,
+    locations: impl Iterator<Item = &'a Pointer>,
+    fresh: &[Change],
+) -> Result<HashMap<String, Reason>, Failure> {
+    let mut found: HashMap<String, Reason> = HashMap::new();
+    let mut asked: HashSet<&str> = HashSet::new();
+    for location in locations {
+        if !asked.insert(location.as_str()) {
+            continue;
+        }
+        let written = fresh
+            .iter()
+            .rev()
+            .find(|change| change.instance_location() == location)
+            .map(|change| change.reason().clone());
+        if let Some(reason) = written.or(records.last_change_reason(path, location)?) {
+            found.insert(location.as_str().to_owned(), reason);
+        }
+    }
+    Ok(found)
+}
+
+/// 直すときに守る rule と、それを当てる位置。AI の判定の違反があれば、その rule だけ（違反の位置）。
+/// 違反が無ければ、直す位置を指すサブスキーマが持つ rule すべて（その位置）。
+fn update_rule_uses<'a>(
+    subschemas: &'a [PromptSubschema],
     steps: &[(Pointer, String)],
     violations: &[PromptViolation],
-) -> Vec<RuleSection> {
-    let mut sections: Vec<RuleSection> = Vec::new();
-    let mut add = |sub: &PromptSubschema, rule: &Value, location: &Pointer| {
-        let id = rule.get("id").and_then(Value::as_str).unwrap_or_default();
-        let index = match sections.iter().position(|section| section.id == id) {
-            Some(index) => index,
-            None => {
-                sections.push(RuleSection::from_rule(rule, sub.meaning()));
-                sections.len() - 1
-            }
-        };
-        sections[index].add_location(location);
-    };
+) -> Vec<(RuleSource<'a>, Pointer)> {
+    let mut uses: Vec<(RuleSource<'a>, Pointer)> = Vec::new();
     if violations.is_empty() {
         for (location, keyword) in steps {
             if let Some(sub) = subschemas
                 .iter()
                 .find(|sub| sub.keyword_location() == keyword)
             {
-                sub.rules().iter().for_each(|rule| add(sub, rule, location));
+                for rule in sub.rules() {
+                    uses.push((
+                        RuleSource {
+                            meaning: sub.meaning(),
+                            rule,
+                        },
+                        location.clone(),
+                    ));
+                }
             }
         }
     } else {
@@ -388,11 +435,17 @@ fn update_rules(
                 .iter()
                 .find_map(|sub| sub.rule(&violation.rule).map(|rule| (sub, rule)));
             if let Some((sub, rule)) = found {
-                add(sub, rule, &violation.instance_location);
+                uses.push((
+                    RuleSource {
+                        meaning: sub.meaning(),
+                        rule,
+                    },
+                    violation.instance_location.clone(),
+                ));
             }
         }
     }
-    sections
+    uses
 }
 
 /// 違反した値を指すサブスキーマの位置。スキーマの検査の違反は、違反したキーワードの位置。
@@ -432,81 +485,136 @@ fn enclosing_subschema(all: &[PromptSubschema], location: &str) -> Option<String
     }
 }
 
-/// 判定の依頼の text。`unjudged` の組（rule の id と値の位置）を、rule ごとの節にまとめる。
-/// 判定する文書の内容のハッシュを写す。組 ・ rule ・ 例は、材料（[`JudgmentRequest`]）にして、`texts` が text にする。
+/// 判定の依頼の text。`requested` の組（rule の id と値の位置）を、rule ごとの節にまとめる。
+/// 判定する文書の内容のハッシュを写す。文書の目的 ・ 位置ごとのいまの値 ・ 変更の理由を添えた材料
+/// （[`JudgmentRequest`]）を domain が作り、`texts` が text にする。
 /// `carried` は、判定済みで値が変わらず、記録の判定を引き継いでいる組の数。
-pub fn judgment_text<T: PromptTexts>(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "判定の依頼の材料（文書 ・ サブスキーマ ・ 組 ・ 引き継ぎ ・ いま書く change ・ 次にすること）を、呼び出し側が全部そろえる"
+)]
+pub(crate) fn judgment_text<T: PromptTexts, R: Records>(
     texts: &T,
-    path: &Path,
-    hash: &ContentHash,
+    records: &R,
+    document: &Document,
     subschemas: &[PromptSubschema],
-    unjudged: &[RulePair],
+    requested: &[RulePair],
     carried: usize,
+    fresh: &[Change],
     next_commands: &NextCommands,
 ) -> Result<String, Failure> {
-    let mut rules: Vec<RuleSection> = Vec::new();
-    // rule の id から節の位置。組ごとに節と rule を探し直さない。
-    let mut index_of: HashMap<&str, usize> = HashMap::new();
-    // 節ごとに、足した位置。同じ位置を 1 度だけにする判定を、位置の数に依らず一定の時間で行う。
-    let mut added: HashSet<(usize, &str)> = HashSet::with_capacity(unjudged.len());
-    for pair in unjudged {
-        let index = match index_of.get(pair.rule_id()) {
-            Some(index) => *index,
-            None => {
-                let found = subschemas.iter().find_map(|subschema| {
-                    subschema
-                        .rule(pair.rule_id())
-                        .map(|rule| (subschema.meaning(), rule))
-                });
-                let (meaning, rule) = found.ok_or_else(|| {
-                    Failure::new(
-                        ErrorCode::ConventionViolation,
-                        pair.rule_id(),
-                        format!(
-                            "rule {} を持つサブスキーマが、具体スキーマに見つからない",
-                            pair.rule_id()
-                        ),
-                        "具体スキーマの x-prompt の rules に、その id の rule を書く",
-                    )
-                })?;
-                let index = match rules
-                    .iter()
-                    .position(|section| section.id == pair.rule_id())
-                {
-                    Some(index) => index,
-                    None => {
-                        rules.push(RuleSection::from_rule(rule, meaning));
-                        rules.len() - 1
-                    }
-                };
-                index_of.insert(pair.rule_id(), index);
-                index
+    let reasons = change_reasons(
+        records,
+        document.path(),
+        requested.iter().map(RulePair::instance_location),
+        fresh,
+    )?;
+    let context = MaterialContext {
+        purpose: &purpose_of(subschemas),
+        document,
+        change_reason: |location: &Pointer| reasons.get(location.as_str()).cloned(),
+    };
+    let request: JudgmentRequest = judgment_material(
+        JudgmentHead {
+            path: document.path().as_str().to_owned(),
+            content_hash: document.hash().clone(),
+            next: next_commands.judge(document.path().as_str()),
+            mcp: next_commands.surface == Surface::Mcp,
+            carried,
+        },
+        &context,
+        requested,
+        |rule_id| {
+            subschemas.iter().find_map(|subschema| {
+                subschema.rule(rule_id).map(|rule| RuleSource {
+                    meaning: subschema.meaning(),
+                    rule,
+                })
+            })
+        },
+    )?;
+    texts.judgment_request(&request)
+}
+
+/// 生成の依頼の材料。x-prompt を持つサブスキーマを位置ごとに 1 回ずつ並べ、先頭に文書の目的を置く。
+/// 文書の形は、x-prompt を除いた JSON Schema にする（x-prompt が材料の中で 2 回にならない）。
+pub(crate) fn generation_material<S: Schemas>(
+    schemas: &S,
+    path: &Path,
+    schema_id: &str,
+    next_commands: &NextCommands,
+) -> Result<GenerationRequest, Failure> {
+    let loaded = Loaded::load(schemas, schema_id)?;
+    let subschemas = loaded.subschemas();
+    let mut shape = loaded.root().clone();
+    without_x_prompt(&mut shape);
+    if let Some(object) = shape.as_object_mut()
+        && loaded.resources.len() > 1
+    {
+        let defs = object
+            .entry("$defs")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(defs) = defs.as_object_mut() {
+            for resource in loaded.resources.iter().skip(1) {
+                let mut definition = resource.value.clone();
+                without_x_prompt(&mut definition);
+                defs.insert(resource.id.clone(), definition);
             }
-        };
-        let location = pair.instance_location().as_str();
-        if added.insert((index, location)) {
-            rules[index].locations.push(location.to_owned());
         }
     }
-    let next = next_commands.judge(path.as_str());
-    let example = unjudged.first().map_or_else(String::new, |pair| {
-        JudgmentRequest::example_of(
-            hash.as_str(),
-            pair.rule_id(),
-            pair.instance_location().as_str(),
-        )
-    });
-    let request = JudgmentRequest {
+    Ok(GenerationRequest {
         path: path.as_str().to_owned(),
-        content_hash: hash.as_str().to_owned(),
-        next,
+        schema_id: schema_id.to_owned(),
+        next: next_commands.create(path.as_str()),
         mcp: next_commands.surface == Surface::Mcp,
-        pair_count: unjudged.len(),
-        carried,
-        rules,
-        example,
+        purpose: purpose_of(&subschemas),
+        steps: subschemas
+            .iter()
+            .map(|sub| GenerationStep {
+                keyword_location: sub.keyword_location().to_owned(),
+                title: sub.title().map(str::to_owned),
+                description: sub.description().map(str::to_owned),
+                meaning: sub.meaning().to_owned(),
+                rules: sub
+                    .rules()
+                    .iter()
+                    .map(|rule| RuleSection::from_rule(rule, sub.meaning()))
+                    .collect(),
+            })
+            .collect(),
+        shape: serde_json::to_string_pretty(&shape).unwrap_or_default(),
+    })
+}
+
+/// 名前を key に持つキーワード。この直下の key は、キーワードでなくスキーマの名前である。
+const NAME_MAPS: [&str; 4] = [
+    "properties",
+    "$defs",
+    "patternProperties",
+    "dependentSchemas",
+];
+
+/// 値のデータを持つキーワード。この中にスキーマは無い。
+const DATA_KEYWORDS: [&str; 4] = ["enum", "const", "default", "examples"];
+
+/// スキーマから、x-prompt を取り除く。`properties` などの名前が `x-prompt` の欄は取り除かない。
+fn without_x_prompt(schema: &mut Value) {
+    let Some(object) = schema.as_object_mut() else {
+        return;
     };
-    texts.judgment_request(&request)
+    object.remove("x-prompt");
+    for (key, child) in object.iter_mut() {
+        if DATA_KEYWORDS.contains(&key.as_str()) {
+            continue;
+        }
+        match child {
+            Value::Object(map) if NAME_MAPS.contains(&key.as_str()) => {
+                map.values_mut().for_each(without_x_prompt);
+            }
+            Value::Array(list) => list.iter_mut().for_each(without_x_prompt),
+            other => without_x_prompt(other),
+        }
+    }
 }
 
 /// `locations` が指すサブスキーマを、最初に現れた順に 1 回ずつ返す。

@@ -20,6 +20,16 @@ impl PromptSubschema {
         &self.keyword_location
     }
 
+    /// サブスキーマの title。
+    pub(crate) fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    /// サブスキーマの description。
+    pub(crate) fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+
     /// x-prompt の rules に、この id の rule が在るか。
     pub(crate) fn has_rule(&self, rule_id: &str) -> bool {
         self.x_prompt

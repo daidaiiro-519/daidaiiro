@@ -18,6 +18,19 @@
       ]
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/schedule.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "schedule.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -35,11 +48,12 @@
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
+              "## この文書の目的\n\n- `予定の値`\n",
               "判定する組（rule と位置の組）は 4 件ある。",
               "## `task-verb`\n",
-              "- 対象の位置（2 件）:\n  - `/tasks/0/name`\n  - `/tasks/1/name`\n",
+              "- 対象の位置（2 件）:\n  - `/tasks/0/name`\n    - いまの値: `\"図を描く\"`\n  - `/tasks/1/name`\n    - いまの値: `\"表を直す\"`\n",
               "## `title-subject`\n",
-              "- 対象の位置（1 件）:\n  - `/title`\n",
+              "- 対象の位置（1 件）:\n  - `/title`\n    - いまの値: `\"設計を見直す\"`\n",
               "## `title-no-date`\n"
             ]
           }

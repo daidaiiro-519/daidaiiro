@@ -51,7 +51,7 @@ pub struct ToolSpec {
     params: &'static [Param],
 }
 
-pub const TOOLS: [ToolSpec; 6] = [
+pub const TOOLS: [ToolSpec; 8] = [
     ToolSpec {
         name: "create",
         description: "JSON ドキュメントを作る。json があれば、その内容を検証して書く。json が無く schemaId があれば、作成の依頼（AI が作る JSON ドキュメントの形と手順）を返す",
@@ -80,6 +80,25 @@ pub const TOOLS: [ToolSpec; 6] = [
                 Shape::Text,
                 false,
                 "json が無いとき、作る JSON ドキュメントが従う Concrete の $id",
+            ),
+        ],
+    },
+    ToolSpec {
+        name: "describe",
+        description: "生成の依頼を返す。作る JSON ドキュメントが従う Concrete から、文書の目的と、位置ごとの x-prompt を 1 回ずつ並べる。記録しない",
+        params: &[
+            param(
+                "path",
+                Shape::Text,
+                true,
+                "作る JSON ドキュメントの path（working tree の根からの相対）",
+            ),
+            SCHEMAS,
+            param(
+                "schemaId",
+                Shape::Text,
+                true,
+                "作る JSON ドキュメントが従う Concrete の $id",
             ),
         ],
     },
@@ -124,6 +143,25 @@ pub const TOOLS: [ToolSpec; 6] = [
                 Shape::Bool,
                 false,
                 "true なら、判定の依頼を返す",
+            ),
+        ],
+    },
+    ToolSpec {
+        name: "judge",
+        description: "AI の判定を記録する。判定の response（contentHash と judgments）を受け取り、いまの評価で特定できる組の判定を、理由つきで保存する",
+        params: &[
+            param(
+                "path",
+                Shape::Text,
+                true,
+                "判定した JSON ドキュメントの path",
+            ),
+            SCHEMAS,
+            param(
+                "judgments",
+                Shape::Json,
+                true,
+                "判定の response（contentHash と judgments を持つ JSON）。判定の依頼に従って作る",
             ),
         ],
     },

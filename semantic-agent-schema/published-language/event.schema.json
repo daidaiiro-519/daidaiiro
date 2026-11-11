@@ -8,6 +8,9 @@
       "$ref": "#/$defs/generation_requested"
     },
     {
+      "$ref": "#/$defs/described"
+    },
+    {
       "$ref": "#/$defs/update_requested"
     },
     {
@@ -91,6 +94,33 @@
         "rules": []
       }
     },
+    "described": {
+      "description": "生成の依頼を返した。作る文書の path ・ 従う Concrete ・ 次に実行するコマンド行は text に書いてある",
+      "type": "object",
+      "required": [
+        "event",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "described"
+        },
+        "text": {
+          "description": "AI が読む Markdown の文字列。文書の目的 ・ 位置ごとの x-prompt ・ 文書の形 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。x-prompt は位置ごとに 1 回だけ書く。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "type": "string",
+          "minLength": 1,
+          "x-prompt": {
+            "meaning": "AI が読む Markdown の文字列。文書の目的 ・ 位置ごとの x-prompt ・ 文書の形 ・ 返し方が書いてある",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "生成の依頼を返したことを表すイベント",
+        "rules": []
+      }
+    },
     "update_requested": {
       "description": "更新の依頼を返した。path ・ 次に実行するコマンド行は text に書いてある",
       "type": "object",
@@ -104,7 +134,7 @@
           "const": "update_requested"
         },
         "text": {
-          "description": "AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "description": "AI が読む Markdown の文字列。文書の目的 ・ すること ・ 位置 ・ 位置ごとのいまの値と関連する欄のいまの値と変更の理由 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -381,7 +411,7 @@
           }
         },
         "instruction": {
-          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文",
+          "description": "violated の judgment があるときの、AI への直し方の文（終了コード 1 がエラーでなく violated を示すことも書く）。violated が無く not-judged があるときは、意味的な検証を依頼する文。判定の依頼 が続くときは、続く judgment_requested の next を実行する旨の文。semantic validate が判定する組を見つけなかったときは、意味的な検証が要らないことを示す文。Concrete のハッシュが前回の判定のときと違うときは、何番の操作で Concrete が変わったかと、すべての位置を判定し直すことを書く。Concrete の判定の依頼を先に返すときは、そう書く",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
@@ -459,7 +489,7 @@
       }
     },
     "judgment_requested": {
-      "description": "判定の依頼を返した。判定する JSON ドキュメントの path ・ 内容のハッシュ ・ 次に実行するコマンド行は text に書いてある。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment と、これから判定する組（not-judged）の件数。判定する組が無ければ、このイベントでなく validated を返す",
+      "description": "判定の依頼を返した。判定する JSON ドキュメントの path ・ 内容のハッシュ ・ 次に実行するコマンド行は text に書いてある。counts は、機械的な検証の judgment と、変更点でない instance location から引き継いだ AI の judgment と、これから判定する組（not-judged）の件数。判定する組が無ければ、このイベントでなく validated を返す。インスタンスの判定の依頼に入れる組があって、その Concrete にも判定の依頼に入れる組があるときは、インスタンスより先に、Concrete（Abstract の rule で判定する）の依頼を返す",
       "type": "object",
       "required": [
         "event",
@@ -472,11 +502,11 @@
           "const": "judgment_requested"
         },
         "text": {
-          "description": "AI が読む Markdown の文字列。すること ・ 読む文書 ・ 位置 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
+          "description": "AI が読む Markdown の文字列。文書の目的 ・ すること ・ 判定する位置 ・ 位置ごとのいまの値と関連する欄のいまの値と変更の理由 ・ rule ・ 例 ・ 返し方（次に実行するコマンド行を含む）がすべて書いてある。値は添えてあるので、文書を開かなくてよい（文書全体を見ないと決められない位置だけは、ファイルを開いて読むよう書いてある）。スキーマ由来の文面は、見出しや枠を崩さないようコードの枠に包んである",
           "type": "string",
           "minLength": 1,
           "x-prompt": {
-            "meaning": "AI が読む Markdown の文字列。すること ・ 位置 ・ rule ・ 例 ・ 返し方が書いてある",
+            "meaning": "AI が読む Markdown の文字列。文書の目的 ・ 位置 ・ 位置ごとの値と変更の理由 ・ rule ・ 例 ・ 返し方が書いてある",
             "rules": []
           }
         },

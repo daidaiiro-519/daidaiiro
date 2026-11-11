@@ -1,8 +1,7 @@
-//! prompt の text。判定の依頼と直す依頼の材料を、組み込みのテンプレートで Markdown の文字列にする。
+//! prompt の text。生成の依頼 ・ 判定の依頼 ・ 直す依頼の材料を、組み込みのテンプレートで Markdown の文字列にする。
 
 use semantic_agent_schema_application::ports::PromptTexts;
-use semantic_agent_schema_application::{JudgmentRequest, UpdateRequest};
-use semantic_agent_schema_domain::Failure;
+use semantic_agent_schema_domain::{Failure, GenerationRequest, JudgmentRequest, UpdateRequest};
 
 use crate::outbound::templates::Templates;
 
@@ -20,13 +19,18 @@ impl MarkdownTexts {
 }
 
 impl PromptTexts for MarkdownTexts {
+    fn generation_request(&self, request: &GenerationRequest) -> Result<String, Failure> {
+        self.templates
+            .render("prompt/generation_request.md.j2", &request.to_json())
+    }
+
     fn judgment_request(&self, request: &JudgmentRequest) -> Result<String, Failure> {
         self.templates
-            .render("prompt/judgment_request.md.j2", request)
+            .render("prompt/judgment_request.md.j2", &request.to_json())
     }
 
     fn update_request(&self, request: &UpdateRequest) -> Result<String, Failure> {
         self.templates
-            .render("prompt/update_request.md.j2", request)
+            .render("prompt/update_request.md.j2", &request.to_json())
     }
 }

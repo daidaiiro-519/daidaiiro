@@ -182,16 +182,28 @@ impl Serialize for ReportEvent<'_> {
 impl ValidationReport {
     /// 判定の prompt が続くとき、未判定だけの案内から next を外す。続く prompt が同じ操作を指すので、二重にしない。
     /// 違反があるときの案内は、判定の prompt と別の操作を指すので変えない。
-    pub(crate) fn followed_by_judgment_request(&mut self) {
+    /// `concrete_first` は、先に Concrete の判定の依頼を返したときの Concrete の path。`change` は、Concrete が前回の
+    /// 判定のあとに変わったことと、変えた操作を伝える文。どちらも、続く prompt の案内に書き足す。
+    pub(crate) fn followed_by_judgment_request(
+        &mut self,
+        concrete_first: Option<&Path>,
+        change: Option<&str>,
+    ) {
         if self.counts.violated == 0 && !self.unjudged_pairs.is_empty() {
+            let first = concrete_first.map_or_else(String::new, |concrete| {
+                format!("先に、Concrete {concrete} の判定していない組を判定する。")
+            });
             self.next_action = Some(NextAction {
                 instruction: format!(
-                    "{} に、まだ判定していない組が {} 件ある。{FOLLOWED_BY_JUDGMENT_REQUEST}",
+                    "{} に、まだ判定していない組が {} 件ある。{first}{FOLLOWED_BY_JUDGMENT_REQUEST}",
                     self.path,
                     self.unjudged_pairs.len()
                 ),
                 next: None,
             });
+        }
+        if let (Some(change), Some(action)) = (change, self.next_action.as_mut()) {
+            action.instruction = format!("{}。{change}", action.instruction);
         }
     }
 }

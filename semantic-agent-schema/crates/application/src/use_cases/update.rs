@@ -21,6 +21,8 @@ pub struct UpdateInput {
     pub path: Path,
     /// JSON Patch（RFC 6902）の文書の文字列。値を変える操作は、その操作の理由（`reason`）を持つ。
     pub patch: String,
+    /// 更新する文書が従う Concrete のファイルの path（AI が渡した schemas の中から引いたもの）。引けなければ `None`。
+    pub concrete_path: Option<Path>,
     pub next_commands: NextCommands,
 }
 
@@ -66,13 +68,6 @@ pub fn update<
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(texts, &document, &assessment, &input.next_commands)?;
-    let conformance = convention::check(document, &[])?;
-    // 期待するハッシュは、このコマンドの中で最初に読んだ内容のハッシュ。書く直前に、いまのファイルと照らす。
-    let write = Write::new(conformance, current.hash().clone());
-    // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。
-    let sequence = records.next_sequence()?;
-    let id = operation_id(OperationKind::Update, sequence)?;
     let changed: Vec<Pointer> = patched
         .changes
         .iter()
@@ -80,6 +75,26 @@ pub fn update<
         .collect();
     let latest = records.latest_judgments(&input.path, &changed)?;
     let changes = link_fixed_violations(patched.changes, &latest);
+    let request = judgment_event(
+        &*documents,
+        validator,
+        schemas,
+        texts,
+        &*records,
+        &document,
+        &assessment,
+        assessment.counts,
+        input.concrete_path.as_ref(),
+        &changes,
+        &input.next_commands,
+    )?
+    .map(|outcome| outcome.event);
+    let conformance = convention::check(document, &[])?;
+    // 期待するハッシュは、このコマンドの中で最初に読んだ内容のハッシュ。書く直前に、いまのファイルと照らす。
+    let write = Write::new(conformance, current.hash().clone());
+    // 通し番号は、書くと決まった所で払い出す。断った操作は番号を使わない。
+    let sequence = records.next_sequence()?;
+    let id = operation_id(OperationKind::Update, sequence)?;
     let intent = WriteIntent {
         id,
         kind: OperationKind::Update,

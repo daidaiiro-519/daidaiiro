@@ -100,10 +100,11 @@ pub struct Operation {
 impl Operation {
     /// 操作を作る。`referenced` の判定の対象が、`current`（いまの評価から作った組と対象）のどれかと同じでなければ、
     /// `response_mismatch` の Failure を返す。同じ判定を複数回参照しても、参照は 1 つにする。
-    /// 判定を受け取っていない組（`current` のうち、参照する判定の対象に当たらないもの）は、組の並びとして持つ。
+    /// 判定を受け取っていない変更点の組は、組の並びとして持つ。`requested` は判定の依頼に入れる組（変更点に当たる組）で、
+    /// そのうち、参照する判定の対象に当たらないものが、判定を受け取っていない組になる。
     #[expect(
         clippy::too_many_arguments,
-        reason = "操作の同一性（id ・ 種類 ・ 文書 ・ スキーマ ・ Concrete）と結果（違反 ・ 参照 ・ 組）を、作るときに全部そろえる"
+        reason = "操作の同一性（id ・ 種類 ・ 文書 ・ スキーマ ・ Concrete）と結果（違反 ・ 参照 ・ 組 ・ 判定の依頼に入れる組）を、作るときに全部そろえる"
     )]
     pub fn new(
         id: OperationId,
@@ -114,6 +115,7 @@ impl Operation {
         violations: Vec<Violation>,
         referenced: &[Judgment],
         current: &[(RulePair, JudgmentTarget)],
+        requested: &[RulePair],
     ) -> Result<Self, Failure> {
         let judgment_targets: HashSet<&JudgmentTarget> =
             current.iter().map(|(_, target)| target).collect();
@@ -144,9 +146,12 @@ impl Operation {
             .collect();
         let referenced_targets: HashSet<&JudgmentTarget> =
             referenced.iter().map(Judgment::target).collect();
+        let requested: HashSet<&RulePair> = requested.iter().collect();
         let unjudged: Vec<RulePair> = current
             .iter()
-            .filter(|(_, target)| !referenced_targets.contains(target))
+            .filter(|(pair, target)| {
+                requested.contains(pair) && !referenced_targets.contains(target)
+            })
             .map(|(pair, _)| pair.clone())
             .collect();
         Ok(Self {
@@ -255,6 +260,15 @@ mod tests {
         referenced: &[Judgment],
         current: &[(RulePair, JudgmentTarget)],
     ) -> Result<Operation, Failure> {
+        let requested: Vec<RulePair> = current.iter().map(|(pair, _)| pair.clone()).collect();
+        operation_requesting(referenced, current, &requested)
+    }
+
+    fn operation_requesting(
+        referenced: &[Judgment],
+        current: &[(RulePair, JudgmentTarget)],
+        requested: &[RulePair],
+    ) -> Result<Operation, Failure> {
         Operation::new(
             operation_id(),
             OperationKind::Judge,
@@ -264,6 +278,7 @@ mod tests {
             vec![],
             referenced,
             current,
+            requested,
         )
     }
 
@@ -311,6 +326,19 @@ mod tests {
             .map(RulePair::rule_id)
             .collect();
         assert_eq!(rules, ["a", "c"]);
+    }
+
+    #[test]
+    fn 判定の依頼に入れなかった組は_判定が無くても_受け取っていない組に数えない() {
+        let current = [entry("a", b"1"), entry("b", b"1")];
+        let made =
+            operation_requesting(&[], &current, std::slice::from_ref(&current[1].0)).unwrap();
+        let rules: Vec<&str> = made
+            .unjudged_pairs()
+            .iter()
+            .map(RulePair::rule_id)
+            .collect();
+        assert_eq!(rules, ["b"]);
     }
 
     #[test]

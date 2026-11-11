@@ -6,16 +6,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use semantic_agent_schema_domain::{
-    Concrete, ContentHash, Document, ErrorCode, Failure, Judgment, JudgmentId, JudgmentTarget,
-    Operation, OperationId, OperationKind, OperationRecord, Path, Pointer, PromptPair, Reason,
-    SchemaDefinition, Timestamp, UnconfirmedIntent, Violation, WriteIntent, ids, judgment_targets,
+    Concrete, ContentHash, Document, ErrorCode, Failure, GenerationRequest, JudgedBaseline,
+    Judgment, JudgmentId, JudgmentRequest, JudgmentTarget, Operation, OperationId, OperationKind,
+    OperationRecord, Path, Pointer, PromptPair, Reason, SchemaDefinition, Timestamp,
+    UnconfirmedIntent, UpdateRequest, Violation, WriteIntent, ids, judgment_targets,
 };
 use serde_json::{Value, json};
 
 use crate::ports::{
     Clock, Documents, Patched, Patcher, PromptTexts, Records, Schemas, Validator, WriteLock,
 };
-use crate::{JudgmentRequest, UpdateRequest};
 
 fn injected(what: &str) -> Failure {
     Failure::new(
@@ -432,6 +432,24 @@ impl Records for MemRecords {
             .transpose()
     }
 
+    fn last_judged(&self, path: &Path) -> Result<Option<JudgedBaseline>, Failure> {
+        let last = self.operations.iter().rev().find(|row| {
+            row.operation.kind() == OperationKind::Judge && row.operation.path() == path
+        });
+        let Some(row) = last else {
+            return Ok(None);
+        };
+        let content = self
+            .contents
+            .get(row.operation.document_hash().as_str())
+            .cloned()
+            .unwrap_or_default();
+        Ok(Some(JudgedBaseline {
+            operation: self.find_operation(row.operation.id())?,
+            content,
+        }))
+    }
+
     fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure> {
         let mut found: Vec<Judgment> = Vec::new();
         for row in &self.operations {
@@ -469,6 +487,8 @@ impl Records for MemRecords {
 pub struct StubValidator {
     pub violations: Vec<Violation>,
     pub pairs: Vec<PromptPair>,
+    /// Concrete（Abstract に従う文書）を評価したときの組。
+    pub concrete_pairs: Vec<PromptPair>,
 }
 
 impl Validator for StubValidator {
@@ -476,8 +496,11 @@ impl Validator for StubValidator {
         Ok(self.violations.clone())
     }
 
-    fn evaluate(&self, _schema_id: &str, _document: &Document) -> Result<Vec<PromptPair>, Failure> {
-        Ok(self.pairs.clone())
+    fn evaluate(&self, schema_id: &str, _document: &Document) -> Result<Vec<PromptPair>, Failure> {
+        match schema_id == ids::ABSTRACT {
+            true => Ok(self.concrete_pairs.clone()),
+            false => Ok(self.pairs.clone()),
+        }
     }
 }
 
@@ -566,6 +589,39 @@ pub fn title_pair() -> PromptPair {
     )
 }
 
+/// Abstract の代役。Concrete の題名に rule `concrete-title` を持つ。
+pub fn abstract_stub() -> Value {
+    json!({
+        "$id": ids::ABSTRACT,
+        "type": "object",
+        "properties": {
+            "title": {
+                "type": "string",
+                "x-prompt": {"meaning": "Concrete の題名", "rules": [rule("concrete-title")]}
+            }
+        },
+        "x-prompt": {"meaning": "Concrete 1 件", "rules": []}
+    })
+}
+
+/// Concrete のファイルの path（working tree からの相対）。
+pub const CONCRETE_PATH: &str = "schemas/memo.json";
+
+/// Concrete の題名の x-prompt が当たった組。
+pub fn concrete_title_pair() -> PromptPair {
+    PromptPair::new(
+        format!("{}#/properties/title", ids::ABSTRACT),
+        Pointer::new("/title").unwrap(),
+    )
+}
+
+/// Concrete のファイルの内容。Abstract に従い、題名を持つ。
+pub fn concrete_file(title: &str) -> Vec<u8> {
+    json!({"$schema": ids::ABSTRACT, "$id": MEMO, "title": title})
+        .to_string()
+        .into_bytes()
+}
+
 /// 文書の題名の rule の対象。
 pub fn title_target(content: &[u8]) -> JudgmentTarget {
     let concrete = Concrete::new(&memo_schema(), &[]).unwrap();
@@ -581,12 +637,16 @@ pub fn title_target(content: &[u8]) -> JudgmentTarget {
 pub struct JsonTexts;
 
 impl PromptTexts for JsonTexts {
+    fn generation_request(&self, request: &GenerationRequest) -> Result<String, Failure> {
+        Ok(request.to_json().to_string())
+    }
+
     fn judgment_request(&self, request: &JudgmentRequest) -> Result<String, Failure> {
-        Ok(serde_json::to_string(request).unwrap_or_default())
+        Ok(request.to_json().to_string())
     }
 
     fn update_request(&self, request: &UpdateRequest) -> Result<String, Failure> {
-        Ok(serde_json::to_string(request).unwrap_or_default())
+        Ok(request.to_json().to_string())
     }
 }
 
@@ -617,6 +677,9 @@ impl World {
         schemas
             .schemas
             .insert(MEMO.to_owned(), memo_schema().to_string());
+        schemas
+            .schemas
+            .insert(ids::ABSTRACT.to_owned(), abstract_stub().to_string());
         schemas.schemas.insert(
             ids::PATCH.to_owned(),
             json!({"$id": ids::PATCH}).to_string(),
@@ -634,6 +697,7 @@ impl World {
             validator: StubValidator {
                 violations: Vec::new(),
                 pairs: vec![title_pair()],
+                concrete_pairs: Vec::new(),
             },
             schemas,
             texts: JsonTexts,

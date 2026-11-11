@@ -23,15 +23,17 @@ pub struct ReceivedJudgment {
 /// 判定を受け取る。受け取りの決まりを 1 か所に置く。
 ///
 /// 1. `expected`（prompt が写した文書のハッシュ）が、いまの文書のハッシュと同じ。違えば `hash_mismatch`。
-/// 2. `received_judgments` が、求めた組（`requested`）と過不足なく一致する。重なる答えも過とする。違えば `response_mismatch`。
+/// 2. `received_judgments` の組（rule と位置）が、いまの評価で特定できる組（`applicable`）である。判定済みの組でもよい
+///    （判定し直しを追記し、後のものを使う）。特定できない組と、同じ組への重なる答えは `response_mismatch`。
+///    すべての組に答える必要は無い（答えの無い組は、判定を受け取っていない組として残る）。
 /// 3. reason が空でない。空なら `response_mismatch`。
 ///
-/// 通れば、組と同じ並びで、対象つきの判定を返す。判定は対象で識別するので、同じ判定を追記しても害がない。
+/// 通れば、`applicable` の並びで、対象つきの判定を返す。判定は対象で識別するので、同じ判定を追記しても害がない。
 pub fn receive_judgments(
     concrete: &Concrete,
     document: &Document,
     expected: &ContentHash,
-    requested: Vec<RulePair>,
+    applicable: Vec<RulePair>,
     received_judgments: &[ReceivedJudgment],
     by: JudgedBy,
 ) -> Result<Vec<Judgment>, Failure> {
@@ -47,48 +49,38 @@ pub fn receive_judgments(
             "ドキュメントを読み直し、新しい prompt を依頼してから、その response でもう一度実行する",
         ));
     }
+    let known: HashSet<&RulePair> = applicable.iter().collect();
     let mut by_pair: HashMap<RulePair, &ReceivedJudgment> =
         HashMap::with_capacity(received_judgments.len());
     let mut excess: Vec<String> = Vec::new();
     let mut first_location: Option<Pointer> = None;
     for received in received_judgments {
         let pair = RulePair::new(received.rule_id.clone(), received.instance_location.clone());
-        let requested_pair = requested.contains(&pair);
-        if !requested_pair || by_pair.insert(pair, received).is_some() {
+        let identifiable = known.contains(&pair);
+        if !identifiable || by_pair.insert(pair, received).is_some() {
             excess.push(describe(&received.rule_id, &received.instance_location));
             first_location.get_or_insert_with(|| received.instance_location.clone());
         }
     }
-    let answered: HashSet<&RulePair> = by_pair.keys().collect();
-    let unanswered: Vec<&RulePair> = requested
-        .iter()
-        .filter(|pair| !answered.contains(pair))
-        .collect();
-    let missing: Vec<String> = unanswered
-        .iter()
-        .map(|pair| describe(pair.rule_id(), pair.instance_location()))
-        .collect();
-    if !excess.is_empty() || !missing.is_empty() {
-        // 位置は、余計な組があればその最初のもの、無ければ答えが無い組の最初のもの。
-        let location = first_location.or_else(|| {
-            unanswered
-                .first()
-                .map(|pair| pair.instance_location().clone())
-        });
+    if !excess.is_empty() {
         let failure = Failure::new(
             ErrorCode::ResponseMismatch,
             document.path().as_str(),
             format!(
-                "response が求めた組と合わない（prompt に無い、または重なる組 {excess:?}、答えが無い組 {missing:?}）"
+                "response が、いまの評価で特定できない組を含む（当たらない、または重なる組 {excess:?}）"
             ),
-            "prompt をもう一度読み、求められた組だけに答える response を作って、同じコマンドをもう一度実行する",
+            "prompt をもう一度読み、prompt に書かれた rule と位置の組だけに答える response を作って、同じコマンドをもう一度実行する",
         );
-        return Err(match location {
+        return Err(match first_location {
             Some(location) => failure.with_instance_location(location),
             None => failure,
         });
     }
-    judgment_targets(concrete, document, requested)?
+    let answered: Vec<RulePair> = applicable
+        .into_iter()
+        .filter(|pair| by_pair.contains_key(pair))
+        .collect();
+    judgment_targets(concrete, document, answered)?
         .into_iter()
         .filter_map(|(pair, target)| {
             by_pair.get(&pair).map(|received| {
@@ -163,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn 過不足のない答えは_対象つきの判定になる() {
+    fn 特定できる組への答えは_対象つきの判定になり_applicable_の並びで返る() {
         let document = doc(TEXT);
         let received_judgments = [
             received_judgment("r2", "/p", "二"),
@@ -176,6 +168,19 @@ mod tests {
         let made = judgment_targets(&schema(), &document, requested()).unwrap();
         assert_eq!(judgments[0].target(), &made[0].1);
         assert_eq!(judgments[1].target(), &made[1].1);
+    }
+
+    #[test]
+    fn 一部の組にだけ答えても_受け取る() {
+        let document = doc(TEXT);
+        let judgments = run(document.hash(), &[received_judgment("r2", "/p", "二")]).unwrap();
+        assert_eq!(judgments.len(), 1);
+    }
+
+    #[test]
+    fn 答えが無くても_受け取り_判定は0件() {
+        let document = doc(TEXT);
+        assert_eq!(run(document.hash(), &[]).unwrap(), vec![]);
     }
 
     #[test]
@@ -194,6 +199,13 @@ mod tests {
         assert!(!failure.next_action().is_empty());
     }
 
+    #[test]
+    fn ハッシュが違い_組も特定できないなら_ハッシュの違いを先に返す() {
+        let stale = ContentHash::of(b"{}");
+        let failure = run(&stale, &[received_judgment("zz", "/p", "a")]).unwrap_err();
+        assert_eq!(failure.code(), ErrorCode::HashMismatch);
+    }
+
     /// 表の 1 行。説明 ・ 答え。
     type Case = (&'static str, Vec<ReceivedJudgment>);
 
@@ -210,23 +222,17 @@ mod tests {
     }
 
     #[test]
-    fn 求めた組と合わない答えの表() {
+    fn 特定できない組を含む答えの表() {
         let cases: Vec<Case> = vec![
             (
-                "答えが 1 件足りない",
-                vec![received_judgment("r1", "/p", "a")],
-            ),
-            ("答えが無い", vec![]),
-            (
-                "prompt に無い位置",
+                "いまの評価で当たらない位置",
                 vec![
                     received_judgment("r1", "/p", "a"),
-                    received_judgment("r2", "/p", "b"),
                     received_judgment("r2", "/q", "c"),
                 ],
             ),
             (
-                "prompt に無い rule",
+                "具体スキーマに無い rule",
                 vec![
                     received_judgment("r1", "/p", "a"),
                     received_judgment("zz", "/p", "b"),
@@ -237,18 +243,18 @@ mod tests {
                 vec![
                     received_judgment("r1", "/p", "a"),
                     received_judgment("r1", "/p", "b"),
-                    received_judgment("r2", "/p", "c"),
                 ],
             ),
-            (
-                "reason が空",
-                vec![
-                    received_judgment("r1", "/p", ""),
-                    received_judgment("r2", "/p", "b"),
-                ],
-            ),
+            ("reason が空", vec![received_judgment("r1", "/p", "")]),
         ];
         assert_eq!(rejected_with_wrong_code(&cases), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn 特定できない組の位置を_失敗の位置にする() {
+        let hash = doc(TEXT).hash().clone();
+        let failure = run(&hash, &[received_judgment("r1", "/q", "a")]).unwrap_err();
+        assert_eq!(failure.instance_location().map(Pointer::as_str), Some("/q"));
     }
 
     #[test]

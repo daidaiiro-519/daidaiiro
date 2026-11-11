@@ -11,6 +11,19 @@
       "end": "2026-03-01"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -39,7 +52,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -130,8 +143,8 @@
             "$contains": [
               "判定する組（rule と位置の組）は 1 件ある。",
               "## `end-after-start`\n",
-              "- 対象の位置（1 件）:\n  - `/end`\n",
-              "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
+              "- 対象の位置（1 件）:\n  - `/end`\n    - いまの値: `\"2026-03-01\"`\n    - 関連する欄 `/start` のいまの値: `\"2026-02-15\"`\n",
+              "semantic-agent-schema judge plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
             ]
           }
         }
@@ -139,7 +152,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",

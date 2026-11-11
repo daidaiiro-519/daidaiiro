@@ -21,6 +21,8 @@ pub struct CreateInput {
     pub content: Vec<u8>,
     /// 作成の理由。すべての位置の change に付く。
     pub reason: Reason,
+    /// 作る文書が従う Concrete のファイルの path（AI が渡した schemas の中から引いたもの）。引けなければ `None`。
+    pub concrete_path: Option<Path>,
     pub next_commands: NextCommands,
 }
 
@@ -82,8 +84,21 @@ pub fn create<
         return Err(violations_failure(input.path.as_str(), &violations));
     }
     let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
-    let request = judgment_event(texts, &document, &assessment, &input.next_commands)?;
     let changes = document.creation_changes(&input.reason)?;
+    let request = judgment_event(
+        &*documents,
+        validator,
+        schemas,
+        texts,
+        &*records,
+        &document,
+        &assessment,
+        assessment.counts,
+        input.concrete_path.as_ref(),
+        &changes,
+        &input.next_commands,
+    )?
+    .map(|outcome| outcome.event);
     let conformance = convention::check(document, &[])?;
     // まだ無いファイルの内容として、空の内容のハッシュを期待値にする（作成は、ファイルが無いことを確かめる）。
     let write = Write::new(conformance, ContentHash::of(&[]));

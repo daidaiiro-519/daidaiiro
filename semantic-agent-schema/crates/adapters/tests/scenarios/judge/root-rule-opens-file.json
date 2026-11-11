@@ -1,0 +1,58 @@
+{
+  "title": "ルートに置いた rule のように、文書全体を見ないと決められない rule は、判定の依頼の text が、値を添えず、ファイルを開いて読むよう書く。ほかの位置の値は添える",
+  "files": {
+    "schemas/doc.json": {
+      "$fixture": "doc.schema.json"
+    },
+    "doc.json": {
+      "$schema": "urn:example:doc:v1",
+      "applicant": "営業部の佐藤",
+      "reason": "営業先への訪問の交通費"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/doc.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "doc.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "semantic",
+        "validate",
+        "doc.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judgment_requested",
+          "/counts": {
+            "verified": 0,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 1
+          },
+          "/text": {
+            "$prefix": "# 判定の依頼（judgment request）\n\n",
+            "$contains": [
+              "## この文書の目的\n\n- `社内の備品を申請する書類。承認する人が、申請者と理由を読んで可否を決める`\n",
+              "判定する組（rule と位置の組）は 1 件ある。",
+              "## `doc-consistent`\n",
+              "- 対象の位置（1 件）:\n  - （文書のルート。`instanceLocation` は空の文字列）\n    - いまの値: 文書全体を見て決める rule なので、値は添えない。ファイルを開いて読む\n"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

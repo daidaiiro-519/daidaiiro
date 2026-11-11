@@ -4,6 +4,7 @@
 pub(crate) mod assess;
 pub(crate) mod commit;
 pub(crate) mod create;
+pub(crate) mod describe;
 pub(crate) mod rendering;
 pub(crate) mod search;
 pub(crate) mod semantic_validate;
@@ -20,6 +21,7 @@ mod write_tests;
 
 pub use assess::machine_violations;
 pub use create::{CreateInput, create};
+pub use describe::describe;
 pub use rendering::{
     Injection, Reference, RenderInput, Rendered, Root, Step, TemplateAnalysis, TemplateSource,
     render,

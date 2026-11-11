@@ -8,7 +8,10 @@ use semantic_agent_schema_domain::{
 use serde_json::{Value, json};
 
 use crate::ports::Records;
-use crate::ports::testing::{MEMO, World, memo, title_target, unmet};
+use crate::ports::testing::{
+    CONCRETE_PATH, MEMO, World, concrete_file, concrete_title_pair, memo, memo_schema,
+    title_target, unmet,
+};
 use crate::{
     Event, JudgmentResponse, LogQuery, NextCommands, SearchCondition, SearchResponse,
     SemanticValidateInput, ValidateInput, log, receive_matches, search_by_conditions,
@@ -56,6 +59,24 @@ fn run_validate(world: &mut World) -> Result<Vec<Event>, Failure> {
         &world.clock,
         ValidateInput {
             path: path(),
+            concrete_path: None,
+            next_commands: next_commands(),
+        },
+    )
+}
+
+/// 文書が従う Concrete のファイル（`schemas/memo.json`）を渡して検証する。
+fn run_validate_with_concrete(world: &mut World) -> Result<Vec<Event>, Failure> {
+    validate(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &world.texts,
+        &mut world.records,
+        &world.clock,
+        ValidateInput {
+            path: path(),
+            concrete_path: Some(Path::new(CONCRETE_PATH).unwrap()),
             next_commands: next_commands(),
         },
     )
@@ -169,7 +190,7 @@ fn 検証に成功すると_検証が1件追記され_件数と判定を求め�
             {
                 let request = crate::ports::testing::material(&shown[1]);
                 request["rules"][0]["id"] == "title-short"
-                    && request["rules"][0]["locations"] == json!(["/title"])
+                    && request["rules"][0]["targets"][0]["location"] == "/title"
             },
         ),
         (
@@ -377,10 +398,10 @@ fn 同じ位置の組が重なっても_判定の依頼の位置は_rule_ごと�
     assert_eq!(
         (
             request["pair_count"].clone(),
-            request["rules"][0]["locations"].clone(),
+            request["rules"][0]["targets"].as_array().map(Vec::len),
             request["rules"].as_array().map(Vec::len),
         ),
-        (json!(2), json!(["/title"]), Some(1))
+        (json!(2), Some(1), Some(1))
     );
 }
 
@@ -534,15 +555,9 @@ fn wrongly_handled(cases: &[Case]) -> Vec<&'static str> {
 }
 
 #[test]
-fn 求めた組と照合できない判定は_保存されず_拒否される() {
+fn いまの評価で特定できない組を含む判定は_保存されず_拒否される() {
     let ok = || title_received(Verdict::Verified, "20 文字以内");
     let cases: Vec<Case> = vec![
-        (
-            "答えが無い",
-            document_hash(),
-            vec![],
-            ErrorCode::ResponseMismatch,
-        ),
         (
             "prompt に無い rule",
             document_hash(),
@@ -1245,4 +1260,312 @@ fn 検証を続けても_判定の行は増えず_判定を受け取ったとき
         (at_start, after_validate, after_judge, after_validates),
         (0, 0, 1, 1)
     );
+}
+
+// ---- 判定を受け取る（特定できる組 ・ 判定済みの組） ----
+
+#[test]
+fn 判定済みの組にも判定を追記でき_後の判定を使う() {
+    let mut world = world_with_document();
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Verified, "20 文字以内")],
+    )
+    .unwrap();
+    let events = run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Violated, "いいえ。長い")],
+    )
+    .unwrap();
+    let shown = json_of(&events);
+    assert_eq!(
+        (
+            shown[0]["counts"].clone(),
+            shown[0]["judgments"][0]["reason"].clone()
+        ),
+        (
+            json!({"verified": 0, "violated": 1, "unverified": 0, "not-judged": 0}),
+            json!("いいえ。長い")
+        )
+    );
+}
+
+#[test]
+fn 判定し直した後の検証は_後の判定を数える() {
+    let mut world = world_with_document();
+    for (verdict, reason) in [(Verdict::Verified, "はい"), (Verdict::Violated, "いいえ")] {
+        run_semantic_validate(
+            &mut world,
+            document_hash(),
+            vec![title_received(verdict, reason)],
+        )
+        .unwrap();
+    }
+    let shown = json_of(&run_validate(&mut world).unwrap());
+    assert_eq!(shown[0]["counts"]["violated"], 1);
+}
+
+#[test]
+fn 答えの無い判定を受け取ると_判定を受け取っていない変更点の組を_操作が持つ() {
+    let mut world = world_with_document();
+    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    let unjudged: Vec<String> = world.records.operations[0]
+        .operation
+        .unjudged_pairs()
+        .iter()
+        .map(|pair| pair.rule_id().to_owned())
+        .collect();
+    assert_eq!(unjudged, ["title-short"]);
+}
+
+#[test]
+fn 判定を受け取っていない組は_次の検証でも判定の依頼に残る() {
+    let mut world = world_with_document();
+    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    assert_eq!(
+        names(&run_validate(&mut world).unwrap()),
+        ["validated", "judgment_requested"]
+    );
+}
+
+// ---- 変更点の基準 ----
+
+#[test]
+fn 検証は変更点の基準を動かさない() {
+    let mut world = world_with_document();
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Verified, "はい")],
+    )
+    .unwrap();
+    run_validate(&mut world).unwrap();
+    let baseline = world.records.last_judged(&path()).unwrap().unwrap();
+    assert_eq!(baseline.operation.id.as_str(), "judge:1");
+}
+
+#[test]
+fn 判定し直しも_judge_として記録され_次の基準になる() {
+    let mut world = world_with_document();
+    for reason in ["はい", "もう一度はい"] {
+        run_semantic_validate(
+            &mut world,
+            document_hash(),
+            vec![title_received(Verdict::Verified, reason)],
+        )
+        .unwrap();
+    }
+    let baseline = world.records.last_judged(&path()).unwrap().unwrap();
+    assert_eq!(baseline.operation.id.as_str(), "judge:2");
+}
+
+#[test]
+fn 基準の内容は_判定した時点の内容になる() {
+    let mut world = world_with_document();
+    run_semantic_validate(&mut world, document_hash(), vec![]).unwrap();
+    let baseline = world.records.last_judged(&path()).unwrap().unwrap();
+    assert_eq!(baseline.content, memo(TITLE));
+}
+
+#[test]
+fn 判定したことが無ければ_基準は無い() {
+    let mut world = world_with_document();
+    run_validate(&mut world).unwrap();
+    assert_eq!(world.records.last_judged(&path()).unwrap(), None);
+}
+
+// ---- 判定の依頼の順（Concrete を先に） ----
+
+/// Concrete のファイルが在り、Concrete の題名に判定する組がある世界。
+fn world_with_concrete() -> World {
+    let mut world = world_with_document();
+    world
+        .documents
+        .files
+        .insert(CONCRETE_PATH.to_owned(), concrete_file("メモ"));
+    world.validator.concrete_pairs = vec![concrete_title_pair()];
+    world
+}
+
+fn concrete_path() -> Path {
+    Path::new(CONCRETE_PATH).unwrap()
+}
+
+/// Concrete の判定を、受け取って記録する。
+fn judge_concrete(world: &mut World) {
+    let hash = ContentHash::of(&concrete_file("メモ"));
+    semantic_validate(
+        &world.documents,
+        &world.validator,
+        &world.schemas,
+        &mut world.records,
+        &world.clock,
+        SemanticValidateInput {
+            path: concrete_path(),
+            response: JudgmentResponse {
+                content_hash: hash,
+                judgments: vec![received_judgment(
+                    "concrete-title",
+                    "/title",
+                    Verdict::Verified,
+                    "はい",
+                )],
+            },
+            next_commands: next_commands(),
+        },
+    )
+    .unwrap();
+}
+
+fn requested_path(events: &[Event]) -> Option<String> {
+    json_of(events)
+        .iter()
+        .find(|shown| shown["event"] == "judgment_requested")
+        .and_then(|shown| {
+            crate::ports::testing::material(shown)["path"]
+                .as_str()
+                .map(str::to_owned)
+        })
+}
+
+#[test]
+fn concrete_に判定の無い組があり_文書に判定する組があれば_concrete_の依頼を先に返す() {
+    let mut world = world_with_concrete();
+    let events = run_validate_with_concrete(&mut world).unwrap();
+    assert_eq!(requested_path(&events).as_deref(), Some(CONCRETE_PATH));
+}
+
+#[test]
+fn concrete_の依頼が先のとき_検証の_instruction_は_concrete_を先に判定すると伝える() {
+    let mut world = world_with_concrete();
+    let shown = json_of(&run_validate_with_concrete(&mut world).unwrap());
+    assert!(shown[0]["instruction"].as_str().is_some_and(|text| {
+        text.contains("先に、Concrete schemas/memo.json の判定していない組を判定する")
+    }));
+}
+
+#[test]
+fn concrete_の判定が済んでいれば_文書の依頼を返す() {
+    let mut world = world_with_concrete();
+    judge_concrete(&mut world);
+    let events = run_validate_with_concrete(&mut world).unwrap();
+    assert_eq!(requested_path(&events).as_deref(), Some("memo.json"));
+}
+
+#[test]
+fn concrete_に判定の無い組があっても_文書に判定する組が無ければ_依頼を返さない() {
+    let mut world = world_with_concrete();
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Verified, "はい")],
+    )
+    .unwrap();
+    let events = run_validate_with_concrete(&mut world).unwrap();
+    assert_eq!(names(&events), ["validated"]);
+}
+
+#[test]
+fn concrete_も文書も判定が済んでいれば_依頼を返さない() {
+    let mut world = world_with_concrete();
+    judge_concrete(&mut world);
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Verified, "はい")],
+    )
+    .unwrap();
+    let events = run_validate_with_concrete(&mut world).unwrap();
+    assert_eq!(names(&events), ["validated"]);
+}
+
+#[test]
+fn concrete_のファイルを渡さなければ_concrete_の判定は先に求めない() {
+    let mut world = world_with_concrete();
+    let events = run_validate(&mut world).unwrap();
+    assert_eq!(requested_path(&events).as_deref(), Some("memo.json"));
+}
+
+// ---- Concrete が変わった操作 ----
+
+/// 判定した後に具体スキーマが変わり、Concrete のファイルを `operation` の操作で変えた、と記録した世界。
+fn world_after_concrete_change(operation: Option<&str>) -> World {
+    let mut world = world_with_concrete();
+    judge_concrete(&mut world);
+    run_semantic_validate(
+        &mut world,
+        document_hash(),
+        vec![title_received(Verdict::Verified, "はい")],
+    )
+    .unwrap();
+    let mut changed = memo_schema();
+    changed["x-prompt"]["meaning"] = json!("メモ 1 件（直した）");
+    world
+        .schemas
+        .schemas
+        .insert(MEMO.to_owned(), changed.to_string());
+    if let Some(operation) = operation {
+        let id = OperationId::new(operation).unwrap();
+        world
+            .records
+            .write_intent(
+                &WriteIntent {
+                    id: id.clone(),
+                    kind: OperationKind::Update,
+                    path: concrete_path(),
+                    schema_id: semantic_agent_schema_domain::ids::ABSTRACT.to_owned(),
+                    concrete_hash: ContentHash::of(b"abstract"),
+                    content_hash: ContentHash::of(&concrete_file("メモ")),
+                    changes: vec![],
+                },
+                Timestamp(1),
+            )
+            .unwrap();
+        world.records.write_confirmation(&id, Timestamp(2)).unwrap();
+    }
+    world
+}
+
+#[test]
+fn concrete_のハッシュが前回の判定のあとに変わると_変えた操作の番号を_instruction_に書く() {
+    let mut world = world_after_concrete_change(Some("update:7"));
+    let shown = json_of(&run_validate_with_concrete(&mut world).unwrap());
+    assert!(
+        shown[0]["instruction"]
+            .as_str()
+            .is_some_and(|text| text.contains("Concrete schemas/memo.json が update:7 の操作で変わったので、すべての位置を判定し直す"))
+    );
+}
+
+#[test]
+fn 変えた操作が記録に無ければ_記録に無いと_instruction_に書く() {
+    let mut world = world_after_concrete_change(None);
+    let shown = json_of(&run_validate_with_concrete(&mut world).unwrap());
+    assert!(
+        shown[0]["instruction"]
+            .as_str()
+            .is_some_and(|text| text.contains("変えた操作は記録に無い"))
+    );
+}
+
+#[test]
+fn concrete_が変わっていなければ_instruction_に変えた操作を書かない() {
+    let mut world = world_with_concrete();
+    judge_concrete(&mut world);
+    let shown = json_of(&run_validate_with_concrete(&mut world).unwrap());
+    assert!(
+        shown[0]["instruction"]
+            .as_str()
+            .is_some_and(|text| !text.contains("変わった"))
+    );
+}
+
+#[test]
+fn concrete_が変わると_文書のすべての組を判定し直す依頼を返す() {
+    let mut world = world_after_concrete_change(Some("update:7"));
+    let events = run_validate_with_concrete(&mut world).unwrap();
+    let shown = json_of(&events);
+    assert_eq!(crate::ports::testing::material(&shown[1])["pair_count"], 1);
 }

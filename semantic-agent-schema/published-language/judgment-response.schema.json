@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:semantic-agent-schema:judgment-response:v2",
   "title": "判定の response",
-  "description": "AI が判定の prompt に従って作り、validate --judgments で渡す JSON。prompt の contentHash を写し、prompt の step（rule と instance location の組）ごとに judgment を1つ持つ。",
+  "description": "AI が判定の prompt に従って作り、judge で渡す JSON。prompt の contentHash を写し、prompt の step（rule と instance location の組）ごとに judgment を1つ持つ。いまの評価で特定できる組なら、判定済みの組にも答えてよく、後の判定を使う。答えない組は、判定を受け取っていない組として残る",
   "examples": [
     {
       "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",

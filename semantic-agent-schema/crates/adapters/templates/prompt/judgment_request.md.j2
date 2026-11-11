@@ -1,14 +1,22 @@
-{% from "macros.md.j2" import code, fence, rule_section %}
+{% from "macros.md.j2" import code, fence, bullet, rule_section %}
 # 判定の依頼（judgment request）
 
 機械の検証は通った。ここは、機械では決められない意味を AI が判定する段階である。
 
-読む文書は {{ code(path) }} である。文書を読み、各位置の値を、rule に当てて判定する。判定する組（rule と位置の組）は {{ pair_count }} 件ある。下の rule ごとの節に、その rule を当てる位置を並べてある（位置の合計が組の件数）。
+## この文書の目的
+
+{% if purpose %}
+{{ bullet(purpose) }}
+{% else %}
+ルートの x-prompt に、文書の目的は書かれていない。
+{% endif %}
+
+判定する文書は {{ code(path) }} である。判定する組（rule と位置の組）は {{ pair_count }} 件ある。下の rule ごとの節に、その rule を当てる位置と、位置ごとのいまの値 ・ 関連する欄のいまの値 ・ 変更の理由を並べてある（位置の合計が組の件数）。判定に要る値は添えたので、文書を開かなくてよい。「ファイルを開いて読む」と書いた位置だけは、文書全体を読んで判定する。
 
 {% for r in rules %}
 ## {{ code(r.id) }}
 
-{{ rule_section(r, true) | trim }}
+{{ rule_section(r, true, true) | trim }}
 
 {% endfor %}
 {% if carried > 0 %}

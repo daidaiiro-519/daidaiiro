@@ -3,14 +3,14 @@
 use std::collections::HashMap;
 
 use semantic_agent_schema_domain::{
-    Concrete, ContentHash, Document, Failure, Judgment, JudgmentTarget, RulePair, Verdict,
-    Violation, convention, judgment_targets, require_coverage,
+    Change, Changes, Concrete, ContentHash, Document, Failure, Judgment, JudgmentTarget, Path,
+    RulePair, Verdict, Violation, convention, judgment_targets, require_coverage,
 };
 
 use crate::events::event::{Event, VerdictCounts};
 use crate::events::next_commands::NextCommands;
-use crate::events::prompt::{Loaded, judgment_text};
-use crate::ports::{PromptTexts, Records, Schemas, Validator};
+use crate::events::prompt::{Loaded, judgment_text, schema_id_of};
+use crate::ports::{Documents, PromptTexts, Records, Schemas, Validator};
 use crate::use_cases::subschema::PromptSubschema;
 
 /// 文書の機械的な違反。スキーマの検査の違反に、具体スキーマ（Abstract に従う文書）の作法の違反を足す。
@@ -31,8 +31,12 @@ pub(crate) struct Assessment {
     /// 文書が従うスキーマのハッシュ。Concrete なら Concrete のハッシュ（参照先の定義を含む）、
     /// rule を持たないスキーマなら、そのスキーマの内容のハッシュ。
     pub concrete_hash: ContentHash,
-    /// 判定が無い組。判定を求める組である。
+    /// 判定が無い組。
     pub unjudged: Vec<RulePair>,
+    /// 判定が無い組のうち、判定の依頼に入れる組。変更点に当たる組である（変更点は、直前の judge の内容と比べて求める）。
+    pub requested: Vec<RulePair>,
+    /// Concrete のハッシュが、直前の judge のときと違う。
+    pub concrete_changed: bool,
     pub subschemas: Vec<PromptSubschema>,
     /// 適用される組と、その対象。具体スキーマでなければ空。
     pub entries: Vec<(RulePair, JudgmentTarget)>,
@@ -64,6 +68,8 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
                 unjudged: 0,
             },
             unjudged: Vec::new(),
+            requested: Vec::new(),
+            concrete_changed: false,
             subschemas,
             entries: Vec::new(),
             found: HashMap::new(),
@@ -79,6 +85,18 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
         found.insert(targets[index].clone(), judgment);
     }
     let state = require_coverage(&entries, |target| found.get(target));
+    let (requested, concrete_changed) = if state.unjudged_count() == 0 {
+        (Vec::new(), false)
+    } else {
+        let baseline = records.last_judged(document.path())?;
+        let changes = Changes::find(baseline.as_ref(), document, concrete.digest())?;
+        document.release_json();
+        let requested = changes.requested(baseline.as_ref(), &concrete, state.unjudged_pairs());
+        let changed = baseline
+            .as_ref()
+            .is_some_and(|base| base.operation.concrete_hash != *concrete.digest());
+        (requested, changed)
+    };
     let counted = |verdict: Verdict| {
         found
             .values()
@@ -94,6 +112,8 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
             unjudged: state.unjudged_count() as u64,
         },
         unjudged: state.unjudged_pairs().to_vec(),
+        requested,
+        concrete_changed,
         subschemas,
         entries,
         found,
@@ -101,47 +121,142 @@ pub(crate) fn assess<V: Validator, S: Schemas, R: Records>(
     })
 }
 
-/// 判定を求める組があれば、判定の prompt を持つイベントを返す。
-pub(crate) fn judgment_event<T: PromptTexts>(
+/// 判定の依頼を返す。インスタンスに判定の依頼に入れる組があるときだけ返す。
+/// `instance_counts` は、インスタンスの依頼に載せる件数。`fresh` は、いま書こうとしている change（記録にまだ無い）で、位置ごとの変更の理由に使う。
+/// そのインスタンスの Concrete（`concrete_path`。AI が渡した schemas の中から、文書の `$schema` が指すものを引いたもの）に
+/// 判定の依頼に入れる組があれば、インスタンスより先に、Concrete（Abstract で判定する）の依頼を返す。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "port を generics の引数で受ける規則のため、port が増えると引数が増える"
+)]
+pub(crate) fn judgment_event<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
     texts: &T,
+    records: &R,
     document: &Document,
     assessment: &Assessment,
+    instance_counts: VerdictCounts,
+    concrete_path: Option<&Path>,
+    fresh: &[Change],
     next_commands: &NextCommands,
-) -> Result<Option<Event>, Failure> {
-    judgment_request(
+) -> Result<Option<RequestOutcome>, Failure> {
+    if assessment.requested.is_empty() {
+        return Ok(None);
+    }
+    if let Some(concrete_path) = concrete_path
+        && let Some(content) = documents.read(concrete_path)?
+    {
+        let abstract_id = schema_id_of(concrete_path, &content)?;
+        let concrete_document = Document::new(concrete_path.clone(), content);
+        let first = assess(
+            validator,
+            schemas,
+            records,
+            &concrete_document,
+            &abstract_id,
+        )?;
+        let carried = first.entries.len().saturating_sub(first.unjudged.len());
+        let event = judgment_request(
+            texts,
+            records,
+            &concrete_document,
+            &first.subschemas,
+            &first.requested,
+            carried,
+            first.counts,
+            &[],
+            next_commands,
+        )?;
+        if let Some(event) = event {
+            return Ok(Some(RequestOutcome {
+                event,
+                concrete_first: Some(concrete_path.clone()),
+            }));
+        }
+    }
+    let carried = assessment
+        .entries
+        .len()
+        .saturating_sub(assessment.unjudged.len());
+    let event = judgment_request(
         texts,
+        records,
         document,
         &assessment.subschemas,
-        &assessment.unjudged,
-        assessment
-            .entries
-            .len()
-            .saturating_sub(assessment.unjudged.len()),
-        assessment.counts,
+        &assessment.requested,
+        carried,
+        instance_counts,
+        fresh,
         next_commands,
-    )
+    )?;
+    Ok(event.map(|event| RequestOutcome {
+        event,
+        concrete_first: None,
+    }))
 }
 
-/// `unjudged` の組があれば、判定の prompt を持つイベントを返す。`carried` は記録の判定を引き継いでいる組の数、`counts` はイベントに載せる件数。
-pub(crate) fn judgment_request<T: PromptTexts>(
+/// 返す判定の依頼。Concrete の判定を先に求めたときは、その Concrete の path を持つ。
+pub(crate) struct RequestOutcome {
+    pub event: Event,
+    pub concrete_first: Option<Path>,
+}
+
+/// Concrete のハッシュが前回の判定のあとに変わったとき、何番の操作で変わったかの文。
+/// 変えた操作は、Concrete の path をいまの内容にした操作を、記録から引いて求める。
+pub(crate) fn concrete_change_note<D: Documents, R: Records>(
+    documents: &D,
+    records: &R,
+    concrete_path: Option<&Path>,
+) -> Result<String, Failure> {
+    let Some(concrete_path) = concrete_path else {
+        return Ok(
+            "Concrete が前回の判定のあとに変わったので、すべての位置を判定し直す".to_owned(),
+        );
+    };
+    let setting = match documents.read(concrete_path)? {
+        Some(content) => records.operation_setting(concrete_path, &ContentHash::of(&content))?,
+        None => None,
+    };
+    Ok(match setting {
+        Some(operation) => format!(
+            "Concrete {concrete_path} が {} の操作で変わったので、すべての位置を判定し直す",
+            operation.id
+        ),
+        None => format!(
+            "Concrete {concrete_path} が前回の判定のあとに変わった（変えた操作は記録に無い）ので、すべての位置を判定し直す"
+        ),
+    })
+}
+
+/// `requested` の組があれば、判定の prompt を持つイベントを返す。`carried` は記録の判定を引き継いでいる組の数、`counts` はイベントに載せる件数。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "判定の依頼の材料（文書 ・ サブスキーマ ・ 組 ・ 引き継ぎ ・ 件数 ・ 次にすること）を、呼び出し側が全部そろえる"
+)]
+pub(crate) fn judgment_request<T: PromptTexts, R: Records>(
     texts: &T,
+    records: &R,
     document: &Document,
     subschemas: &[PromptSubschema],
-    unjudged: &[RulePair],
+    requested: &[RulePair],
     carried: usize,
     counts: VerdictCounts,
+    fresh: &[Change],
     next_commands: &NextCommands,
 ) -> Result<Option<Event>, Failure> {
-    if unjudged.is_empty() {
+    if requested.is_empty() {
         return Ok(None);
     }
     let text = judgment_text(
         texts,
-        document.path(),
-        document.hash(),
+        records,
+        document,
         subschemas,
-        unjudged,
+        requested,
         carried,
+        fresh,
         next_commands,
     )?;
     Ok(Some(Event::JudgmentRequested { text, counts }))

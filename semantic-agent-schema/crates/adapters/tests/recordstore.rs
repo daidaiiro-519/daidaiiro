@@ -112,6 +112,7 @@ fn operation_with_unjudged(
         .chain(unjudged)
         .map(pair_of)
         .collect();
+    let requested: Vec<RulePair> = current.iter().map(|(pair, _)| pair.clone()).collect();
     Operation::new(
         operation_id(id),
         kind,
@@ -121,6 +122,7 @@ fn operation_with_unjudged(
         violations,
         judgments,
         &current,
+        &requested,
     )
     .unwrap()
 }
@@ -1379,6 +1381,7 @@ fn concrete_のハッシュで引く判定は_そのハッシュの操作が参�
     let with_concrete = |id: &str, hash: &[u8], judgments: &[Judgment]| {
         let current: Vec<(RulePair, JudgmentTarget)> =
             judgments.iter().map(|j| pair_of(j.target())).collect();
+        let requested: Vec<RulePair> = current.iter().map(|(pair, _)| pair.clone()).collect();
         Operation::new(
             operation_id(id),
             OperationKind::Validate,
@@ -1388,6 +1391,7 @@ fn concrete_のハッシュで引く判定は_そのハッシュの操作が参�
             vec![],
             judgments,
             &current,
+            &requested,
         )
         .unwrap()
     };

@@ -59,21 +59,43 @@
 {% endfor %}
 {%- endmacro -%}
 
-{#- rule 1 件の説明（rule の文 ・ 理由 ・ 欄の意味（with_meaning のとき）・ 位置 ・ 関連する欄 ・ 例）。 -#}
-{%- macro rule_section(r, with_meaning) -%}
+{#- 位置 1 件の材料。位置 ・ いまの値 ・ 関連する欄のいまの値 ・ 最後の変更の理由。文書全体を見ないと決められない位置は、値を添えず、ファイルを開いて読むよう書く。 -#}
+{%- macro target(t) -%}
+{% if t.whole_document %}
+  - （文書のルート。`instanceLocation` は空の文字列）
+{% elif t.location and "\n" not in t.location and "\r" not in t.location and "`" not in t.location and t.location[0] != " " and t.location[-1] != " " %}
+  - `{{ t.location }}`
+{% else %}
+  {{ bullet(t.location) | indent(2) }}
+{% endif %}
+{% if t.whole_document %}
+    - いまの値: 文書全体を見て決める rule なので、値は添えない。ファイルを開いて読む
+{% else %}
+{% if t.value is not none %}
+{{ entry("いまの値", t.value) | indent(4, true) }}
+{% endif %}
+{% for rel in t.related %}
+    - 関連する欄 {{ code(rel.pointer) }} のいまの値: {{ code(rel.value) }}
+{% endfor %}
+{% endif %}
+{% if t.change_reason %}
+{{ entry("変更の理由", t.change_reason) | indent(4, true) }}
+{% endif %}
+{%- endmacro -%}
+
+{#- rule 1 件の説明（rule の文 ・ 理由 ・ 欄の意味（with_meaning のとき）・ 位置ごとの材料（with_targets のとき）・ 関連する欄 ・ 例）。 -#}
+{%- macro rule_section(r, with_meaning, with_targets) -%}
 {{ entry("rule", r.rule) }}
 {{ entry("理由（why）", r.why) }}
 {% if with_meaning %}
 {{ entry("この欄の意味（meaning）", r.meaning) }}
 {% endif %}
-- 対象の位置（{{ r.locations | length }} 件）:
-{% for l in r.locations %}
-{% if l and "\n" not in l and "\r" not in l and "`" not in l and l[0] != " " and l[-1] != " " %}
-  - `{{ l }}`
-{% else %}
-  {{ bullet(l) | indent(2) }}
-{% endif %}
+{% if with_targets %}
+- 対象の位置（{{ r.targets | length }} 件）:
+{% for t in r.targets %}
+{{ target(t) | trim("\n") }}
 {% endfor %}
+{% endif %}
 {% if r.related_fields %}
 - 関連する欄（related_fields。この欄の値も読む）:
 {% for f in r.related_fields %}

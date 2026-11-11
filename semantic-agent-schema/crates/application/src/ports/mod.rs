@@ -1,4 +1,4 @@
-//! 出ていく側のポート。引数と戻り値は、domain の型か std の型か、依頼の材料（[`JudgmentRequest`] ・ [`UpdateRequest`]。受動的なデータ）だけにする。
+//! 出ていく側のポート。引数と戻り値は、domain の型か std の型だけにする（依頼の材料も domain の値）。
 
 mod clock;
 mod documents;

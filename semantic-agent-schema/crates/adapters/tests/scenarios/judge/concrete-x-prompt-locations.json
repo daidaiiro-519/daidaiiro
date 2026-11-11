@@ -22,17 +22,18 @@
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
+              "## この文書の目的\n\n- `Concrete。Abstract の拡張項目を継承し、用途ごとに拡張したスキーマ`\n",
               "判定する組（rule と位置の組）は 22 件ある。",
               "## `meaning-domain`\n",
-              "- 対象の位置（6 件）:\n  - `/properties/start/x-prompt/meaning`\n  - `/properties/tasks/items/properties/name/x-prompt/meaning`\n  - `/properties/tasks/items/x-prompt/meaning`\n  - `/properties/tasks/x-prompt/meaning`\n  - `/properties/title/x-prompt/meaning`\n  - `/x-prompt/meaning`\n",
+              "- 対象の位置（6 件）:\n  - `/properties/start/x-prompt/meaning`\n    - いまの値: `\"startの値\"`\n  - `/properties/tasks/items/properties/name/x-prompt/meaning`\n    - いまの値: `\"予定の中の1つの作業を見分ける名前\"`\n  - `/properties/tasks/items/x-prompt/meaning`\n    - いまの値: `\"tasksの1件の値\"`\n  - `/properties/tasks/x-prompt/meaning`\n    - いまの値: `\"tasksの値\"`\n  - `/properties/title/x-prompt/meaning`\n    - いまの値: `\"予定を一覧で見分けるための、目的を表す短い名前\"`\n  - `/x-prompt/meaning`\n    - いまの値: `\"予定の値\"`\n",
               "## `schema-first`\n",
-              "- 対象の位置（3 件）:\n  - `/properties/tasks/items/properties/name/x-prompt/rules/0`\n  - `/properties/title/x-prompt/rules/0`\n  - `/properties/title/x-prompt/rules/1`\n",
+              "- 対象の位置（3 件）:\n  - `/properties/tasks/items/properties/name/x-prompt/rules/0`\n    - いまの値: `{\"bad\":[{\"value\":\"図\"}],\"good\":[{\"value\":\"図を描く\"}],\"id\":\"task-verb\",\"related_fields\":[],\"rule\":\"作業の名前を、動詞で終える\",\"why\":\"何をするかが名前だけで分かるようにするため\"}`\n  - `/properties/title/x-prompt/rules/0`\n",
               "## `rule-judgeable`\n",
               "## `why-purpose`\n",
               "## `examples-match`\n",
               "## `related-fields-exact`\n",
               "## `root-meaning-document`\n",
-              "- 対象の位置（1 件）:\n  - `/x-prompt/meaning`\n"
+              "- 対象の位置（1 件）:\n  - `/x-prompt/meaning`\n    - いまの値: `\"予定の値\"`\n"
             ]
           }
         }
@@ -40,7 +41,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "schemas/schedule.json",
         "--schemas",
         "schemas",
@@ -99,7 +100,7 @@
             "$contains": [
               "判定する組（rule と位置の組）は 5 件ある。",
               "## `schema-first`\n",
-              "- 対象の位置（1 件）:\n  - `/properties/title/x-prompt/rules/1`\n",
+              "- 対象の位置（1 件）:\n  - `/properties/title/x-prompt/rules/1`\n    - いまの値: `{",
               "## `rule-judgeable`\n",
               "## `why-purpose`\n",
               "## `examples-match`\n",

@@ -4,11 +4,10 @@
 use semantic_agent_schema_adapters::outbound::prompt_texts::MarkdownTexts;
 use semantic_agent_schema_adapters::outbound::templates::Templates;
 use semantic_agent_schema_application::ports::PromptTexts;
-use semantic_agent_schema_application::{
-    ExampleText, JudgmentRequest, RelatedValue, RuleSection, UpdateRequest, UpdateStep,
-    ViolationText,
+use semantic_agent_schema_domain::{
+    ErrorCode, ExampleText, GenerationRequest, GenerationStep, JudgmentRequest, RelatedValue,
+    RuleSection, TargetText, UpdateRequest, UpdateStep, ViolationText,
 };
-use semantic_agent_schema_domain::ErrorCode;
 
 const HASH: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const NEXT: &str = "semantic-agent-schema validate memo.json --schemas schemas --judgments '<response の形に従う JSON>'";
@@ -23,7 +22,7 @@ fn rule(id: &str) -> RuleSection {
         rule: "題名は 20 文字以内にする".to_owned(),
         why: "一覧で読めるようにするため".to_owned(),
         meaning: "メモの題名".to_owned(),
-        locations: vec!["/title".to_owned()],
+        targets: vec![TargetText::at("/title")],
         related_fields: Vec::new(),
         good: vec![ExampleText {
             value: "\"定例会議\"".to_owned(),
@@ -39,7 +38,8 @@ fn judgment(rules: Vec<RuleSection>, carried: usize) -> JudgmentRequest {
         content_hash: HASH.to_owned(),
         next: NEXT.to_owned(),
         mcp: false,
-        pair_count: rules.iter().map(|rule| rule.locations.len()).sum(),
+        purpose: "会議のメモ".to_owned(),
+        pair_count: rules.iter().map(|rule| rule.targets.len()).sum(),
         carried,
         rules,
         example: "{\n  \"hash\": \"x\"\n}".to_owned(),
@@ -59,6 +59,7 @@ fn update(
         path: "memo.json".to_owned(),
         next: "semantic-agent-schema update memo.json --schemas schemas --patch '<response の形に従う JSON Patch>'".to_owned(),
         mcp: false,
+        purpose: "会議のメモ".to_owned(),
         steps,
         violations,
         rules,
@@ -99,10 +100,11 @@ fn section<'a>(text: &'a str, heading: &str) -> &'a str {
 fn 判定の依頼は_先頭の見出しと_読む文書と_判定する組の件数を持つ() {
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
     assert!(text.starts_with("# 判定の依頼（judgment request）\n\n機械の検証は通った。"));
-    assert!(text.contains("読む文書は `memo.json` である。"));
-    assert!(text.contains(
-        "各位置の値を、rule に当てて判定する。判定する組（rule と位置の組）は 1 件ある。"
-    ));
+    assert!(
+        text.contains(
+            "判定する文書は `memo.json` である。判定する組（rule と位置の組）は 1 件ある。"
+        )
+    );
 }
 
 #[test]
@@ -126,7 +128,10 @@ fn rule_ごとの節は_rule_理由_欄の意味_位置_満たす例を持つ() 
 #[test]
 fn 同じ_rule_に当たる位置は_1_つの節にまとめる() {
     let mut grouped = rule("task-verb");
-    grouped.locations = vec!["/tasks/0/name".to_owned(), "/tasks/1/name".to_owned()];
+    grouped.targets = vec![
+        TargetText::at("/tasks/0/name"),
+        TargetText::at("/tasks/1/name"),
+    ];
     let text = judgment_text(&judgment(vec![grouped], 0));
     assert!(text.contains("- 対象の位置（2 件）:\n  - `/tasks/0/name`\n  - `/tasks/1/name`\n"));
 }
@@ -165,7 +170,7 @@ fn 相対_json_pointer_の関連する欄には_対象の位置から数える�
 #[test]
 fn 違反する例と関連する欄が空なら_節ごと出さない() {
     let text = judgment_text(&judgment(vec![rule("title-short")], 0));
-    assert!(!text.contains("違反する例（bad）") && !text.contains("関連する欄"));
+    assert!(!text.contains("違反する例（bad）") && !text.contains("関連する欄（related_fields"));
 }
 
 #[test]
@@ -257,7 +262,7 @@ fn rule_の_id_に改行や記号があっても_見出しは_1_行のコード�
 #[test]
 fn 位置と例の値の記号も_包んで差し込む() {
     let mut odd = rule("title-short");
-    odd.locations = vec!["/a|b".to_owned(), "/c`d".to_owned()];
+    odd.targets = vec![TargetText::at("/a|b"), TargetText::at("/c`d")];
     odd.good = vec![ExampleText {
         value: "\"# x\"".to_owned(),
         related: Vec::new(),
@@ -276,7 +281,7 @@ fn 直す依頼は_違反の一覧と直す位置と守る_rule_と返し方を�
         vec![rule("title-short")],
     );
     let text = texts().update_request(&request).unwrap();
-    assert!(text.starts_with("# 直す依頼（update request）\n\n読む文書は `memo.json` である。文書を読み、下の違反を直す。"));
+    assert!(text.starts_with("# 直す依頼（update request）\n\n## この文書の目的\n\n- `会議のメモ`\n\n直す文書は `memo.json` である。下の違反を直す。"));
     assert!(text.contains("## 違反（1 件）\n\n### 1. `/title`\n\n- 判定した者: AI の判定\n- 違反した rule: `title-short`\n- 理由（reason）: `長すぎる`\n"));
     assert!(text.contains("## 直す位置\n\n- `/title` の欄の意味（meaning）: `メモの題名`\n"));
     assert!(text.contains("## 守る rule: `title-short`\n"));
@@ -303,7 +308,7 @@ fn 機械的な違反は_キーワードの位置で示し_rule_の節を持た�
 fn 違反が無い直す依頼は_違反の節を出さず_位置の欄の_rule_を示す() {
     let request = update(Vec::new(), vec![step("/title")], vec![rule("title-short")]);
     let text = texts().update_request(&request).unwrap();
-    assert!(text.contains("文書を読み、下の位置の値を、欄の意味と rule に従って直す。"));
+    assert!(text.contains("下の位置の値を、欄の意味と rule に従って直す。"));
     assert!(!text.contains("## 違反"));
 }
 
@@ -336,4 +341,145 @@ fn 無い名前のテンプレートを引くと_template_invalid_で失敗す�
         .render("none.md.j2", &())
         .unwrap_err();
     assert_eq!(failure.code(), ErrorCode::TemplateInvalid);
+}
+
+// ---- 文書の目的 ・ 位置ごとのいまの値 ・ 変更の理由 ----
+
+fn with_target(target: TargetText) -> JudgmentRequest {
+    let mut section = rule("end-after-start");
+    section.targets = vec![target];
+    judgment(vec![section], 0)
+}
+
+fn filled_target() -> TargetText {
+    TargetText {
+        location: "/end".to_owned(),
+        value: Some("\"2026-03-01\"".to_owned()),
+        whole_document: false,
+        related: vec![RelatedValue {
+            pointer: "/start".to_owned(),
+            value: "\"2026-02-01\"".to_owned(),
+        }],
+        change_reason: Some("終わりを延ばす".to_owned()),
+    }
+}
+
+#[test]
+fn 判定の依頼は_文書の目的の節を先頭の説明のあとに持つ() {
+    let text = judgment_text(&judgment(vec![rule("title-short")], 0));
+    assert!(text.contains("## この文書の目的\n\n- `会議のメモ`\n"));
+}
+
+#[test]
+fn 位置ごとに_いまの値と_関連する欄のいまの値と_変更の理由を並べる() {
+    let text = judgment_text(&with_target(filled_target()));
+    assert!(text.contains(
+        "- 対象の位置（1 件）:\n  - `/end`\n    - いまの値: `\"2026-03-01\"`\n    - 関連する欄 `/start` のいまの値: `\"2026-02-01\"`\n    - 変更の理由: `終わりを延ばす`\n"
+    ));
+}
+
+#[test]
+fn 値を添えたので_文書を開かなくてよいと書く() {
+    let text = judgment_text(&with_target(filled_target()));
+    assert!(text.contains("判定に要る値は添えたので、文書を開かなくてよい。"));
+}
+
+#[test]
+fn 変更の理由が無い位置は_変更の理由の行を出さない() {
+    let mut target = filled_target();
+    target.change_reason = None;
+    let text = judgment_text(&with_target(target));
+    assert!(!text.contains("変更の理由: "));
+}
+
+#[test]
+fn 文書全体を見て決める位置は_値を添えず_ファイルを開いて読むよう書く() {
+    let mut target = TargetText::at("");
+    target.whole_document = true;
+    let text = judgment_text(&with_target(target));
+    assert!(text.contains(
+        "- いまの値: 文書全体を見て決める rule なので、値は添えない。ファイルを開いて読む\n"
+    ));
+}
+
+#[test]
+fn 値の記号は_いまの値でも包んで差し込む() {
+    let mut target = filled_target();
+    target.value = Some("\"# x\\n```\"".to_owned());
+    let text = judgment_text(&with_target(target));
+    assert!(
+        text.contains("    - いまの値: `\"# x\\n```\"`\n")
+            || text.contains("    - いまの値: ````\"# x\\n```\"````\n")
+    );
+}
+
+#[test]
+fn 文書の目的が無ければ_書かれていないと書く() {
+    let mut request = judgment(vec![rule("title-short")], 0);
+    request.purpose = String::new();
+    let text = judgment_text(&request);
+    assert!(
+        text.contains("## この文書の目的\n\nルートの x-prompt に、文書の目的は書かれていない。\n")
+    );
+}
+
+#[test]
+fn 直す依頼も_文書の目的と_位置ごとのいまの値を持つ() {
+    let mut section = rule("title-short");
+    section.targets = vec![filled_target()];
+    let request = update(Vec::new(), vec![step("/end")], vec![section]);
+    let text = texts().update_request(&request).unwrap();
+    assert!(text.contains("    - いまの値: `\"2026-03-01\"`\n"));
+}
+
+// ---- 生成の依頼 ----
+
+fn generation() -> GenerationRequest {
+    GenerationRequest {
+        path: "memo.json".to_owned(),
+        schema_id: "urn:example:memo:v1".to_owned(),
+        next:
+            "semantic-agent-schema create memo.json --schemas schemas --json '<…>' --reason '<…>'"
+                .to_owned(),
+        mcp: false,
+        purpose: "会議のメモ".to_owned(),
+        steps: vec![GenerationStep {
+            keyword_location: "#/properties/title".to_owned(),
+            title: Some("題名".to_owned()),
+            description: None,
+            meaning: "メモの題名".to_owned(),
+            rules: vec![{
+                let mut section = rule("title-short");
+                section.targets = Vec::new();
+                section
+            }],
+        }],
+        shape: "{\"type\": \"object\"}".to_owned(),
+    }
+}
+
+#[test]
+fn 生成の依頼は_先頭に文書の目的を置き_位置ごとの_x_prompt_を並べる() {
+    let text = texts().generation_request(&generation()).unwrap();
+    assert!(text.starts_with("# 生成の依頼（generation request）\n\n作る文書は `memo.json`、従う Concrete は `urn:example:memo:v1` である。"));
+    assert!(text.contains("## この文書の目的\n\n- `会議のメモ`\n"));
+    assert!(text.contains(
+        "### 1. `#/properties/title`\n\n- title: `題名`\n- この欄の意味（meaning）: `メモの題名`\n"
+    ));
+}
+
+#[test]
+fn 生成の依頼の_rule_は_位置の件数を持たない() {
+    let text = texts().generation_request(&generation()).unwrap();
+    assert!(
+        text.contains("#### rule: `title-short`\n\n- rule: `題名は 20 文字以内にする`\n")
+            && !text.contains("対象の位置")
+    );
+}
+
+#[test]
+fn 生成の依頼は_文書の形と_作成の呼び出しを持つ() {
+    let text = texts().generation_request(&generation()).unwrap();
+    assert!(text.contains("## 文書の形\n\nx-prompt を除いた JSON Schema である。文書はこの形に従う。\n\n```json\n{\"type\": \"object\"}\n```\n"));
+    assert!(text.contains("```sh\nsemantic-agent-schema create memo.json"));
 }

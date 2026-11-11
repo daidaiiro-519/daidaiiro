@@ -1,6 +1,6 @@
 use semantic_agent_schema_domain::{
-    ContentHash, Document, Failure, Judgment, JudgmentTarget, Operation, OperationId,
-    OperationRecord, Path, Pointer, Reason, Timestamp, UnconfirmedIntent, WriteIntent,
+    ContentHash, Document, Failure, JudgedBaseline, Judgment, JudgmentTarget, Operation,
+    OperationId, OperationRecord, Path, Pointer, Reason, Timestamp, UnconfirmedIntent, WriteIntent,
 };
 
 /// 操作の記録。追記だけで、既存の行を書き換えも消しもしない。
@@ -83,6 +83,10 @@ pub trait Records {
         path: &Path,
         hash: &ContentHash,
     ) -> Result<Option<OperationRecord>, Failure>;
+
+    /// `path` の直前の意味的な検証（judge）の操作と、その操作が残した内容（変更点の基準）。無ければ `None`。
+    /// 機械的な検証（validate）は数えない。
+    fn last_judged(&self, path: &Path) -> Result<Option<JudgedBaseline>, Failure>;
 
     /// Concrete のハッシュが `concrete` の操作が参照した判定を、重ねずに返す。
     fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure>;

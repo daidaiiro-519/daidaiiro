@@ -11,7 +11,7 @@ use crate::ports::testing::{
 };
 use crate::ports::{Patched, Records};
 use crate::{
-    CreateInput, Event, NextCommands, UpdateInput, create, generation_requested,
+    CreateInput, Event, NextCommands, UpdateInput, create, describe, generation_requested,
     unconfirmed_intent_failures, update, update_requested,
 };
 
@@ -31,6 +31,7 @@ fn create_input(content: Vec<u8>) -> CreateInput {
         path: path(),
         content,
         reason: Reason::new("メモを作る"),
+        concrete_path: None,
         next_commands: next_commands(),
     }
 }
@@ -52,6 +53,7 @@ fn update_input() -> UpdateInput {
     UpdateInput {
         path: path(),
         patch: "[]".to_owned(),
+        concrete_path: None,
         next_commands: next_commands(),
     }
 }
@@ -172,7 +174,7 @@ fn 作成に成功すると_文書が在り_記録に意図と確定が残り_�
             rules.as_ref().is_some_and(|rules| {
                 rules.as_array().is_some_and(|list| list.len() == 1)
                     && rules[0]["id"] == "title-short"
-                    && rules[0]["locations"] == serde_json::json!(["/title"])
+                    && rules[0]["targets"][0]["location"] == "/title"
             }),
         ),
         (
@@ -849,7 +851,7 @@ fn 更新の_prompt_は_x_prompt_が当たった位置と_欄の_rule_を材料�
         (
             "rules が欄の rule と位置",
             request["rules"][0]["id"] == "title-short"
-                && request["rules"][0]["locations"] == serde_json::json!(["/title"]),
+                && request["rules"][0]["targets"][0]["location"] == "/title",
         ),
         (
             "violations は無い",
@@ -964,7 +966,7 @@ fn 記録の_ai_の違反だけを直す位置にし_理由と_rule_の節を材
                 .as_array()
                 .is_some_and(|list| list.len() == 1)
                 && request["rules"][0]["id"] == "title-short"
-                && request["rules"][0]["locations"] == serde_json::json!(["/title"]),
+                && request["rules"][0]["targets"][0]["location"] == "/title",
         ),
     ]);
     assert_eq!(problems, Vec::<String>::new());
@@ -992,4 +994,96 @@ fn 検証に通らず断った作成は_通し番号を使わない() {
     )];
     run_create(&mut world, create_input(memo(""))).unwrap_err();
     assert_eq!(world.records.issued_sequence, 0);
+}
+
+// ---- 生成の依頼（describe） ----
+
+fn described(world: &World) -> serde_json::Value {
+    let event = describe(
+        &world.schemas,
+        &world.texts,
+        &path(),
+        MEMO,
+        &next_commands(),
+    )
+    .unwrap();
+    assert_eq!(event.to_json()["event"], "described");
+    material(&event.to_json())
+}
+
+#[test]
+fn 生成の依頼は_文書の目的を持つ() {
+    let world = World::new();
+    assert_eq!(described(&world)["purpose"], "メモ 1 件");
+}
+
+#[test]
+fn 生成の依頼は_x_prompt_を持つサブスキーマを_位置の順に_1回ずつ並べる() {
+    let world = World::new();
+    let steps = described(&world)["steps"].clone();
+    let locations: Vec<&str> = steps
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["keyword_location"].as_str().unwrap())
+        .collect();
+    assert_eq!(locations, ["#", "#/properties/title"]);
+}
+
+#[test]
+fn 生成の依頼の位置は_意味と_rule_を持つ() {
+    let world = World::new();
+    let step = described(&world)["steps"][1].clone();
+    assert_eq!(
+        (step["meaning"].clone(), step["rules"][0]["id"].clone()),
+        (
+            serde_json::json!("メモの題名"),
+            serde_json::json!("title-short")
+        )
+    );
+}
+
+#[test]
+fn 生成の依頼の文書の形は_x_prompt_を持たず_x_prompt_が材料の中で_2回にならない() {
+    let world = World::new();
+    let shape = described(&world)["shape"].as_str().unwrap().to_owned();
+    assert!(!shape.contains("x-prompt") && shape.contains("\"題名\""));
+}
+
+#[test]
+fn 生成の依頼の_next_は_作成の呼び出し() {
+    let world = World::new();
+    assert!(
+        described(&world)["next"]
+            .as_str()
+            .is_some_and(|next| next.starts_with("semantic-agent-schema create memo.json"))
+    );
+}
+
+#[test]
+fn 生成の依頼は_文書も記録も変えない() {
+    let world = World::new();
+    described(&world);
+    assert_eq!(
+        (
+            world.documents.files.len(),
+            world.records.entries.len(),
+            world.records.operations.len()
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn 生成の依頼は_具体スキーマが無ければ_schema_not_found() {
+    let world = World::new();
+    let failure = describe(
+        &world.schemas,
+        &world.texts,
+        &path(),
+        "urn:example:none:v1",
+        &next_commands(),
+    )
+    .unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::SchemaNotFound);
 }

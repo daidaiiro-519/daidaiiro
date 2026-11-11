@@ -1,5 +1,5 @@
 {
-  "title": "judgments の rule と instance location の組が prompt の組と違うと rejected を返し、操作の記録に追記しない。next は判定の prompt の依頼",
+  "title": "judgments の rule と instance location の組が、いまの評価で特定できないと rejected を返し、操作の記録に追記しない。次は判定の prompt の依頼。一部の組だけに答えた judgments は受け取り、答えの無い組は次の判定の prompt に残る",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
@@ -11,29 +11,46 @@
       "end": "2026-03-01"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
         "--judgments",
         "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
       ],
-      "exit": 1,
+      "exit": 0,
       "events": [
         {
-          "/event": "rejected",
-          "/code": "response_mismatch",
-          "/instanceLocation": "/title",
-          "/next": "semantic-agent-schema semantic validate plan.json --schemas schemas"
+          "/event": "judged",
+          "/id": 2,
+          "/counts": {
+            "verified": 1,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 1
+          }
         }
       ]
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -61,14 +78,19 @@
       "events": [
         {
           "/event": "judgment_requested",
+          "/counts": {
+            "verified": 1,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 1
+          },
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
-              "判定する組（rule と位置の組）は 2 件ある。",
-              "## `end-after-start`\n",
-              "- 対象の位置（1 件）:\n  - `/end`\n",
+              "判定する組（rule と位置の組）は 1 件ある。",
               "## `title-what`\n",
-              "- 対象の位置（1 件）:\n  - `/title`\n"
+              "- 対象の位置（1 件）:\n  - `/title`\n",
+              "判定済みで値が変わっていない組は含めない（引き継いでいる）。"
             ]
           }
         }

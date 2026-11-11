@@ -14,7 +14,9 @@
           "/event": "help",
           "/commands/0/command": "semantic create",
           "/commands/1/command": "create",
-          "/commands/9/command": "log"
+          "/commands/2/command": "describe",
+          "/commands/7/command": "judge",
+          "/commands/11/command": "log"
         }
       ]
     },
@@ -65,6 +67,57 @@
           "/event": "help",
           "/commands/0/command": "render",
           "/commands/0/arguments/1/name": "--design-system"
+        }
+      ]
+    },
+    {
+      "args": [
+        "describe",
+        "--help"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "help",
+          "/commands": [
+            {
+              "command": "describe",
+              "description": "describe <path> --schemas <ディレクトリ> --schema <$id>。作る文書の Concrete から、生成の依頼（位置ごとの x-prompt と文書の目的）を返す。記録しない",
+              "arguments": [
+                {
+                  "name": "<path>",
+                  "description": "作る JSON ドキュメントの path",
+                  "required": true
+                },
+                {
+                  "name": "--schema",
+                  "description": "作る JSON ドキュメントが従う Concrete の $id",
+                  "required": true
+                },
+                {
+                  "name": "--schemas",
+                  "description": "Concrete を探すディレクトリ（繰り返せる）",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "-h"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "help",
+          "/commands/0/command": "judge",
+          "/commands/0/arguments/0/name": "<path>",
+          "/commands/0/arguments/1/name": "--judgments",
+          "/commands/0/arguments/2/name": "--schemas"
         }
       ]
     }

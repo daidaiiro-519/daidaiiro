@@ -1,0 +1,46 @@
+{
+  "title": "引数が生成の依頼の引数の形に違反すると（--schema が無い ・ 知らないフラグ）rejected を返す",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "memo.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/next": "semantic-agent-schema describe <直した引数>"
+        }
+      ]
+    },
+    {
+      "args": [
+        "describe",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:memo:v1",
+        "--json",
+        "{}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/next": "semantic-agent-schema describe <直した引数>"
+        }
+      ]
+    }
+  ]
+}

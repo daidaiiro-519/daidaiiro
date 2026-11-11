@@ -16,7 +16,7 @@ use semantic_agent_schema_adapters::rejection::rejection_for;
 use semantic_agent_schema_application::ports::{Documents, Records, Validator};
 use semantic_agent_schema_application::{
     CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, Rendered, SearchCondition,
-    SemanticValidateInput, UpdateInput, ValidateInput, create, generation_requested, log,
+    SemanticValidateInput, UpdateInput, ValidateInput, create, describe, generation_requested, log,
     search_by_conditions, search_requested, semantic_validate, unconfirmed_intent_failures, update,
     update_requested, validate,
 };
@@ -59,6 +59,7 @@ fn create_memo(dir: &TestDir) -> Result<Vec<Event>, semantic_agent_schema_domain
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
             reason: Reason::new("メモを作る"),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -84,6 +85,7 @@ fn update_with(
         UpdateInput {
             path: path(),
             patch: patch.to_owned(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -221,6 +223,7 @@ fn 最初に読んだあとにファイルが変わると_hash_mismatch_で_変�
         UpdateInput {
             path: path(),
             patch: PATCH.to_owned(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -271,8 +274,9 @@ fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文
 // ---- イベントを event.schema.json に通す ----
 
 /// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
-const ALL_EVENTS: [&str; 12] = [
+const ALL_EVENTS: [&str; 13] = [
     "generation_requested",
+    "described",
     "update_requested",
     "created",
     "updated",
@@ -289,6 +293,7 @@ const ALL_EVENTS: [&str; 12] = [
 fn name_of(event: &Event) -> &'static str {
     match event {
         Event::GenerationRequested(_) => "generation_requested",
+        Event::Described(_) => "described",
         Event::UpdateRequested(_) => "update_requested",
         Event::Created(_) => "created",
         Event::Updated(_) => "updated",
@@ -307,6 +312,16 @@ fn name_of(event: &Event) -> &'static str {
 fn one_of_each(dir: &TestDir) -> Vec<Event> {
     let mut events = create_memo(dir).unwrap();
     events.extend(update_memo(dir).unwrap());
+    events.push(
+        describe(
+            &dir.schemas(),
+            &dir.texts(),
+            &path(),
+            "urn:example:memo:v1",
+            &next_commands(),
+        )
+        .unwrap(),
+    );
     events.push(
         generation_requested(
             &dir.schemas(),
@@ -364,6 +379,7 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         &SystemClock,
         ValidateInput {
             path: path(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )

@@ -149,6 +149,12 @@ pub(super) const OPERATION_SETTING: &str = "SELECT o.id FROM operations o \
       AND EXISTS (SELECT 1 FROM confirmations f WHERE f.operation_id = o.id) \
     ORDER BY o.rowid DESC LIMIT 1";
 
+/// path の直前の意味的な検証（judge）の操作。
+pub(super) const LAST_JUDGED: &str = "SELECT o.id FROM operations o WHERE o.path = ?1 AND o.kind = 'judge' ORDER BY o.rowid DESC LIMIT 1";
+
+/// 判定した時点の内容。ハッシュごとに 1 件。
+pub(super) const CONTENT_OF: &str = "SELECT content FROM contents WHERE hash = ?1";
+
 /// Concrete のハッシュの操作が参照した判定（同じ判定は 1 件）。判定の追記の順に返す。
 pub(super) const JUDGMENTS_OF_CONCRETE: &str = "SELECT j.version, j.query, j.rule, j.path, j.location, j.value, j.verdict, j.judged_by, j.reason \
     FROM judgments j WHERE j.id IN ( \

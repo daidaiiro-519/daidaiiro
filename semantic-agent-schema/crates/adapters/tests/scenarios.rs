@@ -15,7 +15,7 @@ use semantic_agent_schema_domain::ContentHash;
 use serde_json::{Map, Value};
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
-const SCENARIO_COUNT: usize = 87;
+const SCENARIO_COUNT: usize = 97;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -172,6 +172,18 @@ fn expand(root: &Path, argument: &str) -> String {
     text
 }
 
+/// 標準入力の内容。`stdinFixture` はフィクスチャの中身、`stdin` は文字列そのまま。
+fn stdin_of(step: &Value) -> String {
+    match step.get("stdinFixture").and_then(Value::as_str) {
+        Some(name) => fixture(name),
+        None => step
+            .get("stdin")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+    }
+}
+
 struct Run {
     exit: Option<i32>,
     lines: Vec<String>,
@@ -194,10 +206,7 @@ fn execute(sandbox: &Sandbox, step: &Value) -> Run {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let input = expand(
-        &sandbox.work,
-        step.get("stdin").and_then(Value::as_str).unwrap_or(""),
-    );
+    let input = expand(&sandbox.work, &stdin_of(step));
     child
         .stdin
         .take()
@@ -358,11 +367,26 @@ fn step_differences(sandbox: &Sandbox, index: usize, step: &Value) -> Vec<String
         .collect()
 }
 
+/// シナリオの前提の操作。`setup` の各操作を、確かめずに実行する（終了コードが 0 でなければ、シナリオの記述の誤り）。
+/// Concrete を先に判定済みにしておく、のように、シナリオが見たい流れの手前を作るために使う。操作の通し番号は進む。
+fn run_setup(sandbox: &Sandbox, scenario: &Value) {
+    scenario
+        .get("setup")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .for_each(|step| {
+            let run = execute(sandbox, step);
+            assert_eq!(run.exit, Some(0), "setup の失敗: {:?}", run.lines);
+        });
+}
+
 fn run_scenario(name: &str) -> Outcome {
     let scenario = load(name);
     let with_git = scenario.get("git").and_then(Value::as_bool) != Some(false);
     let sandbox = Sandbox::new(name, with_git);
     arrange(&sandbox, &scenario);
+    run_setup(&sandbox, &scenario);
     let differences: Vec<String> = scenario["steps"]
         .as_array()
         .unwrap()

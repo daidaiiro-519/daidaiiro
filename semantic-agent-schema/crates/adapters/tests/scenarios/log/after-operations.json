@@ -1,10 +1,23 @@
 {
-  "title": "作成 ・ 更新 ・ 検証 ・ 意味的な検証のあと、操作の記録を新しい順に listed で返し、件数と path で絞り、1件を指せば change か judgment も返す。無い操作を指すと rejected を返す",
+  "title": "作成 ・ 更新 ・ 検証 ・ 意味的な検証のあと、操作の記録を新しい順に listed で返し、件数と path で絞り、1件を指せば change か judgment も返す。無い操作を指すと rejected を返す。Concrete を先に判定済みにしておく（setup）ので、通し番号は 2 から始まる",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -98,7 +111,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -121,8 +134,13 @@
         {
           "/event": "listed",
           "/command": "validate",
-          "/id": 5,
+          "/id": 6,
           "/path": "plan.json"
+        },
+        {
+          "/event": "listed",
+          "/command": "validate",
+          "/id": 5
         },
         {
           "/event": "listed",
@@ -131,18 +149,19 @@
         },
         {
           "/event": "listed",
-          "/command": "validate",
+          "/command": "update",
           "/id": 3
         },
         {
           "/event": "listed",
-          "/command": "update",
+          "/command": "create",
           "/id": 2
         },
         {
           "/event": "listed",
-          "/command": "create",
-          "/id": 1
+          "/command": "validate",
+          "/id": 1,
+          "/path": "schemas/plan.json"
         }
       ]
     },
@@ -157,12 +176,12 @@
         {
           "/event": "listed",
           "/command": "validate",
-          "/id": 5
+          "/id": 6
         },
         {
           "/event": "listed",
           "/command": "validate",
-          "/id": 4
+          "/id": 5
         }
       ]
     },
@@ -185,7 +204,7 @@
       "events": [
         {
           "/event": "listed",
-          "/id": 5
+          "/id": 6
         }
       ]
     },
@@ -193,14 +212,14 @@
       "args": [
         "log",
         "--operation",
-        "update:2"
+        "update:3"
       ],
       "exit": 0,
       "events": [
         {
           "/event": "listed",
           "/command": "update",
-          "/id": 2,
+          "/id": 3,
           "/schemaId": "urn:example:plan:v1",
           "/changes": [
             {
@@ -217,7 +236,7 @@
       "args": [
         "log",
         "--operation",
-        "validate:5"
+        "validate:6"
       ],
       "exit": 0,
       "events": [
@@ -236,7 +255,7 @@
       "args": [
         "log",
         "--operation",
-        "validate:3"
+        "validate:4"
       ],
       "exit": 0,
       "events": [

@@ -1,0 +1,103 @@
+{
+  "title": "判定済みの組にも judge で判定を追記でき、後の判定を使う。判定し直した結果が、次の検証の件数と判定に出る",
+  "files": {
+    "schemas/plan.json": {
+      "$fixture": "plan.schema.json"
+    },
+    "plan.json": {
+      "$schema": "urn:example:plan:v1",
+      "title": "春の計画",
+      "start": "2026-02-01",
+      "end": "2026-03-01"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}, {\"rule\": \"title-what\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"はい。値は rule を満たす\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 2,
+          "/counts": {
+            "verified": 2,
+            "violated": 0,
+            "unverified": 0,
+            "not-judged": 0
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 plan.json}\", \"judgments\": [{\"rule\": \"end-after-start\", \"instanceLocation\": \"/end\", \"verdict\": \"violated\", \"reason\": \"いいえ。終わりは始まりより後だが、期間が長すぎる\"}]}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "judged",
+          "/id": 3,
+          "/counts": {
+            "verified": 1,
+            "violated": 1,
+            "unverified": 0,
+            "not-judged": 0
+          },
+          "/judgments/0/rule": "end-after-start",
+          "/judgments/0/verdict": "violated",
+          "/judgments/0/reason": "いいえ。終わりは始まりより後だが、期間が長すぎる",
+          "/judgments/1/rule": "title-what",
+          "/judgments/1/verdict": "verified"
+        }
+      ]
+    },
+    {
+      "args": [
+        "validate",
+        "plan.json",
+        "--schemas",
+        "schemas"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "validated",
+          "/id": 4,
+          "/counts": {
+            "verified": 1,
+            "violated": 1,
+            "unverified": 0,
+            "not-judged": 0
+          },
+          "/judgments/0/verdict": "violated",
+          "/judgments/0/reason": "いいえ。終わりは始まりより後だが、期間が長すぎる"
+        }
+      ]
+    }
+  ]
+}

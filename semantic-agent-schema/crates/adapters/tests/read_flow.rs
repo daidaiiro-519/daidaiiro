@@ -44,6 +44,7 @@ fn created(dir: &TestDir) -> Vec<Event> {
             path: path(),
             content: CONTENT.as_bytes().to_vec(),
             reason: Reason::new("メモを作る"),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -60,6 +61,7 @@ fn validated(dir: &TestDir) -> Result<Vec<Event>, Failure> {
         &SystemClock,
         ValidateInput {
             path: path(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )

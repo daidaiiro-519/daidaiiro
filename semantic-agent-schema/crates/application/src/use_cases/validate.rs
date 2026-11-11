@@ -6,7 +6,9 @@ use crate::events::event::Event;
 use crate::events::next_commands::NextCommands;
 use crate::events::prompt::{not_found, schema_id_of};
 use crate::ports::{Clock, Documents, PromptTexts, Records, Schemas, Validator};
-use crate::use_cases::assess::{Assessment, assess, judgment_request, machine_violations};
+use crate::use_cases::assess::{
+    Assessment, assess, concrete_change_note, judgment_event, machine_violations,
+};
 use crate::use_cases::create::operation_id;
 use crate::use_cases::validation_report::{Identity, build_report};
 
@@ -14,6 +16,9 @@ use crate::use_cases::validation_report::{Identity, build_report};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidateInput {
     pub path: Path,
+    /// 文書が従う Concrete のファイルの path。AI が渡した schemas の中から、文書の `$schema` が指すものを引いたもの。
+    /// 引けなければ `None`（Concrete の判定を先に求めない）。
+    pub concrete_path: Option<Path>,
     pub next_commands: NextCommands,
 }
 
@@ -22,7 +27,8 @@ pub struct ValidateInput {
 /// 事前：対象の文書が作成済みである。
 /// 成功：検証（集約）が 1 件追記される。機械的な検証の結果と、網羅の状況（判定済み ・ 違反 ・ 未判定の件数）が
 /// validated で返る。件数は、いまの評価から作った組と記録の判定から、その場で導く。判定を求める組があれば、
-/// 判定の prompt を持つ judgment_requested も返す。文書は変わらない。
+/// 判定の prompt を持つ judgment_requested も返す。Concrete に判定の依頼に入れる組があれば、先に Concrete の依頼を返す。
+/// Concrete のハッシュが前回の判定のときと違えば、何番の操作で変わったかを instruction に書く。文書は変わらない。
 /// 失敗：文書は変わらない。文書が無ければ `file_not_found`。
 /// 機械的な違反は失敗でなく結果で、validated の違反と件数に載る。
 pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Records, C: Clock>(
@@ -40,13 +46,14 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
     let schema_id = schema_id_of(&input.path, &content)?;
     let document = Document::new(input.path.clone(), content);
     let violations = machine_violations(validator, &schema_id, &document)?;
+    let assessment = assess(validator, schemas, &*records, &document, &schema_id)?;
     let Assessment {
-        subschemas,
         entries,
         found,
         concrete_hash,
+        requested,
         ..
-    } = assess(validator, schemas, &*records, &document, &schema_id)?;
+    } = &assessment;
     // 参照する判定は、いまの組に当たる記録の判定。組の並びで参照する。
     let referenced: Vec<_> = entries
         .iter()
@@ -60,10 +67,11 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
         OperationKind::Validate,
         &document,
         &schema_id,
-        concrete_hash,
+        concrete_hash.clone(),
         violations.clone(),
         &referenced,
-        &entries,
+        entries,
+        requested,
     )?;
     // 参照する判定は前の操作で出した記録の判定で、この操作で新しく受け取った判定は無い。
     records.append_operation(&operation, &[], &document, clock.now())?;
@@ -75,23 +83,35 @@ pub fn validate<D: Documents, V: Validator, S: Schemas, T: PromptTexts, R: Recor
             content_hash: document.hash().clone(),
         },
         violations,
-        &entries,
-        found,
+        entries,
+        found.clone(),
         &input.next_commands,
     );
-    let request = judgment_request(
+    let request = judgment_event(
+        documents,
+        validator,
+        schemas,
         texts,
+        &*records,
         &document,
-        &subschemas,
-        &result.unjudged_pairs,
-        result.judged_pairs.len(),
+        &assessment,
         result.counts,
+        input.concrete_path.as_ref(),
+        &[],
         &input.next_commands,
     )?;
-    if request.is_some() {
-        result.followed_by_judgment_request();
+    if let Some(outcome) = &request {
+        let change = match assessment.concrete_changed {
+            true => Some(concrete_change_note(
+                documents,
+                &*records,
+                input.concrete_path.as_ref(),
+            )?),
+            false => None,
+        };
+        result.followed_by_judgment_request(outcome.concrete_first.as_ref(), change.as_deref());
     }
     let mut events = vec![Event::Validated(result)];
-    events.extend(request);
+    events.extend(request.map(|outcome| outcome.event));
     Ok(events)
 }

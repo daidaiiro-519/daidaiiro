@@ -5,6 +5,19 @@
       "$fixture": "memo.schema.json"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -46,7 +59,7 @@
       "events": [
         {
           "/event": "created",
-          "/id": 1
+          "/id": 2
         },
         {
           "/event": "judgment_requested",

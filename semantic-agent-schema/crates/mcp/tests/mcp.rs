@@ -107,6 +107,28 @@ impl Drop for Session {
     }
 }
 
+/// 同じ引数を、コマンド行の入口（CLI と同じユースケースの呼び出し）で実行して出たイベントの並び。
+fn cli_events(repository: &Repository, argv: &[&str]) -> Vec<Value> {
+    let argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+    let mut buffer: Vec<u8> = Vec::new();
+    semantic_agent_schema_adapters::compose::run(
+        &argv,
+        &repository.0,
+        &mut std::io::empty(),
+        &mut semantic_agent_schema_adapters::output::Output::new(&mut buffer),
+    );
+    String::from_utf8(buffer)
+        .unwrap()
+        .lines()
+        .map(parsed)
+        .collect()
+}
+
+/// 本文の、返し方の節より前。返し方は、入口ごとに次にすることの書き方が違う。
+fn before_how(body: &str) -> &str {
+    body.split("\n## 返し方\n").next().unwrap_or(body)
+}
+
 /// 結果の content の text の並び。
 fn texts(result: &Value) -> Vec<String> {
     result["content"]
@@ -130,8 +152,60 @@ fn create_plan(session: &mut Session) -> Value {
     )
 }
 
+/// 判定の依頼の本文から、判定する組（rule と位置）を読む。
+fn pairs_of(body: &str) -> Vec<(String, String)> {
+    let mut rule = String::new();
+    let mut in_targets = false;
+    let mut pairs = Vec::new();
+    for line in body.lines() {
+        if let Some(id) = line
+            .strip_prefix("## `")
+            .and_then(|rest| rest.strip_suffix('`'))
+        {
+            rule = id.to_owned();
+            in_targets = false;
+        } else if line.starts_with("- 対象の位置") {
+            in_targets = true;
+        } else if in_targets && line.starts_with("- ") {
+            in_targets = false;
+        } else if let Some(location) = line
+            .strip_prefix("  - `")
+            .and_then(|rest| rest.strip_suffix('`'))
+            .filter(|_| in_targets)
+        {
+            pairs.push((rule.clone(), location.to_owned()));
+        }
+    }
+    pairs
+}
+
+/// 作成のあと、先に返った Concrete の判定の依頼にすべて verified で答え、インスタンスの判定の依頼（JSON と本文）を返す。
+fn instance_request(session: &mut Session) -> Vec<String> {
+    let created = texts(&create_plan(session));
+    let concrete_body = &created[2];
+    let hash = concrete_body
+        .split("contentHash `")
+        .nth(1)
+        .and_then(|rest| rest.split('`').next())
+        .unwrap()
+        .to_owned();
+    let answers: Vec<Value> = pairs_of(concrete_body)
+        .into_iter()
+        .map(|(rule, location)| json!({"rule": rule, "instanceLocation": location, "verdict": "verified", "reason": "試験の理由"}))
+        .collect();
+    session.call(
+        "judge",
+        json!({"path": "schemas/schedule.schema.json", "schemas": ["schemas"], "judgments": {"contentHash": hash, "judgments": answers}}),
+    );
+    let result = session.call(
+        "validate",
+        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "semantic": true}),
+    );
+    texts(&result)
+}
+
 #[test]
-fn ツールの一覧は_6_つで_名前は_コマンド名と同じ() {
+fn ツールの一覧は_8_つで_名前は_コマンド名と同じ() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let listed = session.request("tools/list", json!({}));
@@ -143,7 +217,9 @@ fn ツールの一覧は_6_つで_名前は_コマンド名と同じ() {
         .collect();
     assert_eq!(
         names,
-        ["create", "update", "validate", "search", "log", "render"]
+        [
+            "create", "describe", "update", "validate", "judge", "search", "log", "render"
+        ]
     );
 }
 
@@ -170,7 +246,7 @@ fn 各ツールの_inputschema_は_properties_を持つ_object_で_schema_を持
             )
         })
         .collect();
-    assert_eq!(shapes, vec![(true, true, true); 6]);
+    assert_eq!(shapes, vec![(true, true, true); 8]);
 }
 
 #[test]
@@ -250,8 +326,8 @@ fn 判定の依頼の_json_は_text_を持たない() {
 fn 本文の_text_は_実際の改行を持ち_見出しが行頭にある() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
-    let blocks = texts(&create_plan(&mut session));
-    let body = &blocks[2];
+    let blocks = instance_request(&mut session);
+    let body = &blocks[1];
     assert!(
         body.contains('\n')
             && !body.contains("\\n")
@@ -264,10 +340,10 @@ fn 本文の_text_は_実際の改行を持ち_見出しが行頭にある() {
 fn 本文の返し方は_ツールの呼び出しの形で_コマンド行を含まない() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
-    let blocks = texts(&create_plan(&mut session));
-    let body = &blocks[2];
+    let blocks = instance_request(&mut session);
+    let body = &blocks[1];
     assert!(
-        body.contains(r#"呼ぶツール: validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas"],"judgments": <response の形に従う JSON>}"#)
+        body.contains(r#"呼ぶツール: judge ／ 引数: {"path":"schedule.json","schemas":["schemas"],"judgments": <response の形に従う JSON>}"#)
             && !body.contains("semantic-agent-schema "),
         "{body}"
     );
@@ -474,5 +550,153 @@ fn version_を指定すると_名前と版の_json_を1行で出して_終了コ
             "name": "semantic-agent-schema-mcp",
             "version": env!("CARGO_PKG_VERSION")
         })
+    );
+}
+
+// ---- 生成の依頼（describe）と判定を受け取る（judge） ----
+
+fn describe_tool(session: &mut Session) -> Value {
+    session.call(
+        "describe",
+        json!({"path": "new.json", "schemas": ["schemas"], "schemaId": "urn:example:schedule:v1"}),
+    )
+}
+
+#[test]
+fn 生成の依頼のツールは_described_の_json_と本文の_text_を返す() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let result = describe_tool(&mut session);
+    let blocks = texts(&result);
+    assert_eq!(
+        (
+            parsed(&blocks[0])["event"].clone(),
+            parsed(&blocks[0]).get("text").is_none(),
+            blocks.len(),
+            result["isError"].clone()
+        ),
+        (json!("described"), true, 2, json!(false))
+    );
+}
+
+#[test]
+fn 生成の依頼の本文は_コマンド行の入口と返し方の前まで同じ() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let body = texts(&describe_tool(&mut session))[1].clone();
+    let cli = cli_events(
+        &repository,
+        &[
+            "describe",
+            "new.json",
+            "--schemas",
+            "schemas",
+            "--schema",
+            "urn:example:schedule:v1",
+        ],
+    );
+    assert_eq!(
+        before_how(&body),
+        before_how(cli[0]["text"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn 生成の依頼の返し方は_作成のツールの呼び出しの形() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let body = texts(&describe_tool(&mut session))[1].clone();
+    assert!(
+        body.contains(r#"呼ぶツール: create ／ 引数: {"path":"new.json","schemas":["schemas"],"json": <response の形に従う JSON ドキュメント>,"reason": <作成の理由>}"#)
+            && !body.contains("semantic-agent-schema "),
+        "{body}"
+    );
+}
+
+#[test]
+fn 生成の依頼のツールの引数が足りなければ_iserror_で_rejected() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let result = session.call(
+        "describe",
+        json!({"path": "new.json", "schemas": ["schemas"]}),
+    );
+    assert_eq!(
+        (
+            parsed(&texts(&result)[0])["code"].clone(),
+            result["isError"].clone()
+        ),
+        (json!("arguments_invalid"), json!(true))
+    );
+}
+
+#[test]
+fn 判定のツールは_judged_を返し_コマンド行の入口と同じ件数になる() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let response = judgments(&hash);
+    let result = session.call(
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": response}),
+    );
+    let first = parsed(&texts(&result)[0]);
+    let cli = cli_events(
+        &repository,
+        &[
+            "judge",
+            "schedule.json",
+            "--schemas",
+            "schemas",
+            "--judgments",
+            &response.to_string(),
+        ],
+    );
+    assert_eq!(
+        (first["event"].clone(), first["counts"].clone()),
+        (json!("judged"), cli[0]["counts"].clone())
+    );
+}
+
+#[test]
+fn 判定のツールの_next_も_ツールの呼び出しの形になる() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let result = session.call(
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": judgments(&hash)}),
+    );
+    assert_eq!(
+        parsed(&texts(&result)[0])["next"],
+        json!(r#"呼ぶツール: update ／ 引数: {"path":"schedule.json","schemas":["schemas"]}"#)
+    );
+}
+
+#[test]
+fn 判定のツールに_特定できない組があれば_iserror_で_rejected() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    let hash = parsed(&texts(&create_plan(&mut session))[0])["contentHash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let unknown = json!({"contentHash": hash, "judgments": [{"rule": "title-subject", "instanceLocation": "/none", "verdict": "verified", "reason": "理由"}]});
+    let result = session.call(
+        "judge",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "judgments": unknown}),
+    );
+    assert_eq!(
+        (
+            parsed(&texts(&result)[0])["code"].clone(),
+            result["isError"].clone()
+        ),
+        (json!("response_mismatch"), json!(true))
     );
 }

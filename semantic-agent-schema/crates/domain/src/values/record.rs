@@ -62,3 +62,11 @@ pub struct OperationRecord {
     /// 判定を受け取っていない変更点の組。検証でなければ空。
     pub unjudged: Vec<RulePair>,
 }
+
+/// 変更点を求める基準。直前の意味的な検証（judge）の操作と、その操作が残した内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedBaseline {
+    pub operation: OperationRecord,
+    /// 判定した時点の内容（記録の contents からハッシュで引いたもの）。
+    pub content: Vec<u8>,
+}

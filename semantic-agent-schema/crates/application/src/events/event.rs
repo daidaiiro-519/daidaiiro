@@ -122,6 +122,8 @@ impl Rejection {
 pub enum Event {
     /// 作成の prompt を返した。
     GenerationRequested(GenerationPrompt),
+    /// 生成の依頼を返した。中身は、AI が読む Markdown の文字列。
+    Described(String),
     /// 更新の依頼を返した。中身は、AI が読む Markdown の文字列。
     UpdateRequested(String),
     /// 文書を作った。
@@ -171,6 +173,7 @@ impl Event {
             Event::GenerationRequested(prompt) => {
                 json!({"event": "generation_requested", "prompt": prompt.to_json()})
             }
+            Event::Described(text) => json!({"event": "described", "text": text}),
             Event::UpdateRequested(text) => {
                 json!({"event": "update_requested", "text": text})
             }

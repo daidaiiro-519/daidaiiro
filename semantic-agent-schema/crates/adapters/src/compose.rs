@@ -13,8 +13,8 @@ use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
     Call, CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, RenderInput,
     SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
-    generation_requested, log, machine_violations, receive_matches, render, search_by_conditions,
-    search_requested, semantic_validate, update, update_requested, validate,
+    describe, generation_requested, log, machine_violations, receive_matches, render,
+    search_by_conditions, search_requested, semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     Document, ErrorCode, Failure, OperationId, Path, Reason, Violation, ids,
@@ -237,15 +237,16 @@ fn schemas_of(workspace: &Workspace, directories: &[Path]) -> Result<SchemaCheck
     SchemaCheck::from_directories(&refs)
 }
 
-/// 文書が従う具体スキーマ `schema_id` が、Abstract に従っているか確かめる。従っていなければ、
-/// 使う前に `schema_violation` で拒否する。具体スキーマのファイルは `--schemas` のディレクトリから探す。
-/// Abstract など公開された言葉のスキーマや、ディレクトリに無いスキーマは、確かめない。
-fn verify_concrete(
+/// 文書が従う具体スキーマ `schema_id` が、Abstract に従っているか確かめ、そのファイルの path を返す。
+/// 従っていなければ、使う前に `schema_violation` で拒否する（その Concrete に従う操作に共通の入口）。
+/// 具体スキーマのファイルは `--schemas` のディレクトリから、`$id` が `schema_id` のものを機械的に引く。
+/// Abstract など公開された言葉のスキーマや、ディレクトリに無いスキーマは、確かめず、引けなかったものとして `None` を返す。
+fn concrete_of(
     workspace: &Workspace,
     check: &SchemaCheck,
     directories: &[Path],
     schema_id: &str,
-) -> Result<(), Failure> {
+) -> Result<Option<Path>, Failure> {
     for directory in directories {
         let folder = join_under(&workspace.root, directory);
         let mut files: Vec<PathBuf> = fs::read_dir(&folder)
@@ -268,11 +269,11 @@ fn verify_concrete(
             let violations = check.check(ids::ABSTRACT, &Document::new(label.clone(), bytes))?;
             return match violations.first() {
                 Some(violation) => Err(Failure::schema_violation(label.as_str(), violation)),
-                None => Ok(()),
+                None => Ok(Some(label)),
             };
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// 文書の `$schema`。文書が無い ・ JSON でない ・ `$schema` が無いときは `None`。
@@ -289,17 +290,17 @@ fn schema_id_of_bytes(content: &[u8]) -> Option<String> {
         .flatten()
 }
 
-/// 文書が従う具体スキーマを、使う前に確かめる。
-fn verify_used(
+/// 文書が従う Concrete を、使う前に確かめ、そのファイルの path を返す。
+fn concrete_used(
     workspace: &Workspace,
     documents: &FsDocuments,
     check: &SchemaCheck,
     directories: &[Path],
     path: &Path,
-) -> Result<(), Failure> {
+) -> Result<Option<Path>, Failure> {
     match schema_id_in(documents, path)? {
-        Some(schema_id) => verify_concrete(workspace, check, directories, &schema_id),
-        None => Ok(()),
+        Some(schema_id) => concrete_of(workspace, check, directories, &schema_id),
+        None => Ok(None),
     }
 }
 
@@ -419,6 +420,73 @@ fn finish_events(violated: Result<bool, Stop>) -> Result<(), Stop> {
     }
 }
 
+/// `--schemas` を渡すコマンドで、検査の一式を取り出す。
+fn needed(check: Option<SchemaCheck>) -> Result<SchemaCheck, Failure> {
+    check.ok_or_else(|| {
+        Failure::new(
+            ErrorCode::ArgumentsInvalid,
+            "",
+            "--schemas が無い".to_owned(),
+            "--schemas に、Concrete を置いたディレクトリを指定する",
+        )
+    })
+}
+
+/// コマンドが渡す、Concrete を探すディレクトリ（`--schemas`）。渡さないコマンドは空。
+fn schema_directories(command: &Command) -> &[Path] {
+    match command {
+        Command::Create { schemas, .. }
+        | Command::SemanticCreate { schemas, .. }
+        | Command::Describe { schemas, .. }
+        | Command::Update { schemas, .. }
+        | Command::SemanticUpdate { schemas, .. }
+        | Command::Validate { schemas, .. }
+        | Command::Judge { schemas, .. }
+        | Command::SemanticValidate { schemas, .. }
+        | Command::Render { schemas, .. } => schemas,
+        _ => &[],
+    }
+}
+
+/// 作る文書の JSON。標準入力から読むことがあるので、Concrete を確かめる前に 1 度だけ読む。
+fn created_json<R: Read>(command: &Command, stdin: &mut R) -> Result<Option<String>, Failure> {
+    match command {
+        Command::Create { json, .. } => value_of(json, stdin, "--json").map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// コマンドが 1 つの文書（か 1 つの Concrete）に従うとき、その Concrete を使う前に確かめる。共通の入口で 1 か所に置く。
+/// Abstract に違反する Concrete は、その Concrete に従う操作（describe ・ create ・ update ・ validate ・ judge）の
+/// どれでも `schema_violation` で断る。従う文書が複数の検証 ・ 描画は、文書ごとに同じ確かめ（`concrete_used`）を行う。
+fn guarded_concrete(
+    workspace: &Workspace,
+    documents: &FsDocuments,
+    check: &SchemaCheck,
+    command: &Command,
+    created: Option<&str>,
+) -> Result<Option<Path>, Failure> {
+    let directories = schema_directories(command);
+    match command {
+        Command::Create { .. } => {
+            match created.and_then(|json| schema_id_of_bytes(json.as_bytes())) {
+                Some(schema_id) => concrete_of(workspace, check, directories, &schema_id),
+                None => Ok(None),
+            }
+        }
+        Command::SemanticCreate { schema_id, .. } | Command::Describe { schema_id, .. } => {
+            concrete_of(workspace, check, directories, schema_id)
+        }
+        Command::Update { path, .. }
+        | Command::SemanticUpdate { path, .. }
+        | Command::Judge { path, .. }
+        | Command::SemanticValidate { path, .. } => {
+            concrete_used(workspace, documents, check, directories, path)
+        }
+        _ => Ok(None),
+    }
+}
+
 fn execute<R: Read, W: Write>(
     command: &Command,
     surface: Surface,
@@ -433,19 +501,24 @@ fn execute<R: Read, W: Write>(
         paths => Some(Budget::system().reserve(memory_needed(&workspace, paths))?),
     };
     let documents = FsDocuments::new(workspace.root.clone());
+    let schemas = schema_directories(command);
+    let created = created_json(command, stdin)?;
+    // Concrete を確かめる共通の入口。--schemas を渡さないコマンド（search ・ log）は通らない。
+    let (check, concrete_path) = match schemas {
+        [] => (None, None),
+        directories => {
+            let check = schemas_of(&workspace, directories)?;
+            let concrete =
+                guarded_concrete(&workspace, &documents, &check, command, created.as_deref())?;
+            (Some(check), concrete)
+        }
+    };
+    let next = |surface: Surface| next_commands(surface, schemas);
     match command {
-        Command::Create {
-            path,
-            schemas,
-            json,
-            reason,
-        } => {
-            let check = schemas_of(&workspace, schemas)?;
+        Command::Create { path, reason, .. } => {
+            let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
-            let content = value_of(json, stdin, "--json")?;
-            if let Some(schema_id) = schema_id_of_bytes(content.as_bytes()) {
-                verify_concrete(&workspace, &check, schemas, &schema_id)?;
-            }
+            let content = created.unwrap_or_default();
             let mut records = open_records(&workspace)?;
             let events = create(
                 &FileWriteLock::new(workspace.lock_file.clone()),
@@ -459,32 +532,32 @@ fn execute<R: Read, W: Write>(
                     path: path.clone(),
                     content: normalized(&content).into_bytes(),
                     reason: Reason::new(reason.clone()),
-                    next_commands: next_commands(surface, schemas),
+                    concrete_path,
+                    next_commands: next(surface),
                 },
             )?;
             finish_events(emit(output, &events))
         }
         Command::SemanticCreate {
-            path,
-            schemas,
-            schema_id,
+            path, schema_id, ..
         } => {
-            let check = schemas_of(&workspace, schemas)?;
-            verify_concrete(&workspace, &check, schemas, schema_id)?;
-            let event =
-                generation_requested(&check, path, schema_id, &next_commands(surface, schemas))?;
+            let check = needed(check)?;
+            let event = generation_requested(&check, path, schema_id, &next(surface))?;
             finish_events(emit(output, &[event]))
         }
-        Command::Update {
-            path,
-            schemas,
-            patch,
+        Command::Describe {
+            path, schema_id, ..
         } => {
-            let check = schemas_of(&workspace, schemas)?;
+            let check = needed(check)?;
+            let texts = MarkdownTexts::new()?;
+            let event = describe(&check, &texts, path, schema_id, &next(surface))?;
+            finish_events(emit(output, &[event]))
+        }
+        Command::Update { path, patch, .. } => {
+            let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
             let text = value_of(patch, stdin, "--patch")?;
             check_argument(&check, "--patch", &text, ids::PATCH)?;
-            verify_used(&workspace, &documents, &check, schemas, path)?;
             let mut records = open_records(&workspace)?;
             let events = update(
                 &FileWriteLock::new(workspace.lock_file.clone()),
@@ -498,15 +571,15 @@ fn execute<R: Read, W: Write>(
                 UpdateInput {
                     path: path.clone(),
                     patch: text,
-                    next_commands: next_commands(surface, schemas),
+                    concrete_path,
+                    next_commands: next(surface),
                 },
             )?;
             finish_events(emit(output, &events))
         }
-        Command::SemanticUpdate { path, schemas } => {
-            let check = schemas_of(&workspace, schemas)?;
+        Command::SemanticUpdate { path, .. } => {
+            let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
-            verify_used(&workspace, &documents, &check, schemas, path)?;
             let violations = current_violations(&documents, &check, path)?;
             let records = open_records(&workspace)?;
             let event = update_requested(
@@ -517,17 +590,17 @@ fn execute<R: Read, W: Write>(
                 &texts,
                 path,
                 &violations,
-                &next_commands(surface, schemas),
+                &next(surface),
             )?;
             finish_events(emit(output, &[event]))
         }
         Command::Validate { paths, schemas } => {
-            let check = schemas_of(&workspace, schemas)?;
+            let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
             let mut records = open_records(&workspace)?;
             let mut violated = false;
             for path in paths {
-                verify_used(&workspace, &documents, &check, schemas, path)?;
+                let concrete_path = concrete_used(&workspace, &documents, &check, schemas, path)?;
                 let events = validate(
                     &documents,
                     &check,
@@ -537,7 +610,8 @@ fn execute<R: Read, W: Write>(
                     &SystemClock,
                     ValidateInput {
                         path: path.clone(),
-                        next_commands: next_commands(surface, schemas),
+                        concrete_path,
+                        next_commands: next(surface),
                     },
                 )?;
                 violated |= emit(output, &events)?;
@@ -545,15 +619,11 @@ fn execute<R: Read, W: Write>(
             finish_events(Ok(violated))
         }
         Command::Judge {
-            path,
-            schemas,
-            judgments,
-            ..
+            path, judgments, ..
         } => {
-            let check = schemas_of(&workspace, schemas)?;
+            let check = needed(check)?;
             let text = value_of(judgments, stdin, "--judgments")?;
             check_argument(&check, "--judgments", &text, ids::JUDGMENT_RESPONSE)?;
-            verify_used(&workspace, &documents, &check, schemas, path)?;
             let response = JudgmentResponse::parse(&text)?;
             let mut records = open_records(&workspace)?;
             let events = semantic_validate(
@@ -565,15 +635,14 @@ fn execute<R: Read, W: Write>(
                 SemanticValidateInput {
                     path: path.clone(),
                     response,
-                    next_commands: next_commands(surface, schemas),
+                    next_commands: next(surface),
                 },
             )?;
             finish_events(emit(output, &events))
         }
-        Command::SemanticValidate { path, schemas, .. } => {
-            let check = schemas_of(&workspace, schemas)?;
+        Command::SemanticValidate { path, .. } => {
+            let check = needed(check)?;
             let texts = MarkdownTexts::new()?;
-            verify_used(&workspace, &documents, &check, schemas, path)?;
             let mut records = open_records(&workspace)?;
             let events = validate(
                 &documents,
@@ -584,7 +653,8 @@ fn execute<R: Read, W: Write>(
                 &SystemClock,
                 ValidateInput {
                     path: path.clone(),
-                    next_commands: next_commands(surface, schemas),
+                    concrete_path,
+                    next_commands: next(surface),
                 },
             )?;
             // 判定の prompt を依頼するコマンドなので、判定を求める組があれば prompt だけを返す。
@@ -652,9 +722,9 @@ fn execute<R: Read, W: Write>(
             design_system,
             out,
         } => {
-            let check = schemas_of(&workspace, schemas)?;
+            let check = needed(check)?;
             for path in paths {
-                verify_used(&workspace, &documents, &check, schemas, path)?;
+                concrete_used(&workspace, &documents, &check, schemas, path)?;
             }
             let rendered = render(
                 &mut documents.clone(),

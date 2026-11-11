@@ -1,0 +1,28 @@
+{
+  "title": "Git のリポジトリの外では、working tree が決まらないので、生成の依頼で rejected を返す",
+  "git": false,
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:memo:v1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "not_in_git"
+        }
+      ]
+    }
+  ]
+}

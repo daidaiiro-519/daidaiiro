@@ -1,0 +1,49 @@
+{
+  "title": "生成の依頼：作る文書の Concrete から、先頭に文書の目的（ルートの x-prompt の meaning）を置き、位置ごとの x-prompt を 1 回ずつ並べた生成の依頼を described で返す。文書の形は x-prompt を除いた JSON Schema。作成の呼び出しを返し方に書く。文書も記録も変えない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:memo:v1"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "described",
+          "/text": {
+            "$prefix": "# 生成の依頼（generation request）\n\n作る文書は `memo.json`、従う Concrete は `urn:example:memo:v1` である。",
+            "$contains": [
+              "## この文書の目的\n\n- `会議のメモ1件`\n",
+              "### 1. `#`\n",
+              "### 2. `#/properties/status`\n",
+              "### 3. `#/properties/title`\n\n- title: `題名`\n- この欄の意味（meaning）: `メモの題名`\n",
+              "#### rule: `title-short`\n\n- rule: `20 文字以内で書く`\n- 理由（why）: `一覧で読める長さにする`\n- 満たす例（good）:\n  - `\"定例会議\"`\n- 違反する例（bad）:\n  - `\"定例会議の議事録を月曜の朝にまとめて全員へ共有する\"`\n",
+              "## 文書の形\n",
+              "## 返し方\n",
+              "```sh\nsemantic-agent-schema create memo.json --schemas schemas --json '<response の形に従う JSON ドキュメント>' --reason '<作成の理由>'\n```"
+            ]
+          }
+        }
+      ],
+      "files": {
+        "memo.json": null
+      }
+    },
+    {
+      "args": [
+        "log"
+      ],
+      "exit": 0,
+      "events": []
+    }
+  ]
+}

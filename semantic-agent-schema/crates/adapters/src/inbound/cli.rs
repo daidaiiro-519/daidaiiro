@@ -42,6 +42,11 @@ pub enum Command {
         schemas: Vec<Path>,
         schema_id: String,
     },
+    Describe {
+        path: Path,
+        schemas: Vec<Path>,
+        schema_id: String,
+    },
     Update {
         path: Path,
         schemas: Vec<Path>,
@@ -131,7 +136,9 @@ const FLAGS: [(&str, &str, Kind); 13] = [
 ];
 
 const PROGRAM: &str = "semantic-agent-schema";
-const COMMANDS: [&str; 6] = ["create", "update", "validate", "search", "render", "log"];
+const COMMANDS: [&str; 8] = [
+    "create", "describe", "update", "validate", "judge", "search", "render", "log",
+];
 
 fn invalid(location: &str, message: String) -> Failure {
     let failure = Failure::new(
@@ -433,6 +440,16 @@ fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
         (true, "validate") => Command::SemanticValidate {
             path: first_path(args)?,
             schemas,
+        },
+        (false, "describe") => Command::Describe {
+            path: first_path(args)?,
+            schemas,
+            schema_id: text(args, "schema"),
+        },
+        (false, "judge") => Command::Judge {
+            path: first_path(args)?,
+            schemas,
+            judgments: ValueSource::of(&text(args, "judgments")),
         },
         (false, "validate") if has("judgments") => Command::Judge {
             path: first_path(args)?,

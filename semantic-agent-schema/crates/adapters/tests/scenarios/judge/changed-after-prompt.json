@@ -11,6 +11,19 @@
       "end": "2026-03-01"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -44,7 +57,7 @@
         }
       },
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",

@@ -171,7 +171,7 @@ impl Call {
         };
         if !self.paths.is_empty() {
             // 1 つの文書を受けるツールは `path`、複数を受けるツールは `paths` で受ける。
-            let single = matches!(self.command, "create" | "update");
+            let single = matches!(self.command, "create" | "update" | "describe" | "judge");
             match (single, self.paths.as_slice()) {
                 (true, [path]) => members.push(format!("\"path\":{}", path.mcp())),
                 _ => members.push(format!("\"paths\":{}", list(&self.paths))),
@@ -293,7 +293,7 @@ impl NextCommands {
     /// 判定の response を渡す呼び出し。
     pub(crate) fn judge(&self, path: &str) -> String {
         self.call(
-            Call::new("validate")
+            Call::new("judge")
                 .paths([Arg::literal(path)])
                 .schemas(self.schemas())
                 .flag("judgments", Arg::quoted_hole("<response の形に従う JSON>")),
@@ -313,18 +313,18 @@ mod tests {
     }
 
     #[test]
-    fn コマンド行の入口では_判定の返し方は従来のコマンド行() {
+    fn コマンド行の入口では_判定の返し方は_judge_のコマンド行() {
         assert_eq!(
             next(Surface::Cli).judge("schedule.json"),
-            "semantic-agent-schema validate schedule.json --schemas schemas --schemas more --judgments '<response の形に従う JSON>'"
+            "semantic-agent-schema judge schedule.json --schemas schemas --schemas more --judgments '<response の形に従う JSON>'"
         );
     }
 
     #[test]
-    fn mcp_の入口では_判定の返し方はツール名と引数() {
+    fn mcp_の入口では_判定の返し方は_judge_のツール名と_path_を持つ引数() {
         assert_eq!(
             next(Surface::Mcp).judge("schedule.json"),
-            r#"呼ぶツール: validate ／ 引数: {"paths":["schedule.json"],"schemas":["schemas","more"],"judgments": <response の形に従う JSON>}"#
+            r#"呼ぶツール: judge ／ 引数: {"path":"schedule.json","schemas":["schemas","more"],"judgments": <response の形に従う JSON>}"#
         );
     }
 

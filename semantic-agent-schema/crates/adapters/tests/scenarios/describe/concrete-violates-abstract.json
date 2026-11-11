@@ -1,0 +1,55 @@
+{
+  "title": "Concrete が Abstract に違反していれば、生成の依頼も返さず、Concrete のファイルの path を持つ schema_violation の rejected を返す（その Concrete に従う操作に共通）",
+  "files": {
+    "schemas/a.json": {
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
+      "$id": "urn:example:a:v1",
+      "required": [
+        "$schema"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "x-prompt": {
+        "meaning": "テスト用の項目",
+        "rules": []
+      },
+      "properties": {
+        "$schema": {
+          "const": "urn:example:a:v1"
+        },
+        "name": {
+          "type": "string",
+          "x-view": "name",
+          "x-prompt": {
+            "meaning": "名前",
+            "rules": []
+          }
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "describe",
+        "b.json",
+        "--schemas",
+        "schemas",
+        "--schema",
+        "urn:example:a:v1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/properties/name/x-view",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:dialect:v2#/properties/x-view",
+          "/instruction": {
+            "$prefix": "schemas/a.json の \"/properties/name/x-view\" を"
+          }
+        }
+      ]
+    }
+  ]
+}

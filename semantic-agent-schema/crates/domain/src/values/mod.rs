@@ -11,5 +11,6 @@ pub mod prompt_pair;
 pub mod reason;
 pub mod record;
 pub mod related_field;
+pub mod request_material;
 pub mod rule;
 pub mod schema_definition;

@@ -75,6 +75,15 @@ impl Command {
                 .paths(one(path))
                 .schemas([Arg::hole(SCHEMAS_PLACEHOLDER)])
                 .flag("schema", Arg::literal(schema_id)),
+            (
+                Self::Describe {
+                    path, schema_id, ..
+                },
+                ErrorCode::SchemaNotFound,
+            ) => Call::new("describe")
+                .paths(one(path))
+                .schemas([Arg::hole(SCHEMAS_PLACEHOLDER)])
+                .flag("schema", Arg::literal(schema_id)),
             (_, ErrorCode::SchemaNotFound) => self.line(None, Some(SCHEMAS_PLACEHOLDER)),
             (Self::Update { path, schemas, .. }, ErrorCode::SchemaViolation) => Call::new("update")
                 .paths(one(path))
@@ -95,16 +104,14 @@ impl Command {
                     .schemas(args(schemas))
                     .flag("patch", quoted("<直した JSON Patch>"))
             }
-            (Self::Judge { path, schemas, .. }, ErrorCode::SchemaViolation) => {
-                Call::new("validate")
-                    .paths(one(path))
-                    .schemas(args(schemas))
-                    .flag("judgments", quoted("<違反を直した judgments>"))
-            }
+            (Self::Judge { path, schemas, .. }, ErrorCode::SchemaViolation) => Call::new("judge")
+                .paths(one(path))
+                .schemas(args(schemas))
+                .flag("judgments", quoted("<違反を直した judgments>")),
             (Self::Judge { path, schemas, .. }, ErrorCode::InvalidJson)
                 if failure.path().is_empty() =>
             {
-                Call::new("validate")
+                Call::new("judge")
                     .paths(one(path))
                     .schemas(args(schemas))
                     .flag("judgments", quoted("<直した judgments>"))
@@ -181,9 +188,17 @@ impl Command {
             Self::Validate { paths: ps, schemas } => Call::new("validate")
                 .paths(path_args(ps))
                 .schemas(schema_args(schemas)),
+            Self::Describe {
+                path: p,
+                schemas,
+                schema_id,
+            } => Call::new("describe")
+                .paths(path_args(std::slice::from_ref(p)))
+                .schemas(schema_args(schemas))
+                .flag("schema", Arg::literal(schema_id)),
             Self::Judge {
                 path: p, schemas, ..
-            } => Call::new("validate")
+            } => Call::new("judge")
                 .paths(path_args(std::slice::from_ref(p)))
                 .schemas(schema_args(schemas))
                 .flag("judgments", quoted("<response の形に従う JSON>")),

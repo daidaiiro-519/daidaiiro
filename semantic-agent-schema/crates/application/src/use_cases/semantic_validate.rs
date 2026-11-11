@@ -2,7 +2,7 @@
 
 use semantic_agent_schema_domain::{
     ContentHash, Document, ErrorCode, Failure, JudgedBy, Operation, OperationKind, Path, Pointer,
-    ReceivedJudgment, Verdict, receive_judgments,
+    ReceivedJudgment, RulePair, Verdict, receive_judgments,
 };
 use serde_json::Value;
 
@@ -88,9 +88,11 @@ pub struct SemanticValidateInput {
 ///
 /// 事前：検証か更新が実行済みで、判定を求める組が返されている。
 /// 成功：受け取った判定が、判定の対象つきで保存され、検証（集約）に判定への参照が追記される。
+/// 受け付ける組は、いまの評価で特定できる組（rule と instance location）で、判定済みの組でもよい。判定済みの組は、
+/// 判定し直しを追記し、後のものを使う。判定した時点の内容は、次の変更点の基準になる。
 /// 網羅の状況は judged で返る。件数は、記録の判定と受け取った判定から、その場で導く。
-/// 失敗：求めた組（いまの評価から作った、判定が無い組）と過不足なく一致しない判定は保存されない
-/// （`response_mismatch`）。response のハッシュが文書のいまのハッシュと違えば `hash_mismatch`。
+/// 失敗：いまの評価で特定できない組を含む response は保存されない（`response_mismatch`）。
+/// response のハッシュが文書のいまのハッシュと違えば `hash_mismatch`。
 pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: Clock>(
     documents: &D,
     validator: &V,
@@ -106,11 +108,11 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
     let document = Document::new(input.path.clone(), content);
     let violations = machine_violations(validator, &schema_id, &document)?;
     let Assessment {
-        unjudged,
         entries,
         mut found,
         concrete,
         concrete_hash,
+        requested,
         ..
     } = assess(validator, schemas, &*records, &document, &schema_id)?;
     let accepted = match concrete {
@@ -118,7 +120,10 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
             &concrete,
             &document,
             &input.response.content_hash,
-            unjudged,
+            entries
+                .iter()
+                .map(|(pair, _)| pair.clone())
+                .collect::<Vec<RulePair>>(),
             &input.response.judgments,
             JudgedBy::Ai,
         )?,
@@ -144,6 +149,7 @@ pub fn semantic_validate<D: Documents, V: Validator, S: Schemas, R: Records, C: 
         violations.clone(),
         &referenced,
         &entries,
+        &requested,
     )?;
     // 判定の行になるのは、今回新しく受け取った判定だけ。
     records.append_operation(&operation, &received, &document, clock.now())?;

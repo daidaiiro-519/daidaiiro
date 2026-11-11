@@ -13,6 +13,19 @@
       ]
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/order.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "order.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -25,7 +38,7 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 1,
+          "/id": 2,
           "/path": "order.json",
           "/schemaId": "urn:example:order:v1",
           "/contentHash": {
@@ -59,7 +72,7 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 2,
+          "/id": 3,
           "/path": "order.json"
         },
         {

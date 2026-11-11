@@ -11,10 +11,23 @@
       "end": "2026-03-01"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -28,7 +41,7 @@
           "/code": "schema_violation",
           "/instanceLocation": "/judgments/0/verdict",
           "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum",
-          "/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<違反を直した judgments>'",
+          "/next": "semantic-agent-schema judge plan.json --schemas schemas --judgments '<違反を直した judgments>'",
           "/instruction": {
             "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum に合うように直す"
           }
@@ -37,7 +50,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -51,7 +64,7 @@
           "/code": "schema_violation",
           "/instanceLocation": "/judgments/0/verdict",
           "/absoluteKeywordLocation": "urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum",
-          "/next": "semantic-agent-schema validate plan.json --schemas schemas --judgments '<違反を直した judgments>'",
+          "/next": "semantic-agent-schema judge plan.json --schemas schemas --judgments '<違反を直した judgments>'",
           "/instruction": {
             "$prefix": "渡した --judgments の JSON の \"/judgments/0/verdict\" を urn:semantic-agent-schema:judgment-response:v2#/properties/judgments/items/properties/verdict/enum に合うように直す"
           }
@@ -60,7 +73,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -78,7 +91,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",

@@ -10,9 +10,10 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
-    Change, ChangeOp, ContentHash, Document, ErrorCode, Failure, IDENTITY_VERSION, JudgedBy,
-    Judgment, JudgmentId, JudgmentTarget, Operation, OperationId, OperationKind, OperationRecord,
-    Path, Pointer, Reason, RulePair, Timestamp, UnconfirmedIntent, Verdict, Violation, WriteIntent,
+    Change, ChangeOp, ContentHash, Document, ErrorCode, Failure, IDENTITY_VERSION, JudgedBaseline,
+    JudgedBy, Judgment, JudgmentId, JudgmentTarget, Operation, OperationId, OperationKind,
+    OperationRecord, Path, Pointer, Reason, RulePair, Timestamp, UnconfirmedIntent, Verdict,
+    Violation, WriteIntent,
 };
 
 /// ロックで待つ時間の既定。
@@ -783,6 +784,34 @@ impl Records for RecordStore {
             .optional()
             .map_err(|error| failure(&error, doing))?;
         id.map(|id| self.find_operation(&id_from(&id)?)).transpose()
+    }
+
+    fn last_judged(&self, path: &Path) -> Result<Option<JudgedBaseline>, Failure> {
+        let doing = "直前の意味的な検証を読む";
+        let id: Option<String> = self
+            .connection
+            .query_row(schema::LAST_JUDGED, params![path.as_str()], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(|error| failure(&error, doing))?;
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let operation = self.find_operation(&id_from(&id)?)?;
+        let content: Option<Vec<u8>> = self
+            .connection
+            .query_row(
+                schema::CONTENT_OF,
+                params![operation.document_hash.to_digest()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| failure(&error, doing))?;
+        Ok(Some(JudgedBaseline {
+            operation,
+            content: content.unwrap_or_default(),
+        }))
     }
 
     fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure> {

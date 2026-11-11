@@ -1,0 +1,65 @@
+{
+  "title": "Concrete が Abstract に違反していれば、判定を受け取らず、Concrete のファイルの path を持つ schema_violation の rejected を返し、操作の記録に追記しない",
+  "files": {
+    "schemas/a.json": {
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
+      "$id": "urn:example:a:v1",
+      "required": [
+        "$schema"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "x-prompt": {
+        "meaning": "テスト用の項目",
+        "rules": []
+      },
+      "properties": {
+        "$schema": {
+          "const": "urn:example:a:v1"
+        },
+        "name": {
+          "type": "string",
+          "x-view": "name",
+          "x-prompt": {
+            "meaning": "名前",
+            "rules": []
+          }
+        }
+      }
+    },
+    "b.json": {
+      "$schema": "urn:example:a:v1"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "judge",
+        "b.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 b.json}\", \"judgments\": []}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/properties/name/x-view",
+          "/absoluteKeywordLocation": "urn:semantic-agent-schema:dialect:v2#/properties/x-view",
+          "/instruction": {
+            "$prefix": "schemas/a.json の \"/properties/name/x-view\" を"
+          }
+        }
+      ]
+    },
+    {
+      "args": [
+        "log"
+      ],
+      "exit": 0,
+      "events": []
+    }
+  ]
+}

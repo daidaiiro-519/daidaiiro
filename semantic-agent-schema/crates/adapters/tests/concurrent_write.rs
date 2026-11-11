@@ -102,6 +102,7 @@ fn child_update() {
         UpdateInput {
             path: memo_path(),
             patch,
+            concrete_path: None,
             next_commands: next_commands(),
         },
     );
@@ -194,6 +195,7 @@ fn create_memo(dir: &TestDir) {
             path: memo_path(),
             content: CONTENT.as_bytes().to_vec(),
             reason: Reason::new("メモを作る"),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )

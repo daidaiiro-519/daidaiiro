@@ -1,10 +1,23 @@
 {
-  "title": "作成したあと、判定の prompt を依頼し、prompt に従って作った judgments を渡すと、judgment を記録して judged を返し、次の検証は judgment を引き継ぐ。判定する組が無ければ、判定の prompt でなく validated を返す",
+  "title": "作成したあと、判定の prompt を依頼し、prompt に従って作った judgments を渡すと、judgment を記録して judged を返し、次の検証は judgment を引き継ぐ。判定する組が無ければ、判定の prompt でなく validated を返す。依頼の text は、文書の目的 ・ 位置ごとのいまの値 ・ 関連する欄のいまの値 ・ 変更の理由（作成の理由）を持つ。文書を開かなくてよいと書く",
   "files": {
     "schemas/plan.json": {
       "$fixture": "plan.schema.json"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/plan.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "plan.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -54,19 +67,20 @@
           "/text": {
             "$prefix": "# 判定の依頼（judgment request）\n\n",
             "$contains": [
+              "## この文書の目的\n\n- `部署の定例で合意した今期の計画。部署の全員が、一覧で題名を見て選ぶ`\n",
               "判定する組（rule と位置の組）は 2 件ある。",
-              "## `end-after-start`\n\n- rule: `終わりの日は始まりの日より後にする`\n- 理由（why）: `期間として読めるようにする`\n- この欄の意味（meaning）: `計画を終える日`\n- 対象の位置（1 件）:\n  - `/end`\n- 関連する欄（related_fields。この欄の値も読む）:\n  - `/start`\n- 満たす例（good）:\n  - `\"2026-03-01\"`\n    - related: `/start` = `\"2026-02-01\"`\n- 違反する例（bad）:\n  - `\"2026-01-01\"`\n    - related: `/start` = `\"2026-02-01\"`\n",
-              "## `title-what`\n",
-              "- 対象の位置（1 件）:\n  - `/title`\n",
+              "## `end-after-start`\n\n- rule: `終わりの日は始まりの日より後にする`\n- 理由（why）: `期間として読めるようにする`\n- この欄の意味（meaning）: `計画を終える日`\n- 対象の位置（1 件）:\n  - `/end`\n    - いまの値: `\"2026-03-01\"`\n    - 関連する欄 `/start` のいまの値: `\"2026-02-01\"`\n    - 変更の理由: `計画を作る`\n- 関連する欄（related_fields。この欄の値も読む）:\n  - `/start`\n- 満たす例（good）:\n  - `\"2026-03-01\"`\n    - related: `/start` = `\"2026-02-01\"`\n- 違反する例（bad）:\n  - `\"2026-01-01\"`\n    - related: `/start` = `\"2026-02-01\"`\n",
+              "- 対象の位置（1 件）:\n  - `/title`\n    - いまの値: `\"春の計画\"`\n    - 変更の理由: `計画を作る`\n",
               "## 返し方\n",
               "を、一字も変えずに response の `contentHash` へ写す。",
               "`judgments` へ judgment を 1 つ持たせる（2 件）。",
               "      \"rule\": \"end-after-start\",\n      \"instanceLocation\": \"/end\",\n      \"verdict\": \"verified\",",
-              "```sh\nsemantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'\n```",
+              "```sh\nsemantic-agent-schema judge plan.json --schemas schemas --judgments '<response の形に従う JSON>'\n```",
               {
                 "$sha256": "plan.json"
               },
-              "semantic-agent-schema validate plan.json --schemas schemas --judgments '<response の形に従う JSON>'"
+              "semantic-agent-schema judge plan.json --schemas schemas --judgments '<response の形に従う JSON>'",
+              "判定に要る値は添えたので、文書を開かなくてよい。"
             ]
           }
         }
@@ -74,7 +88,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "plan.json",
         "--schemas",
         "schemas",
@@ -85,7 +99,7 @@
       "events": [
         {
           "/event": "judged",
-          "/id": 3,
+          "/id": 4,
           "/counts": {
             "verified": 2,
             "violated": 0,
@@ -112,7 +126,7 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 4,
+          "/id": 5,
           "/counts/verified": 2,
           "/counts/not-judged": 0
         }
@@ -130,7 +144,7 @@
       "events": [
         {
           "/event": "validated",
-          "/id": 5,
+          "/id": 6,
           "/counts/verified": 2,
           "/counts/not-judged": 0
         }

@@ -5,6 +5,19 @@
       "$fixture": "schedule.schema.json"
     }
   },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/schedule.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "schedule.concrete-judgments.json"
+    }
+  ],
   "steps": [
     {
       "args": [
@@ -30,7 +43,7 @@
     },
     {
       "args": [
-        "validate",
+        "judge",
         "s.json",
         "--schemas",
         "schemas",
@@ -88,7 +101,7 @@
           "/event": "judgment_requested",
           "/text": {
             "$contains": [
-              "semantic-agent-schema validate s.json --schemas schemas --judgments '<response の形に従う JSON>'"
+              "semantic-agent-schema judge s.json --schemas schemas --judgments '<response の形に従う JSON>'"
             ]
           }
         }

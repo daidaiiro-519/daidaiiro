@@ -93,6 +93,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
             path: path("memo.json"),
             content: MEMO.as_bytes().to_vec(),
             reason: Reason::new("メモを作る"),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -110,6 +111,7 @@ fn 更新の結果が_スキーマに違反すると_シナリオの_rejected_�
             path: path("memo.json"),
             patch: r#"[{"op": "replace", "path": "/title", "value": "", "reason": "空にする"}]"#
                 .to_owned(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -153,6 +155,7 @@ fn 更新する文書が無いと_シナリオの_rejected_と同じ_code_と_ne
         UpdateInput {
             path: path("missing.json"),
             patch: r#"[{"op": "replace", "path": "/title", "value": "週次会議", "reason": "週次になった"}]"#.to_owned(),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
@@ -178,6 +181,7 @@ fn 必須の項目が無いと_根の位置と_required_のキーワードの位
             path: path("memo.json"),
             content: b"{\"$schema\": \"urn:example:memo:v1\"}".to_vec(),
             reason: Reason::new("メモを作る"),
+            concrete_path: None,
             next_commands: next_commands(),
         },
     )
