@@ -20,4 +20,5 @@ metadata:
 - 段7 適用済み（91a9a6e9。承認のページ Artifact KQLGis5LhpJ7JgmQdKR6mo）：集約は「ドキュメント」と「操作」（「検証」から改名）。change は op ごとに出し理由を付ける。判定の無い組は組の並び。記録の表は contents。
 - 段8 適用済み（18165ba1。Artifact LdG8MJrnLrkYsh2bUS5wD1）。実装計画とテストの計画は承認済み（Artifact 2REiKFwKg1aw6Xve4Depto、9ステップ。qa-advisor の回答は scratchpad の test-plan-answer.json）。AI の試走の合格は「3回 × 2つの AI ツールで、どの回も violated ・ not-judged が0、人の介入0」。
 - 2026-11-11 現在地：ステップ1〜8 をコミット済み（f4b4c1d1 ・ eb0bf5e1 ・ e9dbc24e ・ eac9bb97 ・ 2a4ac903 ・ 8971f53f ・ 95050640）。コマンドは9つ、試験 748 件、シナリオ 119 件。improve は依頼があったときに打つ（302417fb で抽象モデリングも直した）。Concrete の review は製品の JSON の表示で描く。
-- 次：ステップ9（仕上げ）。AI の試走（Claude Code と Codex で3回ずつ。道具は scratchpad/trial/）を実行中。そのあと docs/rust の README と、配布（release.sh は外に出るので利用者に聞いてから）。LT の14枚目の差し替えも残っている。
+- 2026-11-11 ステップ9 の途中：AI の試走を済ませた（Claude Code 3/3、Codex は既定のサンドボックスでシェルから .git に書けず 0/3）。記録の置き場所は .git の下のまま、AI の入口を MCP のツールにした（d7fad874。--help の instruction、書けないときの instruction、render の CLI と MCP の突き合わせ試験。試験 751 件）。MCP を登録した Codex は中立の依頼で 3/3。承認のページ Artifact WSK3VCFNVoJgBcBmV8zFVE。DESIGN-MODELING.md の「8 保存」に入口の行を足した（未コミット）。
+- 次：docs/rust の domain-model.html と structure.html を、いまの形に直している（Sonnet の Agent 2つ）。そのあと確認のページ → コミット。配布リポジトリ（agents-skills）の README に「AI は MCP のツールを使う」を書く件と release.sh は、外に出るので利用者に聞いてから。
