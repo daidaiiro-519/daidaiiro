@@ -429,7 +429,7 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <div class="uc"><h3>UC9 x-prompt を改善する <span class="k core">中核</span></h3><dl>
 <dt>目的</dt><dd>つまずいた判定と理由から、Concrete の <code>x-prompt</code> を直す</dd>
 <dt>利害関係者</dt><dd>Concrete を書く人：判定でつまずいた rule ・ good ・ bad が直る ／ 従う文書を持つ人：直した Concrete で判定し直される理由が分かる ／ レビューする人：Concrete の変更を、理由つきで読んで採るかを決められる</dd>
-<dt>トリガー</dt><dd>使う側が決めた区切り（作業の区切り ・ 週に一度 など）。judged が improve を案内したときも</dd>
+<dt>トリガー</dt><dd>improve の依頼があったとき（使う側が決めた区切り：作業の区切り ・ 週に一度 など）。unverified が出るたびには打たない</dd>
 <dt>事前条件</dt><dd>なし（集めるものが無いときは何も返さずに終わる）</dd>
 <dt>成功時保証</dt><dd>Concrete の変更が、op ごとの理由と一緒に操作の記録に残る。直した x-prompt は Abstract の判定で verified である。従う文書の判定は新しい Concrete でやり直しの対象になり、なぜやり直すか（操作の番号）が返る</dd>
 <dt>最低保証</dt><dd>improve は、ファイルも操作の記録も変えない。集めた判定は消さない。Concrete の変更を採るかどうかは基盤が決めない（人が Git で決める）</dd>
@@ -515,7 +515,7 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <tr><td>操作 V1</td><td>1つの JSON ドキュメントの、1つの内容について持つ。ID は操作ごとに付け、作った後は変えない</td><td>操作の記録の単位 <span class="tr">本質 E5 ・ <code>aggregate</code></span></td></tr>
 <tr><td>操作 V2</td><td>response のハッシュは、いまの内容のハッシュと同じ。response の組は、基盤が特定できる組（rule と instance location）であれば、判定済みでも受け付ける</td><td>いまの内容と操作の記録から決まる <span class="tr">本質 W1 ・ E6</span></td></tr>
 <tr><td>操作 V3</td><td>満たしたとするのは verified の judgment だけ。unverified ・ not-judged は数えない。AI の判定を受け取っていない検証は、変更点に当たる rule と instance location の組を、組の並びとして持つ（judgment にはしない。judgment は理由を必ず持つ）</td><td>judgment の集まりを数える <span class="tr">本質 W1</span></td></tr>
-<tr><td>操作 V4</td><td>unverified の judgment がある検証も、止めずに記録する。次の作業として improve を案内する</td><td>判定の結果で次の操作を決める <span class="tr">本質 W1 ・ W5</span></td></tr>
+<tr><td>操作 V4</td><td>unverified の judgment がある検証も、止めずに記録する。instruction で「x-prompt の改善は、依頼があったときに improve で集める」と知らせ、次に打つコマンドに improve を入れない</td><td>判定の結果で次の操作を決める <span class="tr">本質 W1 ・ W5</span></td></tr>
 <tr><td>操作 V5</td><td>judgment は、判定の理由を必ず持つ（空にしない）。判定の理由が無い response は記録しない</td><td>判定の理由が空かを見る。値が空でないことは JSON Schema で書けるが、判定した値との結び付きは書けない <span class="tr">本質 W1</span></td></tr>
 </table></div>
 <h3>判定の組の状態</h3>
