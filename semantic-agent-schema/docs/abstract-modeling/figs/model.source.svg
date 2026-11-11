@@ -1,20 +1,20 @@
-<svg viewBox="0 0 420 490" role="img" aria-label="中核「作成と検証」のドメインモデル。集約：JSON ドキュメント ・ path で識別する ・ 読んだときのハッシュで書く ・ path は working tree の中 ・ 書くたびに change を出す ・ UC1 作成 ・ UC2 更新 ・  ・ 集約：検証 ・ 1つの内容に1つ ・ response は prompt と同じ組 ・ unverified は数えない ・ 内容と judgment を持つ ・ UC3 検証 ・ UC4 意味的な検証 ・ 使う ・ 使う ・ 機械的な検証 ・ バリデーター ・ 変更点を求める ・ 検索の比較 ・ レンダラー ・ JSON Schema で書けない分 ・ 意味的な検証 ・ サブスキーマを引く ・ prompt を作る ・ 判定と生成は AI が行う ・ response は機械的に検証 ・ 値オブジェクト ・ path ・ ハッシュ ・ JSON Pointer ・ Concrete ・ rule ・ judgment ・ prompt ・ change ・ ドメインサービスはポートを呼ばない。1回の操作で書く集約は1つ">
+<svg viewBox="0 0 420 490" role="img" aria-label="中核「作成と検証」のドメインモデル。集約：JSON ドキュメント ・ path で識別する ・ 読んだときのハッシュで書く ・ path は working tree の中 ・ 書くたびに change を出す ・ UC1 作成 ・ UC2 更新 ・  ・ 集約：操作 ・ 1つの内容に1つ ・ response は prompt と同じ組 ・ unverified は数えない ・ 内容と judgment を持つ ・ UC3 検証 ・ UC4 意味的な検証 ・ 使う ・ 使う ・ 機械的な検証 ・ バリデーター ・ 変更点を求める ・ 検索の比較 ・ レンダラー ・ JSON Schema で書けない分 ・ 意味的な検証 ・ サブスキーマを引く ・ prompt を作る ・ 判定と生成は AI が行う ・ response は機械的に検証 ・ 値オブジェクト ・ path ・ ハッシュ ・ JSON Pointer ・ Concrete ・ rule ・ judgment ・ prompt ・ change ・ ドメインサービスはポートを呼ばない。1回のトランザクションで変える集約は1つ">
 <text class="title" x="10" y="22">中核「作成と検証」のドメインモデル</text>
 <rect class="box focus" x="10" y="36" width="196" height="150"/>
 <text class="title focus" x="22" y="56">集約：JSON ドキュメント</text>
 <text class="label small" x="22" y="80">path で識別する</text>
 <text class="label small" x="22" y="100">読んだときのハッシュで書く</text>
 <text class="label small" x="22" y="120">path は working tree の中</text>
-<text class="label small" x="22" y="140">書くたびに change を出す</text>
+<text class="label small" x="22" y="140">op ごとに change を出す</text>
 <text class="note small" x="22" y="164">UC1 作成 ・ UC2 更新</text>
 <rect class="box focus" x="214" y="36" width="196" height="150"/>
-<text class="title focus" x="226" y="56">集約：検証</text>
-<text class="label small" x="226" y="80">1つの内容に1つ</text>
-<text class="label small" x="226" y="100">response は prompt と同じ組</text>
+<text class="title focus" x="226" y="56">集約：操作</text>
+<text class="label small" x="226" y="80">操作ごとに1件、追記だけ</text>
+<text class="label small" x="226" y="100">特定できる組の判定を参照</text>
 <text class="label small" x="226" y="120">unverified は数えない</text>
-<text class="label small" x="226" y="140">内容と judgment を持つ</text>
-<text class="note small" x="226" y="164">UC3 検証</text>
-<text class="note small" x="226" y="178">UC4 意味的な検証</text>
+<text class="label small" x="226" y="140">判定の無い組の並びを持つ</text>
+<text class="note small" x="226" y="164">UC1 〜 UC4 の記録</text>
+<text class="note small" x="226" y="178">確定の無い意図を知らせる</text>
 <path class="flow" d="M108,216 V188" fill="none"/>
 <path class="flow" d="M312,216 V188" fill="none"/>
 <text class="note small" x="116" y="206">使う</text>
@@ -23,7 +23,7 @@
 <text class="title" x="22" y="238">機械的な検証</text>
 <text class="label small" x="22" y="262">バリデーター</text>
 <text class="label small" x="22" y="282">変更点を求める</text>
-<text class="label small" x="22" y="302">検索の比較</text>
+<text class="label small" x="22" y="302">直した違反を結ぶ</text>
 <text class="label small" x="22" y="322">レンダラー</text>
 <text class="note small" x="22" y="350">JSON Schema で書けない分</text>
 <rect class="box" x="214" y="218" width="196" height="146"/>
@@ -36,5 +36,5 @@
 <text class="title" x="22" y="400">値オブジェクト</text>
 <text class="label small" x="22" y="424">path ・ ハッシュ ・ JSON Pointer</text>
 <text class="label small" x="22" y="444">Concrete ・ rule ・ judgment ・ prompt ・ change</text>
-<text class="note small" x="10" y="480">ドメインサービスはポートを呼ばない。1回の操作で書く集約は1つ</text>
+<text class="note small" x="10" y="480">ドメインサービスはポートを呼ばない。1回のトランザクションで変える集約は1つ</text>
 </svg>
