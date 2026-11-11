@@ -314,7 +314,7 @@ table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);bo
 <dt>拡張</dt><dd><ul><li>＊a Git のリポジトリの外で実行した：rejected（not_in_git）</li><li>1a Concrete が schemas に無い ・ <code>$id</code> が2つある：rejected</li><li>2a 集まるものが無い：prompt を返さず、改善するものが無いと instruction で示して終わる（next は付けない）</li><li>2b Concrete に not-judged の組がある：先に Concrete の判定の prompt を返す（UC4-2a と同じ）</li><li>2c 操作の記録を開けない：rejected（record_unavailable）</li><li>2d 記録にある文書が、いまは無い ・ 移った ・ 別の Concrete に従う：集めず、その旨を示す</li><li>4a つまずいたのは x-prompt ではなく値の側だと見きわめた：Concrete を直さず、その文書を UC2 で直すか、UC4 で判定し直す（判定済みの組も受け付ける）</li><li>5a UC2 が失敗した（範囲のインスタンスが新しい Concrete に違反するなど）：書き直しを直す（4 へ）</li><li>5b Concrete の判定に violated がある：直す prompt に従って書き直す（4 へ）</li><li>6a 判定し直して verified から violated に変わった組がある：その文書を UC2 で直す（UC0 の 2a と同じ）</li><li>7a 保守する人がコミットしないと決めた：Git で取り消す（使う側）。操作の記録は追記だけなので残り、取り消した内容は記録の無い変更として示される</li></ul></dd>
 </dl></div>
 
-<div class="uc"><h3>UC10 変更をレビューする <span class="k core">中核</span></h3><dl>
+<div class="uc"><h3>UC10 変更をレビューする <span class="k sup">補完</span></h3><dl>
 <dt>目的</dt><dd>コミットの前に、変わった位置ごとの前 ・ 後 ・ 変更の理由 ・ 判定の理由を1枚で読む</dd>
 <dt>利害関係者</dt><dd>レビューする人：記録の無い変更 ・ 未判定 ・ violated を見落とさない ／ 書いた AI：直接直した所が、記録の無い変更として示される</dd>
 <dt>トリガー</dt><dd>コミットの前に、変更を確かめると決める</dd>
