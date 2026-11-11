@@ -1,5 +1,5 @@
-//! prompt の作成。具体スキーマの x-prompt（意味 ・ いつ ・ 規則）から、AI に渡す prompt を作る。
-//! 形は published-language/prompt.schema.json が決める。文書の内容は貼らず、path で渡す。
+//! prompt の作成。具体スキーマの x-prompt（意味 ・ 規則）から、AI に渡す prompt を作る。
+//! 文書の内容は貼らず、path で渡す。
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
