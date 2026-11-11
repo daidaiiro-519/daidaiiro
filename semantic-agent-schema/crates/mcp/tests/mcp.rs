@@ -943,3 +943,61 @@ fn 変更の確認のツールは_コマンド行の入口と同じ_reviewed_と
         (cli, cli_html, json!("reviewed"))
     );
 }
+
+/// 入口ごとに形が違う項目（次にすること ・ 依頼の指示 ・ 本文）を除いたイベントの並び。
+fn without_entrance_fields(events: &[Value]) -> Vec<Value> {
+    events
+        .iter()
+        .map(|event| {
+            let mut event = event.clone();
+            if let Some(object) = event.as_object_mut() {
+                for key in ["next", "instruction", "text"] {
+                    object.remove(key);
+                }
+            }
+            event
+        })
+        .collect()
+}
+
+/// 結果の content の text の並びを、本文の text を持たない JSON のイベントの並びにする。
+fn mcp_events(result: &Value) -> Vec<Value> {
+    let events: Vec<Value> = texts(result)
+        .iter()
+        .filter_map(|text| serde_json::from_str(text).ok())
+        .filter(|event: &Value| event.is_object())
+        .collect();
+    without_entrance_fields(&events)
+}
+
+#[test]
+fn 描画のツールは_コマンド行の入口と同じイベントの並びと_html_になる() {
+    let repository = Repository::new();
+    write_design(&repository);
+    let mut session = Session::start(&repository);
+    create_plan(&mut session);
+    let result = session.call(
+        "render",
+        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "designSystem": "design/system.json", "out": "site"}),
+    );
+    let mcp_html = fs::read(repository.0.join("site/schedule.html")).unwrap();
+    fs::remove_dir_all(repository.0.join("site")).unwrap();
+    let cli = cli_events(
+        &repository,
+        &[
+            "render",
+            "schedule.json",
+            "--schemas",
+            "schemas",
+            "--design-system",
+            "design/system.json",
+            "--out",
+            "site",
+        ],
+    );
+    let cli_html = fs::read(repository.0.join("site/schedule.html")).unwrap();
+    assert_eq!(
+        (mcp_events(&result), mcp_html),
+        (without_entrance_fields(&cli), cli_html)
+    );
+}

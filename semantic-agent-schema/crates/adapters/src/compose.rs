@@ -30,7 +30,7 @@ pub use crate::outbound::git::{Workspace, locate};
 use crate::outbound::html_templates::HtmlTemplates;
 use crate::outbound::patcher::JsonPatcher;
 use crate::outbound::prompt_texts::MarkdownTexts;
-use crate::outbound::recordstore::RecordStore;
+use crate::outbound::recordstore::{self, RecordStore};
 use crate::outbound::schemacheck::SchemaCheck;
 use crate::outbound::write_lock::FileWriteLock;
 use crate::output::Output;
@@ -169,11 +169,16 @@ fn reject_all<W: Write>(
 fn open_records(workspace: &Workspace) -> Result<RecordStore, Failure> {
     if let Some(parent) = workspace.records_file.parent() {
         fs::create_dir_all(parent).map_err(|error| {
+            let next = if recordstore::is_read_only(&error) {
+                recordstore::RECORDS_READ_ONLY
+            } else {
+                "操作の記録を開けない。git の共通ディレクトリの書き込み権限と空き容量を確かめて、同じコマンドをもう一度実行する"
+            };
             Failure::new(
                 ErrorCode::RecordUnavailable,
                 "",
                 format!("操作の記録を置くディレクトリを作れない（{error}）"),
-                "操作の記録を開けない。git の共通ディレクトリの書き込み権限を確かめる",
+                next,
             )
         })?;
     }

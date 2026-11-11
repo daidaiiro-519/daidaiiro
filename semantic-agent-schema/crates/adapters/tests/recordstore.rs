@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use rusqlite::{Connection, types::ValueRef};
-use semantic_agent_schema_adapters::outbound::recordstore::RecordStore;
+use semantic_agent_schema_adapters::outbound::recordstore::{RECORDS_READ_ONLY, RecordStore};
 use semantic_agent_schema_application::ports::Records;
 use semantic_agent_schema_domain::{
     Change, ContentHash, Document, ErrorCode, JudgedBy, Judgment, JudgmentTarget, Operation,
@@ -818,6 +818,61 @@ fn 開けない場所の記録は_record_unavailable() {
     let file = dir.file().join("none").join("records.sqlite");
     let failure = RecordStore::open(&file).unwrap_err();
     assert_eq!(failure.code(), ErrorCode::RecordUnavailable);
+}
+
+/// 読み取り専用にした所へ書けるか（root で動くと書けてしまうので、その試験は飛ばす）。
+#[cfg(unix)]
+fn read_only_dir(dir: &TestDir) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let probe = dir.0.join("probe");
+    let writable = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    !writable
+}
+
+#[cfg(unix)]
+fn writable_again(dir: &TestDir) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn 読み取り専用の所に記録を作れないと_書き込み可にする案内を返す() {
+    let dir = TestDir::new();
+    if !read_only_dir(&dir) {
+        writable_again(&dir);
+        return;
+    }
+    let failure = RecordStore::open(&dir.file()).unwrap_err();
+    writable_again(&dir);
+    assert_eq!(
+        (failure.code(), failure.next_action()),
+        (ErrorCode::RecordUnavailable, RECORDS_READ_ONLY)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn 読み取り専用の記録に書けないと_書き込み可にする案内を返す() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new();
+    drop(dir.store());
+    std::fs::set_permissions(dir.file(), std::fs::Permissions::from_mode(0o444)).unwrap();
+    if !read_only_dir(&dir) {
+        writable_again(&dir);
+        return;
+    }
+    let result = RecordStore::open(&dir.file())
+        .and_then(|mut store| store.write_intent(&intent("op-1", b"{}", vec![]), AT));
+    writable_again(&dir);
+    std::fs::set_permissions(dir.file(), std::fs::Permissions::from_mode(0o644)).unwrap();
+    let failure = result.unwrap_err();
+    assert_eq!(
+        (failure.code(), failure.next_action()),
+        (ErrorCode::RecordUnavailable, RECORDS_READ_ONLY)
+    );
 }
 
 #[test]

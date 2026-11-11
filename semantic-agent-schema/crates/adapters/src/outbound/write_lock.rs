@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use semantic_agent_schema_application::ports::WriteLock;
 use semantic_agent_schema_domain::{ErrorCode, Failure};
 
+use super::recordstore::{is_read_only, RECORDS_READ_ONLY};
+
 /// ファイルのロックを使う WriteLock。
 #[derive(Debug, Clone)]
 pub struct FileWriteLock {
@@ -38,7 +40,11 @@ impl WriteLock for FileWriteLock {
                     "書く操作のロックを取れない（{} ： {error}）",
                     self.file.display()
                 ),
-                "git の共通ディレクトリの書き込み権限を確かめて、同じコマンドをもう一度実行する",
+                if is_read_only(&error) {
+                    RECORDS_READ_ONLY
+                } else {
+                    "git の共通ディレクトリの書き込み権限を確かめて、同じコマンドをもう一度実行する"
+                },
             )
         };
         if let Some(parent) = self.file.parent() {

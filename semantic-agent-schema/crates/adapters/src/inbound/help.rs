@@ -82,6 +82,9 @@ fn arguments_of(definition: &Value) -> Vec<Value> {
 }
 
 /// help イベント。`filter` が空ならすべてのコマンド、空でなければ名前が一致するもの。
+/// AI から使うときの入口の案内。記録を .git の下に書くので、AI の入口は利用者が登録した MCP のツールにする。
+pub const ENTRY: &str = "AI から使うときは、この道具を、MCP のツールとして登録したものから使う（コマンドと同じ名前のツールがある）。記録は .git の下に書くので、.git を読み取り専用にするサンドボックスでは、シェルから打つと書けない。CLI は、人 ・ CI と、シェルから .git に書ける環境で使う";
+
 pub fn help_event(filter: &str) -> Value {
     let schema: Value = schema_by_id(ids::ARGUMENTS)
         .and_then(|text| serde_json::from_str(text).ok())
@@ -98,7 +101,7 @@ pub fn help_event(filter: &str) -> Value {
             })
         })
         .collect();
-    json!({"event": "help", "commands": commands})
+    json!({"event": "help", "instruction": ENTRY, "commands": commands})
 }
 
 /// version イベント。名前は実行ファイルの名前、版は Cargo のワークスペースの version。

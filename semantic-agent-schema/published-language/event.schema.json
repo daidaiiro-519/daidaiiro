@@ -839,12 +839,21 @@
       "type": "object",
       "required": [
         "event",
+        "instruction",
         "commands"
       ],
       "additionalProperties": false,
       "properties": {
         "event": {
           "const": "help"
+        },
+        "instruction": {
+          "description": "AI から使うときの入口。MCP のツールを使うこと、CLI を使う場面",
+          "type": "string",
+          "x-prompt": {
+            "meaning": "AI がこの道具をどの入口から使うかの案内。MCP のツールを使う理由と、CLI を使う場面",
+            "rules": []
+          }
         },
         "commands": {
           "type": "array",

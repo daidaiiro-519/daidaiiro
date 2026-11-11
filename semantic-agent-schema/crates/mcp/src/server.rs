@@ -26,7 +26,7 @@ impl ServerHandler for Handler {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "JSON ドキュメントを、JSON Schema とそのインスタンスで作る・更新する・検証する・探す・描く",
+                "JSON ドキュメントを、JSON Schema と x-prompt に従って作る ・ 直す ・ 検証する ・ 判定する ・ 描く。操作ごとに、変更の理由と判定を記録する",
             )
     }
 

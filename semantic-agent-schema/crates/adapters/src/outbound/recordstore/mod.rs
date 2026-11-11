@@ -112,12 +112,42 @@ fn user_version(connection: &Connection) -> Result<i64, Failure> {
         .map_err(|error| failure(&error, "版を読む"))
 }
 
+/// 記録を置く git の共通ディレクトリに書けないときの、次にすること。
+/// シェルから書けない環境では、利用者が登録した MCP のツールから同じ操作をするか、止めて人に聞く。
+/// 書けないまま文書を手で書くと記録が残らないので、それをしないことも示す。
+pub const RECORDS_READ_ONLY: &str = "記録を置く git の共通ディレクトリ（.git/semantic-agent-schema/）に書けない。.git が読み取り専用になっている環境では、シェルから打っても記録を残せない。使えるツールの一覧に、この道具の MCP のツール（このコマンドと同じ名前の create ・ validate など）があるかを確かめ、あれば、そちらで同じ操作をやり直す。無ければ、ここで止めて、このディレクトリを書き込み可にするかを人に聞く。書けないまま文書を手で書いて代わりにしない";
+
+/// 書けない（読み取り専用 ・ 権限が無い）ことを示す I/O のエラーか。
+pub fn is_read_only(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+    )
+}
+
 /// SQLite のエラーを Failure にする。ロック中なら `record_locked`、それ以外は `record_unavailable`。
+/// 読み取り専用で書けないときは、`record_unavailable` の次にすることを RECORDS_READ_ONLY にする。
 fn failure(error: &rusqlite::Error, doing: &str) -> Failure {
+    let code = error.sqlite_error_code();
     let locked = matches!(
-        error.sqlite_error_code(),
+        code,
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
     );
+    if matches!(
+        code,
+        Some(
+            rusqlite::ErrorCode::ReadOnly
+                | rusqlite::ErrorCode::PermissionDenied
+                | rusqlite::ErrorCode::CannotOpen
+        )
+    ) {
+        return Failure::new(
+            ErrorCode::RecordUnavailable,
+            "",
+            format!("記録を{doing}ことができない（{error}）"),
+            RECORDS_READ_ONLY,
+        );
+    }
     if locked {
         return Failure::new(
             ErrorCode::RecordLocked,
