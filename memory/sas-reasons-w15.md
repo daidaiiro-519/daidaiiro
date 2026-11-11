@@ -21,4 +21,4 @@ metadata:
 - 段8 適用済み（18165ba1。Artifact LdG8MJrnLrkYsh2bUS5wD1）。実装計画とテストの計画は承認済み（Artifact 2REiKFwKg1aw6Xve4Depto、9ステップ。qa-advisor の回答は scratchpad の test-plan-answer.json）。AI の試走の合格は「3回 × 2つの AI ツールで、どの回も violated ・ not-judged が0、人の介入0」。
 - 2026-11-11 現在地：ステップ1〜8 をコミット済み（f4b4c1d1 ・ eb0bf5e1 ・ e9dbc24e ・ eac9bb97 ・ 2a4ac903 ・ 8971f53f ・ 95050640）。コマンドは9つ、試験 748 件、シナリオ 119 件。improve は依頼があったときに打つ（302417fb で抽象モデリングも直した）。Concrete の review は製品の JSON の表示で描く。
 - 2026-11-11 ステップ9 の途中：AI の試走を済ませた（Claude Code 3/3、Codex は既定のサンドボックスでシェルから .git に書けず 0/3）。記録の置き場所は .git の下のまま、AI の入口を MCP のツールにした（d7fad874。--help の instruction、書けないときの instruction、render の CLI と MCP の突き合わせ試験。試験 751 件）。MCP を登録した Codex は中立の依頼で 3/3。承認のページ Artifact WSK3VCFNVoJgBcBmV8zFVE。DESIGN-MODELING.md の「8 保存」に入口の行を足した（未コミット）。
-- 次：docs/rust の domain-model.html と structure.html を、いまの形に直している（Sonnet の Agent 2つ）。そのあと確認のページ → コミット。配布リポジトリ（agents-skills）の README に「AI は MCP のツールを使う」を書く件と release.sh は、外に出るので利用者に聞いてから。
+- 2026-11-11 ステップ9 を終えた：docs/rust の domain-model.html ・ structure.html と DESIGN-MODELING.md をいまの形にした（c0ade82d）。main を push 済み。リリース（release.sh）と配布リポジトリの README の直しは、利用者が「しなくていい」とした。W15 ・ W16 の作業は完了。
