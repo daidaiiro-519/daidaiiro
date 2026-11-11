@@ -1,0 +1,8 @@
+<style>
+:root{--ink:{{ tokens.color.light.ink.css }};--bg:{{ tokens.color.light.bg.css }}}
+@media (prefers-color-scheme: dark){:root{--ink:{{ tokens.color.dark.ink.css }};--bg:{{ tokens.color.dark.bg.css }}}}
+body{margin:0;padding:8px;background:var(--bg);color:var(--ink)}
+.changed{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+<h1{% for c in changes %}{% if c.location == "/title" %} class="changed" data-change="{{ c.op }}"{% endif %}{% endfor %}>{{ value.title }}</h1>
+<p{% for c in changes %}{% if c.location == "/status" %} class="changed" data-change="{{ c.op }}"{% endif %}{% endfor %}>{{ value.status }}</p>

@@ -7,15 +7,16 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path as FsPath, PathBuf};
-use std::process::{self, ExitCode};
+use std::process::ExitCode;
 use std::sync::Mutex;
 
 use semantic_agent_schema_application::ports::{Documents, Validator};
 use semantic_agent_schema_application::{
-    Call, CreateInput, Event, ImproveInput, JudgmentResponse, LogQuery, NextCommands, RenderInput,
-    SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput, ValidateInput, create,
-    describe, generation_requested, improve, log, machine_violations, receive_matches, render,
-    search_by_conditions, search_requested, semantic_validate, update, update_requested, validate,
+    Call, CreateInput, Event, HistoryQuery, ImproveInput, JudgmentResponse, LogQuery, NextCommands,
+    RenderInput, SearchCondition, SearchResponse, SemanticValidateInput, UpdateInput,
+    ValidateInput, create, describe, generation_requested, history, improve, log,
+    machine_violations, receive_matches, render, review, search_by_conditions, search_requested,
+    semantic_validate, update, update_requested, validate,
 };
 use semantic_agent_schema_domain::{
     Document, ErrorCode, Failure, OperationId, Path, Reason, Violation, ids,
@@ -28,6 +29,8 @@ use crate::inbound::cli::{self, Command, Invocation, ValueSource};
 use crate::inbound::help::{help_event, version_event};
 use crate::outbound::clock::SystemClock;
 use crate::outbound::documents::FsDocuments;
+use crate::outbound::git::GitCommits;
+pub use crate::outbound::git::{Workspace, locate};
 use crate::outbound::html_templates::HtmlTemplates;
 use crate::outbound::patcher::JsonPatcher;
 use crate::outbound::prompt_texts::MarkdownTexts;
@@ -36,14 +39,6 @@ use crate::outbound::schemacheck::SchemaCheck;
 use crate::outbound::write_lock::FileWriteLock;
 use crate::output::Output;
 use crate::rejection::rejection_for;
-
-/// working tree の根と、操作の記録のファイルと、書く操作のロックのファイル。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Workspace {
-    pub root: PathBuf,
-    pub records_file: PathBuf,
-    pub lock_file: PathBuf,
-}
 
 /// コマンドを終えた理由（成功以外）。
 enum Stop {
@@ -172,46 +167,6 @@ fn reject_all<W: Write>(
     match written {
         Ok(()) => 1,
         Err(_) => 2,
-    }
-}
-
-/// `git rev-parse` で working tree の根と共通ディレクトリを求める。
-pub fn locate(cwd: &FsPath) -> Result<Workspace, Failure> {
-    let not_in_git = |detail: String| {
-        Failure::new(
-            ErrorCode::NotInGit,
-            "",
-            format!("Git の working tree の中ではない（{detail}）"),
-            "Git のリポジトリの working tree の中で実行する",
-        )
-    };
-    let output = process::Command::new("git")
-        .current_dir(cwd)
-        .args([
-            "rev-parse",
-            "--show-toplevel",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ])
-        .output()
-        .map_err(|error| not_in_git(error.to_string()))?;
-    if !output.status.success() {
-        return Err(not_in_git(
-            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        ));
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut lines = text.lines();
-    match (lines.next(), lines.next()) {
-        (Some(root), Some(common)) => {
-            let directory = PathBuf::from(common).join("semantic-agent-schema");
-            Ok(Workspace {
-                root: PathBuf::from(root),
-                records_file: directory.join("records.sqlite"),
-                lock_file: directory.join("write.lock"),
-            })
-        }
-        _ => Err(not_in_git("git の出力を読めない".to_owned())),
     }
 }
 
@@ -445,7 +400,8 @@ fn schema_directories(command: &Command) -> &[Path] {
         | Command::Validate { schemas, .. }
         | Command::Judge { schemas, .. }
         | Command::SemanticValidate { schemas, .. }
-        | Command::Render { schemas, .. } => schemas,
+        | Command::Render { schemas, .. }
+        | Command::Review { schemas, .. } => schemas,
         _ => &[],
     }
 }
@@ -748,6 +704,73 @@ fn execute<R: Read, W: Write>(
             emit(output, &result.events)?;
             report_unconfirmed(output, surface, result.unconfirmed)
         }
+        Command::History {
+            paths,
+            locations,
+            limit,
+            operation,
+        } => {
+            let operation = operation.as_deref().map(OperationId::new).transpose()?;
+            // 記録のファイルが無ければ、何も返さずに終わる。読むだけなので、記録は作らない。
+            if !workspace.records_file.exists() {
+                return match operation {
+                    Some(id) => Err(Stop::Rejected(Failure::new(
+                        ErrorCode::OperationNotFound,
+                        "",
+                        format!("操作 {id} が記録に無い（記録がまだ無い）"),
+                        "history で記録に在る操作を確かめる",
+                    ))),
+                    None => Ok(()),
+                };
+            }
+            let records = open_records(&workspace)?;
+            // いまのファイルは、コマンドの引数に無いこともある。読む前に、1 つずつ予約を取る。
+            let reserved = ReservedDocuments::new(documents.clone(), workspace.root.clone());
+            let result = history(
+                &reserved,
+                &records,
+                &HistoryQuery {
+                    paths: paths.clone(),
+                    locations: locations.clone(),
+                    operation,
+                    limit: *limit,
+                },
+            )?;
+            emit(output, &result.events)?;
+            report_unconfirmed(output, surface, result.unconfirmed)
+        }
+        Command::Review {
+            paths,
+            schemas,
+            design_system,
+            out,
+        } => {
+            let check = needed(check)?;
+            for path in paths {
+                concrete_used(&workspace, &documents, &check, schemas, path)?;
+            }
+            // 記録のファイルが無ければ、空の記録として読む（記録は作らない）。
+            let records = match workspace.records_file.exists() {
+                true => open_records(&workspace)?,
+                false => RecordStore::in_memory()?,
+            };
+            let reviewed = review(
+                &mut documents.clone(),
+                &check,
+                &check,
+                &HtmlTemplates,
+                &records,
+                &GitCommits::new(workspace.root.clone()),
+                &RenderInput {
+                    paths: paths.clone(),
+                    design_system: design_system.clone(),
+                    out: out.clone(),
+                },
+            )
+            .map_err(Stop::RejectedAll)?;
+            let events: Vec<Event> = reviewed.into_iter().map(Event::Reviewed).collect();
+            finish_events(emit(output, &events))
+        }
         Command::Render {
             paths,
             schemas,
@@ -834,6 +857,8 @@ fn document_paths(command: &Command) -> &[Path] {
         | Command::SemanticValidate { path, .. } => std::slice::from_ref(path),
         Command::Validate { paths, .. }
         | Command::Render { paths, .. }
+        | Command::Review { paths, .. }
+        | Command::History { paths, .. }
         | Command::Search { paths, .. }
         | Command::ReceiveMatches { paths, .. }
         | Command::SemanticSearch { paths, .. } => paths,

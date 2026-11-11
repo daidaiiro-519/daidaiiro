@@ -1,0 +1,47 @@
+{
+  "title": "文書が Concrete に違反していると、review は rejected（schema_violation）を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": ""
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/title",
+          "/next": "semantic-agent-schema review memo.json --schemas schemas --design-system design/system.json --out site"
+        }
+      ],
+      "files": {
+        "site/memo.html": null
+      }
+    }
+  ]
+}

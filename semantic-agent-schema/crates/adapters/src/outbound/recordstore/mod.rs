@@ -31,6 +31,14 @@ impl RecordStore {
         Self::open_with_busy_timeout(file, DEFAULT_BUSY_TIMEOUT)
     }
 
+    /// ファイルを作らない、空の記録（メモリ上）。記録のファイルが無いときに、読むだけのコマンドが使う。
+    pub fn in_memory() -> Result<Self, Failure> {
+        let mut connection =
+            Connection::open_in_memory().map_err(|error| failure(&error, "開く"))?;
+        prepare_connection(&mut connection)?;
+        Ok(Self { connection })
+    }
+
     /// ロックで待つ時間を指定して開く。
     pub fn open_with_busy_timeout(file: &FsPath, busy_timeout: Duration) -> Result<Self, Failure> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
@@ -821,6 +829,16 @@ impl Records for RecordStore {
             )?);
         }
         Ok(found)
+    }
+
+    fn content_of(&self, hash: &ContentHash) -> Result<Option<Vec<u8>>, Failure> {
+        let doing = "判定した時点の内容を読む";
+        self.connection
+            .query_row(schema::CONTENT_OF, params![hash.to_digest()], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(|error| failure(&error, doing))
     }
 
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {

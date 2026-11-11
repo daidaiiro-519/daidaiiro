@@ -1,0 +1,46 @@
+{
+  "title": "テンプレートが changes の要素に無い欄を読むと、review は rejected（template_reference_missing。テンプレートのファイルの path と行）を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    }
+  },
+  "raw": {
+    "design/templates/memo.html": "{% for c in changes %}{{ c.reason }}{% endfor %}"
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "template_reference_missing",
+          "/line": 1
+        }
+      ],
+      "files": {
+        "site/memo.html": null
+      }
+    }
+  ]
+}

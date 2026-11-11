@@ -49,7 +49,7 @@ fn failure_of(text: &str) -> (ErrorCode, Option<u32>) {
 }
 
 fn rendered(text: &str, value: &Value, tokens: &Value) -> Result<String, Failure> {
-    HtmlTemplates.render(&source(text), value, tokens)
+    HtmlTemplates.render(&source(text), value, tokens, &json!([]))
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
@@ -290,7 +290,7 @@ fn エスケープは_ファイルの拡張子に依らず掛かる() {
         path: Path::new("design/templates/t.tmpl").unwrap(),
         text: "{{ value.title }}".to_owned(),
     };
-    let html = HtmlTemplates.render(&template, &json!({"title": "<i>"}), &json!({}));
+    let html = HtmlTemplates.render(&template, &json!({"title": "<i>"}), &json!({}), &json!([]));
     assert_eq!(html.unwrap(), "&lt;i&gt;");
 }
 
@@ -351,5 +351,46 @@ fn カタログは_名前と_色の行を描く() {
             html.contains("contrast に組が無い"),
         ),
         (true, true, true)
+    );
+}
+
+// ---- changes（変わった位置の一覧） ----
+
+#[test]
+fn changes_の要素の欄を_欄として読む() {
+    assert_eq!(
+        references("{% for c in changes %}{{ c.location }}{{ c.op }}{% endfor %}"),
+        strings(&["changes[].location@1", "changes[].op@1"])
+    );
+}
+
+#[test]
+fn changes_は_渡す名前なので_渡していない名前に入らない() {
+    assert_eq!(
+        unknown_names("{% for c in changes %}{{ c.op }}{% endfor %}"),
+        Vec::<(String, u32)>::new()
+    );
+}
+
+#[test]
+fn テンプレートは_changes_で変わった位置を引ける() {
+    let template = source("{% for c in changes %}[{{ c.location }}:{{ c.op }}]{% endfor %}");
+    let html = HtmlTemplates.render(
+        &template,
+        &json!({}),
+        &json!({}),
+        &json!([{"location": "/a", "op": "add"}, {"location": "/b", "op": "replace"}]),
+    );
+    assert_eq!(
+        html.map(|text| text.replace("&#x2f;", "/")),
+        Ok("[/a:add][/b:replace]".to_owned())
+    );
+}
+
+#[test]
+fn changes_の値を_script_に差し込めば_差し込みとして断る() {
+    assert_eq!(
+        injections("<script>const x = {{ changes | tojson }};</script>"),
+        strings(&["script@1"])
     );
 }

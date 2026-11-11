@@ -466,6 +466,10 @@ impl Records for MemRecords {
         Ok(found)
     }
 
+    fn content_of(&self, hash: &ContentHash) -> Result<Option<Vec<u8>>, Failure> {
+        Ok(self.contents.get(hash.as_str()).cloned())
+    }
+
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure> {
         Ok(self
             .entries

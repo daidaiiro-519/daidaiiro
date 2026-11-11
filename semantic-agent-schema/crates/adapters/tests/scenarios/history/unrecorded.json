@@ -1,0 +1,87 @@
+{
+  "title": "いまのファイルが、最後に記録した内容と違うと、history は操作に続けて unrecorded（記録の無い変更）を返す。エディタで直した場合である",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "create:2"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "judge:1"
+        }
+      ]
+    },
+    {
+      "write": {
+        "memo.json": {
+          "$schema": "urn:example:memo:v1",
+          "title": "外で直した"
+        }
+      },
+      "args": [
+        "history",
+        "memo.json"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "create:2"
+        },
+        {
+          "/event": "unrecorded",
+          "/path": "memo.json",
+          "/operation": "create:2",
+          "/contentHash": {
+            "$sha256": "memo.json"
+          }
+        }
+      ]
+    }
+  ]
+}

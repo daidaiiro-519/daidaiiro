@@ -1,0 +1,242 @@
+{
+  "title": "変わった位置の最新の判定が violated なら目立たせて示し（断らない）、update で直した violated は「直した violated」に判定の理由を示す。判定した時点の内容がいまと違えば、判定し直しが必要の印が付く",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 4 文字である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "commit": "メモを作る"
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"定例会議の議事録を月曜の朝にまとめて全員へ共有する\", \"reason\": \"題名を詳しくする\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"violated\", \"reason\": \"題名が 20 文字を超えている\"}]}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 1,
+            "unverified": 0,
+            "notJudged": 0,
+            "needsRejudging": 0
+          }
+        }
+      ],
+      "filesContain": {
+        "site/memo.html": [
+          "violated",
+          "題名が 20 文字を超えている",
+          "題名を詳しくする"
+        ]
+      }
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"定例会議2\", \"reason\": \"短く直す\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site2"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 1,
+            "unverified": 0,
+            "notJudged": 0,
+            "needsRejudging": 1
+          }
+        }
+      ],
+      "filesContain": {
+        "site2/memo.html": [
+          "直した violated",
+          "題名が 20 文字を超えている",
+          "短く直す",
+          "判定し直しが必要"
+        ]
+      }
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 5 文字である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site3"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 0,
+            "needsRejudging": 0
+          }
+        }
+      ],
+      "filesContain": {
+        "site3/memo.html": [
+          "直した violated",
+          "題名が 20 文字を超えている",
+          "題名は 5 文字である"
+        ]
+      }
+    }
+  ]
+}

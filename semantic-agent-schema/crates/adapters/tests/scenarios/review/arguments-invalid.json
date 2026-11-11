@@ -1,0 +1,37 @@
+{
+  "title": "引数が review の形に違反すると rejected を返す（--out が無い）",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/next": "semantic-agent-schema review <直した引数>"
+        }
+      ]
+    }
+  ]
+}

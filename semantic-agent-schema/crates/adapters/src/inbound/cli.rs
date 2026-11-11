@@ -96,6 +96,18 @@ pub enum Command {
         limit: Option<usize>,
         operation: Option<String>,
     },
+    History {
+        paths: Vec<Path>,
+        locations: Vec<Pointer>,
+        limit: Option<usize>,
+        operation: Option<String>,
+    },
+    Review {
+        paths: Vec<Path>,
+        schemas: Vec<Path>,
+        design_system: Path,
+        out: Path,
+    },
 }
 
 /// 解釈の結果。
@@ -123,7 +135,7 @@ enum Kind {
 }
 
 /// フラグの名前 ・ JSON のキー ・ 値の種類。
-const FLAGS: [(&str, &str, Kind); 13] = [
+const FLAGS: [(&str, &str, Kind); 14] = [
     ("schemas", "schemas", Kind::Repeat),
     ("schema", "schema", Kind::Text),
     ("json", "json", Kind::Text),
@@ -137,11 +149,13 @@ const FLAGS: [(&str, &str, Kind); 13] = [
     ("where", "where", Kind::Condition),
     ("design-system", "designSystem", Kind::Text),
     ("out", "out", Kind::Text),
+    ("location", "location", Kind::Repeat),
 ];
 
 const PROGRAM: &str = "semantic-agent-schema";
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 11] = [
     "create", "describe", "improve", "update", "validate", "judge", "search", "render", "log",
+    "history", "review",
 ];
 
 fn invalid(location: &str, message: String) -> Failure {
@@ -479,6 +493,24 @@ fn build(args: &Map<String, Value>) -> Result<Command, Failure> {
         (false, "search") => Command::Search {
             paths: paths_of(args, "paths")?,
             conditions: conditions(args)?,
+        },
+        (_, "review") => Command::Review {
+            paths: paths_of(args, "paths")?,
+            schemas,
+            design_system: Path::new(&text(args, "designSystem"))?,
+            out: Path::new(&text(args, "out"))?,
+        },
+        (_, "history") => Command::History {
+            paths: paths_of(args, "paths")?,
+            locations: texts(args, "location")
+                .iter()
+                .map(|text| Pointer::new(text))
+                .collect::<Result<Vec<Pointer>, Failure>>()?,
+            limit: args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok()),
+            operation: has("operation").then(|| text(args, "operation")),
         },
         (_, "render") => Command::Render {
             paths: paths_of(args, "paths")?,

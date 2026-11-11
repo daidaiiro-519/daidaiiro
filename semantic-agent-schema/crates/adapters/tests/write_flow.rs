@@ -15,8 +15,9 @@ use semantic_agent_schema_adapters::outbound::write_lock::FileWriteLock;
 use semantic_agent_schema_adapters::rejection::rejection_for;
 use semantic_agent_schema_application::ports::{Documents, Records, Validator};
 use semantic_agent_schema_application::{
-    CreateInput, Event, JudgmentResponse, LogQuery, NextCommands, Rendered, SearchCondition,
-    SemanticValidateInput, UpdateInput, ValidateInput, create, describe, generation_requested, log,
+    CreateInput, Event, FollowerCounts, HistoryQuery, JudgmentResponse, LogQuery, NextCommands,
+    Rendered, ReviewCounts, Reviewed, SearchCondition, SemanticValidateInput, Unrecorded,
+    UpdateInput, ValidateInput, create, describe, generation_requested, history, log,
     search_by_conditions, search_requested, semantic_validate, unconfirmed_intent_failures, update,
     update_requested, validate,
 };
@@ -274,7 +275,7 @@ fn すでに文書が在る_path_に作成すると_file_exists_で_実際の文
 // ---- イベントを event.schema.json に通す ----
 
 /// Event の全部の種類の名前。`name_of` の match が全部を網羅するので、種類を足すとここもコンパイルで気づく。
-const ALL_EVENTS: [&str; 15] = [
+const ALL_EVENTS: [&str; 18] = [
     "generation_requested",
     "described",
     "update_requested",
@@ -289,6 +290,9 @@ const ALL_EVENTS: [&str; 15] = [
     "found",
     "listed",
     "rendered",
+    "operation_listed",
+    "unrecorded",
+    "reviewed",
     "rejected",
 ];
 
@@ -308,6 +312,9 @@ fn name_of(event: &Event) -> &'static str {
         Event::Found(_) => "found",
         Event::Listed(_) => "listed",
         Event::Rendered(_) => "rendered",
+        Event::OperationListed(_) => "operation_listed",
+        Event::Unrecorded(_) => "unrecorded",
+        Event::Reviewed(_) => "reviewed",
         Event::Rejected(_) => "rejected",
     }
 }
@@ -364,6 +371,21 @@ fn one_of_each(dir: &TestDir) -> Vec<Event> {
     events.push(Event::Rendered(Rendered {
         path: path(),
         out: Path::new("site/memo.html").unwrap(),
+    }));
+    events.push(Event::Unrecorded(Unrecorded {
+        path: path(),
+        content_hash: ContentHash::of(b"now"),
+        recorded_hash: ContentHash::of(b"recorded"),
+        operation: "update:2".to_owned(),
+    }));
+    events.push(Event::Reviewed(Reviewed {
+        path: path(),
+        out: Path::new("review/memo.html").unwrap(),
+        counts: ReviewCounts::default(),
+        followers: Some(FollowerCounts {
+            not_rejudged: 1,
+            relaxed: 0,
+        }),
     }));
     let failure = update_with(
         dir,
@@ -458,6 +480,11 @@ fn read_events(dir: &TestDir) -> Vec<Event> {
         )
         .unwrap()
         .events,
+    );
+    events.extend(
+        history(&dir.documents(), &dir.records(), &HistoryQuery::default())
+            .unwrap()
+            .events,
     );
     events
 }

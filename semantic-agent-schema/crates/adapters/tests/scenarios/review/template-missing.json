@@ -1,0 +1,54 @@
+{
+  "title": "Concrete の x-view に当たるテンプレートがデザインシステムに無いと、review は rejected（template_missing）を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v2",
+      "name": "試験用のデザインシステム",
+      "templateLanguage": {
+        "name": "minijinja",
+        "version": "3.0.5"
+      },
+      "templates": {
+        "plan": "templates/plan.html"
+      },
+      "tokens": "system.tokens.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    }
+  },
+  "raw": {
+    "design/templates/plan.html": "<p>{{ value.title }}</p>"
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "template_missing"
+        }
+      ],
+      "files": {
+        "site/memo.html": null
+      }
+    }
+  ]
+}

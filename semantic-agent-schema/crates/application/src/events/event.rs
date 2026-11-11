@@ -6,6 +6,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 
 use crate::events::prompt::GenerationPrompt;
+use crate::use_cases::history::{OperationEntry, Reviewed, Unrecorded};
 use crate::use_cases::rendering::Rendered;
 use crate::use_cases::search::{ListedOperation, SearchPrompt, SearchResult};
 use crate::use_cases::validation_report::{ReportEvent, ReportKind, ValidationReport};
@@ -151,6 +152,12 @@ pub enum Event {
     Listed(ListedOperation),
     /// インスタンス 1 つを HTML にして書き出した。
     Rendered(Rendered),
+    /// 操作の記録の 1 件を、change か判定と一緒に返した（history）。
+    OperationListed(OperationEntry),
+    /// いまのファイルが最後に記録した内容と違うことを返した（history）。
+    Unrecorded(Unrecorded),
+    /// 文書 1 つの変更の確認を HTML にして書き出した（review）。
+    Reviewed(Reviewed),
     /// 拒否した。
     Rejected(Rejection),
 }
@@ -210,6 +217,9 @@ impl Event {
             Event::Found(found) => found.to_json(),
             Event::Listed(listed) => listed.to_json(),
             Event::Rendered(rendered) => rendered.to_json(),
+            Event::OperationListed(entry) => entry.to_json(),
+            Event::Unrecorded(found) => found.to_json(),
+            Event::Reviewed(reviewed) => reviewed.to_json(),
             Event::Rejected(rejection) => rejection.to_json(),
         }
     }

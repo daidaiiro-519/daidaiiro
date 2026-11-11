@@ -1,0 +1,61 @@
+{
+  "title": "指した操作が記録に無いと、history は rejected（operation_not_found）を返し、記録の操作を確かめる next を返す。記録のファイルが無いときも同じ",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "history",
+        "--operation",
+        "update:9"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "operation_not_found",
+          "/next": "semantic-agent-schema history"
+        }
+      ]
+    },
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--operation",
+        "update:9"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "operation_not_found",
+          "/next": "semantic-agent-schema history"
+        }
+      ]
+    }
+  ]
+}

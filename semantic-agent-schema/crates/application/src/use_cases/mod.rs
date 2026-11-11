@@ -1,10 +1,11 @@
-//! ユースケース。中核（作成 ・ 更新 ・ 検証 ・ 意味的な検証）と、補完（描画 ・ 検索と記録の参照）。
+//! ユースケース。中核（作成 ・ 更新 ・ 検証 ・ 意味的な検証）と、補完（描画 ・ 記録の参照と変更の確認 ・ 検索）。
 //! 補完は、中核の判定 ・ 検証の部品を使わない。
 
 pub(crate) mod assess;
 pub(crate) mod commit;
 pub(crate) mod create;
 pub(crate) mod describe;
+pub(crate) mod history;
 pub(crate) mod improve;
 pub(crate) mod rendering;
 pub(crate) mod search;
@@ -23,6 +24,10 @@ mod write_tests;
 pub use assess::machine_violations;
 pub use create::{CreateInput, create};
 pub use describe::describe;
+pub use history::{
+    ChangeEntry, FollowerCounts, HistoryQuery, HistoryResult, JudgmentEntry, OperationEntry,
+    ReviewCounts, Reviewed, Unrecorded, history, review,
+};
 pub use improve::{ImproveInput, improve};
 pub use rendering::{
     Injection, Reference, RenderInput, Rendered, Root, Step, TemplateAnalysis, TemplateSource,

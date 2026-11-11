@@ -1,0 +1,28 @@
+{
+  "title": "操作の記録を開けない（壊れている）と、history は rejected（record_unavailable）を返す",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        ".git/semantic-agent-schema/records.sqlite": {
+          "broken": true
+        }
+      },
+      "args": [
+        "history"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "record_unavailable",
+          "/next": "semantic-agent-schema history"
+        }
+      ]
+    }
+  ]
+}

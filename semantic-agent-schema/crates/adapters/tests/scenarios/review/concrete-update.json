@@ -1,0 +1,188 @@
+{
+  "title": "Concrete（Abstract に従う文書）の review は、x-view のテンプレートを使わず、製品が持つ表示（整形した JSON の行と、変わった位置のハイライト）で描く。Concrete を update したあと、従う文書の判定し直していない組の数（5a）と、violated から verified に変わった組の数（緩めた疑い。5b）を示す",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議の議事録を月曜の朝にまとめて全員へ共有する\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"violated\", \"reason\": \"題名が 20 文字を超えている\"}]}"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "commit": "メモと Concrete"
+    },
+    {
+      "args": [
+        "update",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/properties/title/x-prompt/rules/0/rule\", \"value\": \"40 文字以内で書く\", \"reason\": \"上限を緩める\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/path": "schemas/memo.json",
+          "/out": "site/schemas/memo.html",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 1,
+            "needsRejudging": 0
+          },
+          "/followers": {
+            "notRejudged": 1,
+            "relaxed": 0
+          }
+        }
+      ],
+      "filesContain": {
+        "site/schemas/memo.html": [
+          "従う文書で判定し直していない組 1",
+          "rule を緩めた疑い",
+          "上限を緩める",
+          "40 文字以内で書く",
+          "data-change=&quot;replace&quot;",
+          "&#x2f;properties&#x2f;title&#x2f;x-prompt&#x2f;rules&#x2f;0&#x2f;rule"
+        ]
+      }
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 40 文字以内である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site2"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/path": "schemas/memo.json",
+          "/out": "site2/schemas/memo.html",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 1,
+            "needsRejudging": 0
+          },
+          "/followers": {
+            "notRejudged": 0,
+            "relaxed": 1
+          }
+        }
+      ],
+      "filesContain": {
+        "site2/schemas/memo.html": [
+          "従う文書で判定し直していない組 0",
+          "rule を緩めた疑い（violated から verified） 1",
+          "上限を緩める"
+        ]
+      }
+    }
+  ]
+}

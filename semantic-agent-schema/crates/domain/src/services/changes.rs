@@ -4,8 +4,10 @@ use serde_json::Value;
 
 use crate::aggregates::document::document::Document;
 use crate::failure::Failure;
+use crate::values::change::ChangeOp;
 use crate::values::concrete::{Concrete, RulePair};
 use crate::values::hash::ContentHash;
+use crate::values::pointer::Pointer;
 use crate::values::record::JudgedBaseline;
 
 /// 変更点。前回の意味的な検証（judge）で残した内容と値が違う instance location の集まり。
@@ -109,6 +111,92 @@ impl Changes {
             })
             .cloned()
             .collect()
+    }
+}
+
+/// 前と後で値が変わった位置 1 つ。値は JSON の文字列。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedPosition {
+    pub location: Pointer,
+    pub op: ChangeOp,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// `before` と `after` の JSON を位置ごとに比べ、変わった位置を文書の順に返す。
+/// `before` が無いとき（まだコミットが無い ・ 文書がコミットに無い）は、ルートを含むすべての位置を add にする。
+/// 値が同じ部分木には下りない。同じ種類の入れ物（オブジェクト ・ 配列）は、中で変わった位置だけを返す。
+/// 片方にしか無い部分木は、その位置と子孫のすべてを add か remove にする。種類が違う値は、その位置だけの replace にする。
+pub fn changed_positions(before: Option<&Value>, after: &Value) -> Vec<ChangedPosition> {
+    let mut found = Vec::new();
+    walk(before, Some(after), "", &mut found);
+    found
+}
+
+fn walk(old: Option<&Value>, new: Option<&Value>, at: &str, out: &mut Vec<ChangedPosition>) {
+    match (old, new) {
+        (None, None) => {}
+        (Some(old), Some(new)) if old == new => {}
+        (None, Some(new)) => {
+            push(out, at, ChangeOp::Add, None, Some(new));
+            children(new, at)
+                .into_iter()
+                .for_each(|(place, value)| walk(None, Some(value), &place, out));
+        }
+        (Some(old), None) => {
+            push(out, at, ChangeOp::Remove, Some(old), None);
+            children(old, at)
+                .into_iter()
+                .for_each(|(place, value)| walk(Some(value), None, &place, out));
+        }
+        (Some(Value::Object(before)), Some(Value::Object(after))) => {
+            let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
+            keys.sort();
+            keys.dedup();
+            for key in keys {
+                walk(before.get(key), after.get(key), &child(at, key), out);
+            }
+        }
+        (Some(Value::Array(before)), Some(Value::Array(after))) => {
+            for index in 0..before.len().max(after.len()) {
+                walk(
+                    before.get(index),
+                    after.get(index),
+                    &child(at, &index.to_string()),
+                    out,
+                );
+            }
+        }
+        (Some(old), Some(new)) => push(out, at, ChangeOp::Replace, Some(old), Some(new)),
+    }
+}
+
+fn push(
+    out: &mut Vec<ChangedPosition>,
+    at: &str,
+    op: ChangeOp,
+    before: Option<&Value>,
+    after: Option<&Value>,
+) {
+    if let Ok(location) = Pointer::new(at) {
+        out.push(ChangedPosition {
+            location,
+            op,
+            before: before.map(Value::to_string),
+            after: after.map(Value::to_string),
+        });
+    }
+}
+
+fn children<'a>(value: &'a Value, at: &str) -> Vec<(String, &'a Value)> {
+    match value {
+        Value::Object(map) => map.iter().map(|(key, v)| (child(at, key), v)).collect(),
+        Value::Array(list) => list
+            .iter()
+            .enumerate()
+            .map(|(index, v)| (child(at, &index.to_string()), v))
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -389,5 +477,78 @@ mod tests {
             ContentHash::of(b"v"),
         );
         Judgment::new(target, Verdict::Verified, JudgedBy::Ai, "r").unwrap()
+    }
+
+    fn positions(before: Option<&str>, after: &str) -> Vec<(String, ChangeOp)> {
+        let before = before.map(|text| serde_json::from_str::<Value>(text).unwrap());
+        let after: Value = serde_json::from_str(after).unwrap();
+        changed_positions(before.as_ref(), &after)
+            .into_iter()
+            .map(|found| (found.location.as_str().to_owned(), found.op))
+            .collect()
+    }
+
+    #[test]
+    fn 前が無ければ_ルートを含むすべての位置が_add() {
+        assert_eq!(
+            positions(None, r#"{"a": 1, "b": {"c": 2}}"#),
+            [
+                (String::new(), ChangeOp::Add),
+                ("/a".to_owned(), ChangeOp::Add),
+                ("/b".to_owned(), ChangeOp::Add),
+                ("/b/c".to_owned(), ChangeOp::Add),
+            ]
+        );
+    }
+
+    #[test]
+    fn 同じ内容なら_変わった位置は無い() {
+        assert_eq!(positions(Some(r#"{"a": [1, 2]}"#), r#"{"a": [1, 2]}"#), []);
+    }
+
+    #[test]
+    fn 値が変わった位置だけを返し_入れ物の親は含めない() {
+        assert_eq!(
+            positions(
+                Some(r#"{"a": 1, "b": {"c": 2}}"#),
+                r#"{"a": 1, "b": {"c": 3}}"#
+            ),
+            [("/b/c".to_owned(), ChangeOp::Replace)]
+        );
+    }
+
+    #[test]
+    fn 増えた部分木は_子孫まで_add_減った部分木は_remove() {
+        assert_eq!(
+            positions(Some(r#"{"a": {"x": 1}}"#), r#"{"b": {"y": 1}}"#),
+            [
+                ("/a".to_owned(), ChangeOp::Remove),
+                ("/a/x".to_owned(), ChangeOp::Remove),
+                ("/b".to_owned(), ChangeOp::Add),
+                ("/b/y".to_owned(), ChangeOp::Add),
+            ]
+        );
+    }
+
+    #[test]
+    fn 配列は_添字ごとに比べ_種類が違えばその位置の_replace() {
+        assert_eq!(
+            positions(
+                Some(r#"{"a": [1, 2], "b": 1}"#),
+                r#"{"a": [1, 2, 3], "b": {"c": 1}}"#
+            ),
+            [
+                ("/a/2".to_owned(), ChangeOp::Add),
+                ("/b".to_owned(), ChangeOp::Replace),
+            ]
+        );
+    }
+
+    #[test]
+    fn 位置の文字は_チルダとスラッシュを逃がす() {
+        assert_eq!(
+            positions(Some(r#"{"a/b": 1}"#), r#"{"a/b": 2}"#),
+            [("/a~1b".to_owned(), ChangeOp::Replace)]
+        );
     }
 }

@@ -164,7 +164,7 @@ fn domain_layout_problems() -> Vec<String> {
 }
 
 /// application/src の直下は lib.rs だけのファイルと、ports ・ use_cases ・ events の 3 つのサブディレクトリ。
-/// use_cases の直下のサブディレクトリは、rendering と search だけ。
+/// use_cases の直下のサブディレクトリは、rendering ・ history ・ search だけ。
 fn application_layout_problems() -> Vec<String> {
     let src = src_of("application");
     let mut problems = unexpected("application/src のファイル", &file_names(&src), &["lib.rs"]);
@@ -176,7 +176,7 @@ fn application_layout_problems() -> Vec<String> {
     problems.extend(unexpected(
         "application/src/use_cases のサブディレクトリ",
         &directory_names(&src.join("use_cases")),
-        &["rendering", "search"],
+        &["rendering", "history", "search"],
     ));
     problems
 }

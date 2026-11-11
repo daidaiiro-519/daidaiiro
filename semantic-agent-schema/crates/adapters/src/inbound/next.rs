@@ -36,6 +36,19 @@ impl Command {
         match (self, code) {
             (_, ErrorCode::PathOutside) => self.line(Some(PATH_PLACEHOLDER), None),
             (
+                Self::Review {
+                    paths,
+                    schemas,
+                    design_system,
+                    ..
+                },
+                ErrorCode::OutOverlap,
+            ) => Call::new("review")
+                .paths(args(paths))
+                .schemas(args(schemas))
+                .flag("design-system", Arg::literal(design_system.as_str()))
+                .flag("out", Arg::hole("<入力と重ならないディレクトリ>")),
+            (
                 Self::Render {
                     paths,
                     schemas,
@@ -137,6 +150,7 @@ impl Command {
                 .paths(args(paths))
                 .flag("matches", quoted("<違反を直した matches>")),
             (Self::Log { .. }, ErrorCode::OperationNotFound) => Call::new("log"),
+            (Self::History { .. }, ErrorCode::OperationNotFound) => Call::new("history"),
             (
                 Self::Update { path, schemas, .. }
                 | Self::SemanticUpdate { path, schemas }
@@ -232,6 +246,34 @@ impl Command {
                 .schemas(schema_args(schemas))
                 .flag("design-system", Arg::literal(design_system.as_str()))
                 .flag("out", Arg::literal(out.as_str())),
+            Self::Review {
+                paths: ps,
+                schemas,
+                design_system,
+                out,
+            } => Call::new("review")
+                .paths(path_args(ps))
+                .schemas(schema_args(schemas))
+                .flag("design-system", Arg::literal(design_system.as_str()))
+                .flag("out", Arg::literal(out.as_str())),
+            Self::History {
+                paths: ps,
+                locations,
+                limit,
+                operation,
+            } => {
+                let mut call = Call::new("history").paths(path_args(ps));
+                for location in locations {
+                    call = call.flag("location", Arg::literal(location.as_str()));
+                }
+                if let Some(limit) = limit {
+                    call = call.flag("limit", Arg::json(limit.to_string()));
+                }
+                if let Some(operation) = operation {
+                    call = call.flag("operation", Arg::literal(operation));
+                }
+                call
+            }
             Self::Log {
                 paths: ps,
                 limit,

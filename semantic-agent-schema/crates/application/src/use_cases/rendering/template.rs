@@ -14,13 +14,15 @@ pub struct TemplateSource {
     pub text: String,
 }
 
-/// 欄をたどり始める所。テンプレートに渡すのは、この 2 つだけ。
+/// 欄をたどり始める所。テンプレートに渡すのは、この 3 つだけ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// インスタンス。
     Value,
     /// デザイントークン。
     Tokens,
+    /// 変わった位置の一覧。要素は `location` と `op`。
+    Changes,
 }
 
 impl Root {
@@ -28,6 +30,7 @@ impl Root {
         match self {
             Root::Value => "value",
             Root::Tokens => "tokens",
+            Root::Changes => "changes",
         }
     }
 }
@@ -95,6 +98,7 @@ pub(super) fn check_references(
         let missing = match reference.root {
             Root::Value => missing_in_schema(concrete, concrete, definitions, &reference.steps),
             Root::Tokens => missing_in_tokens(tokens, &reference.steps),
+            Root::Changes => missing_in_changes(&reference.steps),
         };
         let Some(position) = missing else {
             continue;
@@ -111,6 +115,7 @@ pub(super) fn check_references(
         let place = match reference.root {
             Root::Value => format!("Concrete {}", concrete["$id"].as_str().unwrap_or_default()),
             Root::Tokens => "デザイントークン".to_owned(),
+            Root::Changes => format!("changes（要素の欄は {}）", CHANGE_FIELDS.join(" ・ ")),
         };
         failures.push(
             Failure::new(
@@ -145,11 +150,11 @@ pub(super) fn unknown_name_failures(
                 ErrorCode::TemplateReferenceMissing,
                 template.path.as_str(),
                 format!(
-                    "{} の {line} 行：{name} は渡していない名前である（渡すのは value と tokens だけ）",
+                    "{} の {line} 行：{name} は渡していない名前である（渡すのは value ・ tokens ・ changes だけ）",
                     template.path
                 ),
                 &format!(
-                    "{} の {line} 行で、{name} を value か tokens の欄に直す",
+                    "{} の {line} 行で、{name} を value ・ tokens ・ changes の欄に直す",
                     template.path
                 ),
             )
@@ -249,6 +254,18 @@ fn missing_in_tokens(tokens: &Value, steps: &[Step]) -> Option<usize> {
         }
     }
     None
+}
+
+/// `changes` の要素が持つ欄。
+const CHANGE_FIELDS: [&str; 2] = ["location", "op"];
+
+/// 欄の並びを `changes`（要素は `location` と `op`）でたどり、無い名前の位置を返す。照らせたなら `None`。
+fn missing_in_changes(steps: &[Step]) -> Option<usize> {
+    let skip = usize::from(matches!(steps.first(), Some(Step::Element)));
+    match steps.get(skip) {
+        Some(Step::Field(name)) if !CHANGE_FIELDS.contains(&name.as_str()) => Some(skip),
+        _ => None,
+    }
 }
 
 /// Concrete のルートのスキーマの x-view。無ければ `None`。

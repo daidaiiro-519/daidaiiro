@@ -20,7 +20,7 @@ pub use aggregates::document::write::Write;
 pub use aggregates::operation::operation::{Operation, OperationId, OperationKind};
 pub use aggregates::operation::violation::Violation;
 pub use failure::{ErrorCode, Failure};
-pub use services::changes::Changes;
+pub use services::changes::{ChangedPosition, Changes, changed_positions};
 pub use services::coverage::{Coverage, require_coverage};
 pub use services::improvement_material::{
     DocumentNow, ImprovementMaterial, PositionFindings, SkipReason, SkippedDocument,

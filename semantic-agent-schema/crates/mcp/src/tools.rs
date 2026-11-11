@@ -51,7 +51,7 @@ pub struct ToolSpec {
     params: &'static [Param],
 }
 
-pub const TOOLS: [ToolSpec; 9] = [
+pub const TOOLS: [ToolSpec; 11] = [
     ToolSpec {
         name: "create",
         description: "JSON ドキュメントを作る。json があれば、その内容を検証して書く。json が無く schemaId があれば、作成の依頼（AI が作る JSON ドキュメントの形と手順）を返す",
@@ -221,6 +221,56 @@ pub const TOOLS: [ToolSpec; 9] = [
                 "<command>:<id> の形で 1 件を指す（例: create:1）。指すときは path と limit を渡さない",
             ),
             param("limit", Shape::Integer, false, "返す件数の上限"),
+        ],
+    },
+    ToolSpec {
+        name: "history",
+        description: "操作の記録を新しい順に返す。change は変更の理由と、judgment は判定の理由 ・ 判定した値と一緒に返す。いまのファイルが最後に記録した内容と違えば、記録の無い変更として示す。記録しない",
+        params: &[
+            param(
+                "path",
+                Shape::Text,
+                false,
+                "絞る JSON ドキュメントの path（無ければすべて）",
+            ),
+            param(
+                "location",
+                Shape::Texts,
+                false,
+                "絞る instance location（JSON Pointer）の並び。その位置の change と判定だけを返す",
+            ),
+            param(
+                "operation",
+                Shape::Text,
+                false,
+                "<種類>:<番号> の形で 1 件を指す（例: update:3、判定は judge:5）。指すときは path ・ location ・ limit を渡さない",
+            ),
+            param("limit", Shape::Integer, false, "返す件数の上限"),
+        ],
+    },
+    ToolSpec {
+        name: "review",
+        description: "最後のコミットからの変更を確認する。変わった位置ごとの前 ・ 後 ・ 変更の理由 ・ 操作の番号 ・ 直した violated ・ いまの判定と理由を、文書をまるごと描いた HTML の 1 枚にして書き出す。記録しない",
+        params: &[
+            param(
+                "paths",
+                Shape::Texts,
+                true,
+                "確認する JSON ドキュメントの path",
+            ),
+            SCHEMAS,
+            param(
+                "designSystem",
+                Shape::Text,
+                true,
+                "デザインシステムの JSON の path",
+            ),
+            param(
+                "out",
+                Shape::Text,
+                true,
+                "HTML を書き出すディレクトリ。入力と重ならない所",
+            ),
         ],
     },
     ToolSpec {

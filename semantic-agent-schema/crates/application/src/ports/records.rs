@@ -91,6 +91,9 @@ pub trait Records {
     /// Concrete のハッシュが `concrete` の操作が参照した判定を、重ねずに返す。
     fn judgments_of_concrete(&self, concrete: &ContentHash) -> Result<Vec<Judgment>, Failure>;
 
+    /// 内容のハッシュ `hash` の、判定した時点の内容。記録に無ければ `None`。
+    fn content_of(&self, hash: &ContentHash) -> Result<Option<Vec<u8>>, Failure>;
+
     /// 確定のない意図の一覧を、書いた順に返す。
     fn unconfirmed_intents(&self) -> Result<Vec<UnconfirmedIntent>, Failure>;
 }

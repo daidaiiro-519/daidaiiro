@@ -1,0 +1,44 @@
+{
+  "git": false,
+  "title": "Git のリポジトリの外では、working tree が決まらないので rejected（not_in_git）を返す",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "not_in_git",
+          "/next": "semantic-agent-schema review memo.json --schemas schemas --design-system design/system.json --out site"
+        }
+      ]
+    }
+  ]
+}

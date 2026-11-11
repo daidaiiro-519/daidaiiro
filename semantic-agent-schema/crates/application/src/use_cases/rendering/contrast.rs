@@ -156,7 +156,7 @@ fn color_of(tokens: &Value, mode: &str, name: &str) -> Result<Rgb, String> {
 }
 
 /// WCAG 2.2 の relative luminance。sRGB の成分を線形にして 0.2126 R + 0.7152 G + 0.0722 B。
-fn luminance(r: f64, g: f64, b: f64) -> f64 {
+pub(super) fn luminance(r: f64, g: f64, b: f64) -> f64 {
     fn linear(v: f64) -> f64 {
         if v <= 0.04045 {
             v / 12.92

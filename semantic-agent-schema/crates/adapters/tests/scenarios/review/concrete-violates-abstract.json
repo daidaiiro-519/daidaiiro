@@ -1,0 +1,71 @@
+{
+  "title": "文書が従う Concrete が Abstract に違反していると、review は schema_violation（Concrete の path）で断る",
+  "files": {
+    "schemas/a.json": {
+      "$schema": "urn:semantic-agent-schema:abstract:v2",
+      "$id": "urn:example:a:v1",
+      "required": [
+        "$schema"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "x-prompt": {
+        "meaning": "テスト用の項目",
+        "rules": []
+      },
+      "properties": {
+        "$schema": {
+          "const": "urn:example:a:v1"
+        },
+        "name": {
+          "type": "string",
+          "x-view": "name",
+          "x-prompt": {
+            "meaning": "名前",
+            "rules": []
+          }
+        }
+      }
+    },
+    "b.json": {
+      "$schema": "urn:example:a:v1"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "b.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/properties/name/x-view",
+          "/instruction": {
+            "$prefix": "schemas/a.json の \"/properties/name/x-view\" を"
+          }
+        }
+      ],
+      "files": {
+        "site/b.html": null
+      }
+    }
+  ]
+}

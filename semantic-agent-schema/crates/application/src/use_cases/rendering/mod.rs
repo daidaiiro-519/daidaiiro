@@ -11,6 +11,7 @@
 
 mod catalog;
 mod contrast;
+mod frame;
 mod template;
 mod tokens;
 
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use crate::events::prompt::not_found;
 use crate::ports::{Documents, PageTemplates, Schemas, Validator};
 
+pub(crate) use frame::frame_style;
 pub use template::{Injection, Reference, Root, Step, TemplateAnalysis, TemplateSource};
 
 /// 描画の引数。
@@ -51,7 +53,7 @@ impl Rendered {
 }
 
 /// 読んで検査したデザイントークン。
-struct CheckedTokens {
+pub(crate) struct CheckedTokens {
     path: Path,
     tree: Value,
     list: Vec<tokens::Token>,
@@ -60,16 +62,16 @@ struct CheckedTokens {
 }
 
 /// 読んで検査したデザインシステム。
-struct DesignSystem {
+pub(crate) struct DesignSystem {
     templates: Vec<(String, TemplateSource)>,
     tokens: CheckedTokens,
 }
 
 /// 描き終えた HTML 1 つ。
-struct Page {
-    path: Path,
-    out: Path,
-    html: String,
+pub(crate) struct Page {
+    pub(crate) path: Path,
+    pub(crate) out: Path,
+    pub(crate) html: String,
 }
 
 /// 範囲のインスタンスを、デザインシステムで HTML にして書き出す。
@@ -126,13 +128,16 @@ fn invalid_json(path: &Path, error: &serde_json::Error) -> Failure {
 }
 
 /// 文書を読んで JSON の値にする。
-fn read_json<D: Documents>(documents: &D, path: &Path) -> Result<(Document, Value), Failure> {
+pub(crate) fn read_json<D: Documents>(
+    documents: &D,
+    path: &Path,
+) -> Result<(Document, Value), Failure> {
     let content = documents.read(path)?.ok_or_else(|| not_found(path))?;
     let value = serde_json::from_slice(&content).map_err(|error| invalid_json(path, &error))?;
     Ok((Document::new(path.clone(), content), value))
 }
 
-fn violations_to_failures(path: &Path, violations: &[Violation]) -> Vec<Failure> {
+pub(crate) fn violations_to_failures(path: &Path, violations: &[Violation]) -> Vec<Failure> {
     violations
         .iter()
         .map(|violation| Failure::schema_violation(path.as_str(), violation))
@@ -177,7 +182,7 @@ fn read_text<D: Documents>(documents: &D, path: &Path) -> Result<String, Failure
 }
 
 /// デザインシステムを読み、契約のスキーマで検証して、テンプレートとデザイントークンを読んで検査する。
-fn load_design_system<D: Documents, V: Validator>(
+pub(crate) fn load_design_system<D: Documents, V: Validator>(
     documents: &D,
     validator: &V,
     path: &Path,
@@ -314,6 +319,16 @@ fn read_tokens<V: Validator>(
     }
 }
 
+/// 読んで、Concrete で検証したインスタンス。
+pub(crate) struct Instance {
+    pub(crate) document: Document,
+    pub(crate) value: Value,
+    /// 従う Concrete の `$id`（`$schema`）。
+    pub(crate) schema_id: String,
+    /// 従う Concrete のルートのスキーマ。
+    concrete: Value,
+}
+
 /// インスタンスを読み、Concrete で検証して、描く。
 fn page<D: Documents, V: Validator, S: Schemas, T: PageTemplates>(
     documents: &D,
@@ -324,6 +339,31 @@ fn page<D: Documents, V: Validator, S: Schemas, T: PageTemplates>(
     path: &Path,
     out: &Path,
 ) -> Result<Page, Vec<Failure>> {
+    let instance = read_instance(documents, validator, schemas, path)?;
+    let html = render_instance(
+        documents,
+        validator,
+        schemas,
+        templates,
+        design_system,
+        &instance,
+        &json!([]),
+    )?;
+    let target = output_path(out, path).map_err(|f| vec![f])?;
+    Ok(Page {
+        path: path.clone(),
+        out: target,
+        html,
+    })
+}
+
+/// インスタンスを読み、従う Concrete で検証する。
+pub(crate) fn read_instance<D: Documents, V: Validator, S: Schemas>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
+    path: &Path,
+) -> Result<Instance, Vec<Failure>> {
     let single = |failure: Failure| vec![failure];
     let (document, value) = read_json(documents, path).map_err(single)?;
     let schema_id = value["$schema"]
@@ -345,32 +385,61 @@ fn page<D: Documents, V: Validator, S: Schemas, T: PageTemplates>(
     if !violations.is_empty() {
         return Err(violations_to_failures(path, &violations));
     }
-    let target = output_path(out, path).map_err(single)?;
-    let html = if schema_id == ids::DESIGN_SYSTEM
-        && template::view_of(&concrete) == Some("design-system")
-    {
-        render_catalog(documents, validator, schemas, templates, path, &value)?
-    } else {
-        let definitions: Vec<Value> = schemas
-            .referenced_definitions(&schema_id)
-            .map_err(single)?
-            .iter()
-            .map(parse_definition)
-            .collect();
-        render_with_template(
-            templates,
-            design_system,
-            path,
-            &value,
-            &concrete,
-            &definitions,
-        )?
-    };
-    Ok(Page {
-        path: path.clone(),
-        out: target,
-        html,
+    Ok(Instance {
+        document,
+        value,
+        schema_id,
+        concrete,
     })
+}
+
+/// 読んだインスタンスを、テンプレートで描く。`changes` は、変わった位置の一覧（各要素は `{location, op}`）で、
+/// テンプレートが `changes` として引ける。描画だけのときは空の配列。
+pub(crate) fn render_instance<D: Documents, V: Validator, S: Schemas, T: PageTemplates>(
+    documents: &D,
+    validator: &V,
+    schemas: &S,
+    templates: &T,
+    design_system: &DesignSystem,
+    instance: &Instance,
+    changes: &Value,
+) -> Result<String, Vec<Failure>> {
+    let single = |failure: Failure| vec![failure];
+    let path = instance.document.path();
+    if instance.schema_id == ids::DESIGN_SYSTEM
+        && template::view_of(&instance.concrete) == Some("design-system")
+    {
+        return render_catalog(
+            documents,
+            validator,
+            schemas,
+            templates,
+            path,
+            &instance.value,
+        );
+    }
+    let definitions: Vec<Value> = schemas
+        .referenced_definitions(&instance.schema_id)
+        .map_err(single)?
+        .iter()
+        .map(parse_definition)
+        .collect();
+    render_with_template(
+        templates,
+        design_system,
+        path,
+        &instance.value,
+        &instance.concrete,
+        &definitions,
+        changes,
+    )
+}
+
+impl DesignSystem {
+    /// 検査したデザイントークン。
+    pub(crate) fn tokens(&self) -> &CheckedTokens {
+        &self.tokens
+    }
 }
 
 fn parse_definition(definition: &SchemaDefinition) -> Value {
@@ -385,6 +454,7 @@ fn render_with_template<T: PageTemplates>(
     value: &Value,
     concrete: &Value,
     definitions: &[Value],
+    changes: &Value,
 ) -> Result<String, Vec<Failure>> {
     let missing = |reason: String| {
         vec![Failure::new(
@@ -426,7 +496,7 @@ fn render_with_template<T: PageTemplates>(
         return Err(failures);
     }
     templates
-        .render(source, value, &design_system.tokens.tree)
+        .render(source, value, &design_system.tokens.tree, changes)
         .map_err(|f| vec![f])
 }
 
@@ -455,14 +525,14 @@ fn render_catalog<D: Documents, V: Validator, S: Schemas, T: PageTemplates>(
 }
 
 /// 書き出す path。`--out` の下に、元の path の `.json` を `.html` にしたもの。
-fn output_path(out: &Path, path: &Path) -> Result<Path, Failure> {
+pub(crate) fn output_path(out: &Path, path: &Path) -> Result<Path, Failure> {
     let stem = path.as_str().strip_suffix(".json").unwrap_or(path.as_str());
     Path::new(&format!("{out}/{stem}.html"))
 }
 
 /// 書き出す先が入力と重なれば `out_overlap`。重なるのは、`--out` か書き出す path が入力のファイル
 /// （インスタンス ・ デザインシステム ・ テンプレート ・ デザイントークン）と同じとき、書き出す path どうしが同じときである。
-fn check_overlap(
+pub(crate) fn check_overlap(
     input: &RenderInput,
     design_system: &DesignSystem,
     pages: &[Page],
@@ -506,7 +576,7 @@ fn check_overlap(
 }
 
 /// 描き終えた HTML を、すべて書き出す。1 つずつ、一時ファイル → fsync → 名前の変更で書く。
-fn write_all<D: Documents>(documents: &mut D, pages: &[Page]) -> Result<(), Failure> {
+pub(crate) fn write_all<D: Documents>(documents: &mut D, pages: &[Page]) -> Result<(), Failure> {
     for page in pages {
         let written = documents
             .write_temporary(&page.out, page.html.as_bytes())

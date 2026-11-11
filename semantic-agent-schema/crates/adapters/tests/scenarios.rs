@@ -15,7 +15,7 @@ use semantic_agent_schema_domain::ContentHash;
 use serde_json::{Map, Value};
 
 const EXECUTABLE: &str = env!("CARGO_BIN_EXE_semantic-agent-schema");
-const SCENARIO_COUNT: usize = 110;
+const SCENARIO_COUNT: usize = 133;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -350,8 +350,57 @@ fn prepare_step(root: &Path, step: &Value) {
         .for_each(|path| fs::remove_file(root.join(path.as_str().unwrap())).unwrap());
 }
 
+/// 含まれるべき文字列が、ファイルに無い所。`filesContain` は、path → 含まれる文字列の一覧。
+fn contained_differences(root: &Path, step: &Value) -> Vec<String> {
+    object(step, "filesContain")
+        .iter()
+        .flat_map(|(path, parts)| {
+            let text = fs::read_to_string(root.join(path)).unwrap_or_default();
+            parts
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|part| !text.contains(part))
+                .map(|part| format!("ファイル {path} に {part:?} が含まれない"))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// 実行の前に、シナリオが言うコミットをする。`commit` の値はコミットのメッセージで、working tree のすべてをコミットする。
+/// 引数（`args`）の無いステップは、このコミットだけを行う。
+fn commit_all(root: &Path, base: &Path, message: &str) {
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .args([
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(root)
+            .env("GIT_CEILING_DIRECTORIES", base)
+            .stdout(Stdio::null())
+            .status()
+            .expect("git を起動できない");
+        assert!(status.success(), "git {args:?} の失敗");
+    };
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", message]);
+}
+
 fn step_differences(sandbox: &Sandbox, index: usize, step: &Value) -> Vec<String> {
     prepare_step(&sandbox.work, step);
+    if let Some(message) = step.get("commit").and_then(Value::as_str) {
+        commit_all(&sandbox.work, &sandbox.base, message);
+    }
+    if step.get("args").is_none() {
+        return Vec::new();
+    }
     let run = execute(sandbox, step);
     let expected_exit = step["exit"].as_i64().and_then(|n| i32::try_from(n).ok());
     let exit = (run.exit != expected_exit).then(|| {
@@ -363,6 +412,7 @@ fn step_differences(sandbox: &Sandbox, index: usize, step: &Value) -> Vec<String
     exit.into_iter()
         .chain(events_differences(&sandbox.work, step, &run))
         .chain(files_differences(&sandbox.work, step))
+        .chain(contained_differences(&sandbox.work, step))
         .map(|diff| format!("step {index}: {diff}"))
         .collect()
 }

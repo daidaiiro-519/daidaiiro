@@ -1,0 +1,87 @@
+{
+  "title": "文書が HEAD に無いと（ほかのファイルだけがコミット済み）、review はすべての位置を add として扱う",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "commit": "スキーマとデザイン"
+    },
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/counts": {
+            "changed": 3,
+            "unrecorded": 0,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 3,
+            "needsRejudging": 0
+          }
+        }
+      ],
+      "filesContain": {
+        "site/memo.html": [
+          "比べた基準：なし"
+        ]
+      }
+    }
+  ]
+}

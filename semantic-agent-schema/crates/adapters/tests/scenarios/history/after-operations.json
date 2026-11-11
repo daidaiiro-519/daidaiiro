@@ -1,0 +1,201 @@
+{
+  "title": "作成 ・ 更新 ・ 判定のあと、history は操作を新しい順に operation_listed で返す。change は変更の理由と、judgment は判定の理由 ・ 判定した値と一緒に返す。件数 ・ 位置 ・ 操作の id で絞れる。判定の操作の id は judge:<番号>。Concrete を先に判定済みにしておく（setup）ので、通し番号は 2 から始まる",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\", \"reason\": \"週次になった\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 4 文字で、20 文字以内である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "judge:4",
+          "/path": "memo.json",
+          "/judgments/0/rule": "title-short",
+          "/judgments/0/instanceLocation": "/title",
+          "/judgments/0/verdict": "verified",
+          "/judgments/0/by": "ai",
+          "/judgments/0/reason": "題名は 4 文字で、20 文字以内である",
+          "/judgments/0/value": "\"週次会議\""
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "update:3",
+          "/path": "memo.json",
+          "/changes/0/instanceLocation": "/title",
+          "/changes/0/op": "replace",
+          "/changes/0/before": "\"定例会議\"",
+          "/changes/0/after": "\"週次会議\"",
+          "/changes/0/reason": "週次になった"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "create:2",
+          "/path": "memo.json",
+          "/changes/0/instanceLocation": "",
+          "/changes/0/op": "add",
+          "/changes/0/reason": "メモを作る"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "judge:1",
+          "/path": "schemas/memo.json"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "memo.json",
+        "--limit",
+        "2"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "judge:4"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "update:3"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--location",
+        "/title"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "judge:4"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "update:3",
+          "/changes/0/reason": "週次になった"
+        },
+        {
+          "/event": "operation_listed",
+          "/id": "create:2",
+          "/changes/0/instanceLocation": "/title",
+          "/changes/0/reason": "メモを作る"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--operation",
+        "update:3"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "update:3",
+          "/schemaId": "urn:example:memo:v1",
+          "/changes/0/before": "\"定例会議\"",
+          "/changes/0/after": "\"週次会議\"",
+          "/changes/0/reason": "週次になった"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--operation",
+        "judge:4"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "operation_listed",
+          "/id": "judge:4",
+          "/judgments/0/rule": "title-short",
+          "/judgments/0/verdict": "verified",
+          "/judgments/0/reason": "題名は 4 文字で、20 文字以内である",
+          "/judgments/0/value": "\"週次会議\""
+        }
+      ]
+    }
+  ]
+}

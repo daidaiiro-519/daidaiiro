@@ -1,0 +1,186 @@
+{
+  "title": "コミットのあとに update した位置は、review が変わった位置として、前 → 後 ・ 変更の理由 ・ 操作の番号 ・ いまの判定と一緒に HTML に書き出す。使う側のテンプレートは changes で変わった位置をハイライトする。エディタで直した位置は「記録に無い」と示し、判定し直しが必要の印も付く",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    }
+  },
+  "setup": [
+    {
+      "args": [
+        "judge",
+        "schemas/memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "-"
+      ],
+      "stdinFixture": "memo.concrete-judgments.json"
+    }
+  ],
+  "steps": [
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 4 文字である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "commit": "メモを作る"
+    },
+    {
+      "args": [
+        "update",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--patch",
+        "[{\"op\": \"replace\", \"path\": \"/title\", \"value\": \"週次会議\", \"reason\": \"週次になった\"}]"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "updated"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "judge",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--judgments",
+        "{\"contentHash\": \"{sha256 memo.json}\", \"judgments\": [{\"rule\": \"title-short\", \"instanceLocation\": \"/title\", \"verdict\": \"verified\", \"reason\": \"題名は 4 文字である\"}]}"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "judged"
+        }
+      ]
+    },
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/path": "memo.json",
+          "/out": "site/memo.html",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 0,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 0,
+            "needsRejudging": 0
+          }
+        }
+      ],
+      "filesContain": {
+        "site/memo.html": [
+          "変更の確認",
+          "週次になった",
+          "update:4",
+          "定例会議",
+          "週次会議",
+          "data-change=&quot;replace&quot;",
+          "<iframe",
+          "判定し直しが必要 0"
+        ]
+      }
+    },
+    {
+      "write": {
+        "memo.json": {
+          "$schema": "urn:example:memo:v1",
+          "title": "外で直した"
+        }
+      },
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site2"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "reviewed",
+          "/counts": {
+            "changed": 1,
+            "unrecorded": 1,
+            "violated": 0,
+            "unverified": 0,
+            "notJudged": 0,
+            "needsRejudging": 1
+          }
+        }
+      ],
+      "filesContain": {
+        "site2/memo.html": [
+          "記録に無い",
+          "外で直した",
+          "判定し直しが必要"
+        ]
+      }
+    }
+  ]
+}

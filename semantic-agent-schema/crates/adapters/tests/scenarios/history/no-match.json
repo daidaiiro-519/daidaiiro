@@ -1,0 +1,71 @@
+{
+  "title": "条件に合う操作が無いと、history は何も返さずに終わる（終了コード 0）。記録のファイルが無いときも何も返さず、記録のファイルを作らない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "history"
+      ],
+      "exit": 0,
+      "events": [],
+      "files": {
+        ".git/semantic-agent-schema/records.sqlite": null
+      }
+    },
+    {
+      "args": [
+        "history",
+        "memo.json",
+        "--location",
+        "/title"
+      ],
+      "exit": 0,
+      "events": [],
+      "files": {
+        ".git/semantic-agent-schema/records.sqlite": null
+      }
+    },
+    {
+      "args": [
+        "create",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--json",
+        "{\"$schema\": \"urn:example:memo:v1\", \"title\": \"定例会議\"}",
+        "--reason",
+        "メモを作る"
+      ],
+      "exit": 0,
+      "events": [
+        {
+          "/event": "created"
+        },
+        {
+          "/event": "judgment_requested"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "other.json"
+      ],
+      "exit": 0,
+      "events": []
+    },
+    {
+      "args": [
+        "history",
+        "--location",
+        "/status"
+      ],
+      "exit": 0,
+      "events": []
+    }
+  ]
+}

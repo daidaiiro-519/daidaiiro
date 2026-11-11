@@ -1,6 +1,6 @@
 //! テンプレートの静的な読み取り。minijinja の構文木（`unstable_machinery`）をたどり、次の 4 つを集める。
 //!
-//! - `value` と `tokens` から始まる欄の参照（`{% for %}` の要素 ・ `{% set %}` ・ `{% with %}` に入れた欄もたどる）
+//! - `value` ・ `tokens` ・ `changes` から始まる欄の参照（`{% for %}` の要素 ・ `{% set %}` ・ `{% with %}` に入れた欄もたどる）
 //! - 渡していない名前
 //! - `<script>` と `<style>` の中への値の差し込み
 //! - `<script>` の JS が読む欄（データは `<script type="application/json" id="…">{{ … | tojson }}</script>` から読む）
@@ -173,6 +173,13 @@ impl Walker {
             "tokens".to_owned(),
             Some(Place {
                 root: Root::Tokens,
+                steps: Vec::new(),
+            }),
+        );
+        scope.insert(
+            "changes".to_owned(),
+            Some(Place {
+                root: Root::Changes,
                 steps: Vec::new(),
             }),
         );

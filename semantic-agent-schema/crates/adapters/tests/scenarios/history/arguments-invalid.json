@@ -1,0 +1,70 @@
+{
+  "title": "引数が history の形に違反すると rejected を返す（--operation の形 ・ 1件を指すときの path と --limit と --location）",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "history",
+        "--operation",
+        "x"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid",
+          "/instanceLocation": "/operation"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "memo.json",
+        "--operation",
+        "update:1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--operation",
+        "update:1",
+        "--limit",
+        "1"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid"
+        }
+      ]
+    },
+    {
+      "args": [
+        "history",
+        "--location",
+        "title"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "arguments_invalid"
+        }
+      ]
+    }
+  ]
+}

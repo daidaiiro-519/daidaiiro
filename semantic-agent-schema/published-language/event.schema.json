@@ -54,6 +54,15 @@
     },
     {
       "$ref": "#/$defs/rejected"
+    },
+    {
+      "$ref": "#/$defs/operation_listed"
+    },
+    {
+      "$ref": "#/$defs/unrecorded"
+    },
+    {
+      "$ref": "#/$defs/reviewed"
     }
   ],
   "$defs": {
@@ -1339,6 +1348,384 @@
       },
       "x-prompt": {
         "meaning": "違反を伝えるイベント。理由は code。AI は instruction に従い、next を実行する",
+        "rules": []
+      }
+    },
+    "operation_listed": {
+      "description": "操作の記録の1件を返した（history）。change は変更の理由と、judgment は判定の理由 ・ 判定した値と一緒に返す",
+      "type": "object",
+      "required": [
+        "event",
+        "id",
+        "path",
+        "at",
+        "schemaId",
+        "contentHash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "operation_listed"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(create|update|validate|judge):[1-9][0-9]*$",
+          "x-prompt": {
+            "meaning": "操作の id。<種類>:<番号> の形で、判定の操作は judge:<番号>。history --operation で1件を指せる",
+            "rules": []
+          }
+        },
+        "path": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "対象の JSON ドキュメントの path",
+            "rules": []
+          }
+        },
+        "at": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "操作の時刻。UTC で RFC 3339 の形",
+            "rules": []
+          }
+        },
+        "schemaId": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "従う Concrete（Concrete なら Abstract）の $id",
+            "rules": []
+          }
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash",
+          "x-prompt": {
+            "meaning": "操作の時点の内容のハッシュ",
+            "rules": []
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "instanceLocation",
+              "op",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "instanceLocation": {
+                "$ref": "#/$defs/pointer",
+                "x-prompt": {
+                  "meaning": "変えた値の instance location",
+                  "rules": []
+                }
+              },
+              "op": {
+                "enum": [
+                  "add",
+                  "remove",
+                  "replace"
+                ],
+                "x-prompt": {
+                  "meaning": "変更の種類。値が増えた ・ 減った ・ 変わったのどれか",
+                  "rules": []
+                }
+              },
+              "before": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "変える前の値。JSON の文字列",
+                  "rules": []
+                }
+              },
+              "after": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "変えた後の値。JSON の文字列",
+                  "rules": []
+                }
+              },
+              "reason": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "変更の理由",
+                  "rules": []
+                }
+              },
+              "fixedReason": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "この変更が直した violated の判定の理由。直していなければ無い",
+                  "rules": []
+                }
+              }
+            }
+          },
+          "x-prompt": {
+            "meaning": "書く操作で変えた値の並び。1件が instance location ごとの前後の値と理由",
+            "rules": []
+          }
+        },
+        "judgments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rule",
+              "instanceLocation",
+              "verdict",
+              "by",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "判定した rule の id",
+                  "rules": []
+                }
+              },
+              "instanceLocation": {
+                "$ref": "#/$defs/pointer",
+                "x-prompt": {
+                  "meaning": "判定した値の instance location",
+                  "rules": []
+                }
+              },
+              "verdict": {
+                "enum": [
+                  "verified",
+                  "violated",
+                  "unverified"
+                ],
+                "x-prompt": {
+                  "meaning": "判定の結果。満たしたのは verified だけ",
+                  "rules": []
+                }
+              },
+              "by": {
+                "enum": [
+                  "machine",
+                  "ai"
+                ],
+                "x-prompt": {
+                  "meaning": "判定した者。machine は機械的な検証、ai は AI の判定",
+                  "rules": []
+                }
+              },
+              "reason": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "判定の理由",
+                  "rules": []
+                }
+              },
+              "value": {
+                "type": "string",
+                "x-prompt": {
+                  "meaning": "判定した時点の内容の、その位置の値。JSON の文字列。内容が記録に無いときは無い",
+                  "rules": []
+                }
+              }
+            }
+          },
+          "x-prompt": {
+            "meaning": "判定の操作が参照した判定の並び。1件が rule と instance location の組の結果と、判定した値",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "操作の記録の1件を返したことを表すイベント。change は変更の理由と、judgment は判定の理由 ・ 判定した値と一緒に持つ",
+        "rules": []
+      }
+    },
+    "unrecorded": {
+      "description": "いまのファイルが、最後に記録した内容と違う。記録の無い変更として示す",
+      "type": "object",
+      "required": [
+        "event",
+        "path",
+        "contentHash",
+        "recordedHash",
+        "operation",
+        "instruction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "unrecorded"
+        },
+        "path": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "記録の無い変更がある JSON ドキュメントの path",
+            "rules": []
+          }
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash",
+          "x-prompt": {
+            "meaning": "いまのファイルの内容のハッシュ",
+            "rules": []
+          }
+        },
+        "recordedHash": {
+          "$ref": "#/$defs/hash",
+          "x-prompt": {
+            "meaning": "最後の書く操作が記録した内容のハッシュ",
+            "rules": []
+          }
+        },
+        "operation": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "最後の書く操作の id",
+            "rules": []
+          }
+        },
+        "instruction": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "記録の無い変更であることと、扱いは Git で決めることを伝える文",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "いまのファイルが最後に記録した内容と違うこと（記録の無い変更）を表すイベント",
+        "rules": []
+      }
+    },
+    "reviewed": {
+      "description": "文書1つの変更の確認を HTML にして書き出した。文書1つにつき1つ",
+      "type": "object",
+      "required": [
+        "event",
+        "path",
+        "out",
+        "counts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "reviewed"
+        },
+        "path": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "確認した文書の path",
+            "rules": []
+          }
+        },
+        "out": {
+          "type": "string",
+          "x-prompt": {
+            "meaning": "書き出した HTML の path",
+            "rules": []
+          }
+        },
+        "counts": {
+          "type": "object",
+          "required": [
+            "changed",
+            "unrecorded",
+            "violated",
+            "unverified",
+            "notJudged",
+            "needsRejudging"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "changed": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "変わった位置の数",
+                "rules": []
+              }
+            },
+            "unrecorded": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "変更が記録に無い位置の数",
+                "rules": []
+              }
+            },
+            "violated": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "最新の判定が violated の位置の数",
+                "rules": []
+              }
+            },
+            "unverified": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "最新の判定が unverified の位置の数",
+                "rules": []
+              }
+            },
+            "notJudged": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "判定が無い位置の数",
+                "rules": []
+              }
+            },
+            "needsRejudging": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "判定した時点の内容か Concrete がいまと違う位置の数",
+                "rules": []
+              }
+            }
+          },
+          "x-prompt": {
+            "meaning": "変わった位置の数と、印ごとの位置の数",
+            "rules": []
+          }
+        },
+        "followers": {
+          "type": "object",
+          "required": [
+            "notRejudged",
+            "relaxed"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "notRejudged": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "判定し直していない組の数",
+                "rules": []
+              }
+            },
+            "relaxed": {
+              "type": "integer",
+              "minimum": 0,
+              "x-prompt": {
+                "meaning": "violated から verified に変わった組の数。rule を緩めた疑い",
+                "rules": []
+              }
+            }
+          },
+          "x-prompt": {
+            "meaning": "文書が Concrete のときの、従う文書の判定し直しの状況",
+            "rules": []
+          }
+        }
+      },
+      "x-prompt": {
+        "meaning": "文書1つの変更の確認を HTML にして書き出したことを表すイベント",
         "rules": []
       }
     }

@@ -205,7 +205,7 @@ fn instance_request(session: &mut Session) -> Vec<String> {
 }
 
 #[test]
-fn ツールの一覧は_9_つで_名前は_コマンド名と同じ() {
+fn ツールの一覧は_11_つで_名前は_コマンド名と同じ() {
     let repository = Repository::new();
     let mut session = Session::start(&repository);
     let listed = session.request("tools/list", json!({}));
@@ -219,7 +219,7 @@ fn ツールの一覧は_9_つで_名前は_コマンド名と同じ() {
         names,
         [
             "create", "describe", "improve", "update", "validate", "judge", "search", "log",
-            "render"
+            "history", "review", "render"
         ]
     );
 }
@@ -247,7 +247,7 @@ fn 各ツールの_inputschema_は_properties_を持つ_object_で_schema_を持
             )
         })
         .collect();
-    assert_eq!(shapes, vec![(true, true, true); 9]);
+    assert_eq!(shapes, vec![(true, true, true); 11]);
 }
 
 #[test]
@@ -810,5 +810,143 @@ fn 改善のツールの引数が足りなければ_iserror_で_rejected() {
             result["isError"].clone()
         ),
         (json!("arguments_invalid"), json!(true))
+    );
+}
+
+/// 記録に残っている操作の列（作成 → 更新）を作る。
+fn create_then_update(session: &mut Session) {
+    create_plan(session);
+    session.call(
+        "update",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "patch": [{"op": "replace", "path": "/title", "value": "設計を直す", "reason": "題名を直す"}]}),
+    );
+}
+
+#[test]
+fn 記録の参照のツールは_コマンド行の入口と同じ_operation_listed_を返す() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    create_then_update(&mut session);
+    let result = session.call("history", json!({}));
+    let mcp: Vec<Value> = texts(&result).iter().map(|text| parsed(text)).collect();
+    let cli = cli_events(&repository, &["history"]);
+    assert_eq!(
+        (mcp.clone(), mcp[0]["event"].clone(), mcp.len()),
+        (cli, json!("operation_listed"), 2)
+    );
+}
+
+#[test]
+fn 記録の参照のツールは_位置と操作の_id_で絞れる() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    create_then_update(&mut session);
+    let by_location = session.call("history", json!({"location": ["/title"], "limit": 1}));
+    let by_id = session.call("history", json!({"operation": "update:2"}));
+    let shown =
+        |result: &Value| -> Vec<Value> { texts(result).iter().map(|text| parsed(text)).collect() };
+    assert_eq!(
+        (shown(&by_location), shown(&by_id),),
+        (
+            cli_events(
+                &repository,
+                &["history", "--location", "/title", "--limit", "1"]
+            ),
+            cli_events(&repository, &["history", "--operation", "update:2"]),
+        )
+    );
+}
+
+#[test]
+fn 存在しない操作を指すと_iserror_で_operation_not_found() {
+    let repository = Repository::new();
+    let mut session = Session::start(&repository);
+    create_then_update(&mut session);
+    let result = session.call("history", json!({"operation": "update:9"}));
+    assert_eq!(
+        (
+            parsed(&texts(&result)[0])["code"].clone(),
+            result["isError"].clone()
+        ),
+        (json!("operation_not_found"), json!(true))
+    );
+}
+
+fn write_design(repository: &Repository) {
+    let write = |path: &str, content: &str| {
+        let file = repository.0.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    };
+    write(
+        "design/system.json",
+        include_str!("../../adapters/tests/scenarios/fixtures/review-design.system.json")
+            .replace("\"memo\"", "\"schedule\"")
+            .replace("templates/memo.html", "templates/schedule.html")
+            .as_str(),
+    );
+    write(
+        "design/system.tokens.json",
+        include_str!("../../adapters/tests/scenarios/fixtures/review-design.tokens.json"),
+    );
+    write(
+        "design/templates/schedule.html",
+        "{% for c in changes %}<i data-at=\"{{ c.location }}\"></i>{% endfor %}<h1>{{ value.title }}</h1>",
+    );
+}
+
+#[test]
+fn 変更の確認のツールは_コマンド行の入口と同じ_reviewed_と同じ_html_になる() {
+    let repository = Repository::new();
+    write_design(&repository);
+    let mut session = Session::start(&repository);
+    create_plan(&mut session);
+    for args in [
+        &["add", "-A"][..],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@e",
+            "commit",
+            "-q",
+            "-m",
+            "作成",
+        ][..],
+    ] {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(&repository.0)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    session.call(
+        "update",
+        json!({"path": "schedule.json", "schemas": ["schemas"], "patch": [{"op": "replace", "path": "/title", "value": "設計を直す", "reason": "題名を直す"}]}),
+    );
+    let result = session.call(
+        "review",
+        json!({"paths": ["schedule.json"], "schemas": ["schemas"], "designSystem": "design/system.json", "out": "site"}),
+    );
+    let mcp: Vec<Value> = texts(&result).iter().map(|text| parsed(text)).collect();
+    let mcp_html = fs::read_to_string(repository.0.join("site/schedule.html")).unwrap();
+    let cli = cli_events(
+        &repository,
+        &[
+            "review",
+            "schedule.json",
+            "--schemas",
+            "schemas",
+            "--design-system",
+            "design/system.json",
+            "--out",
+            "site",
+        ],
+    );
+    let cli_html = fs::read_to_string(repository.0.join("site/schedule.html")).unwrap();
+    assert_eq!(
+        (mcp.clone(), mcp_html, mcp[0]["event"].clone()),
+        (cli, cli_html, json!("reviewed"))
     );
 }

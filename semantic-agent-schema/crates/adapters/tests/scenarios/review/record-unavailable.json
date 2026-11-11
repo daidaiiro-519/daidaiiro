@@ -1,0 +1,50 @@
+{
+  "title": "操作の記録を開けない（壊れている）と、review は rejected（record_unavailable）を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "design/system.json": {
+      "$fixture": "review-design.system.json"
+    },
+    "design/system.tokens.json": {
+      "$fixture": "review-design.tokens.json"
+    },
+    "design/templates/memo.html": {
+      "$fixture": "review-memo.html"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        ".git/semantic-agent-schema/records.sqlite": {
+          "broken": true
+        }
+      },
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "record_unavailable"
+        }
+      ],
+      "files": {
+        "site/memo.html": null
+      }
+    }
+  ]
+}

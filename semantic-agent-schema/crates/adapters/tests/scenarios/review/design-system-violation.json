@@ -1,0 +1,50 @@
+{
+  "title": "デザインシステムが契約のスキーマに違反していると、review は rejected を返し、1つも書き出さない",
+  "files": {
+    "schemas/memo.json": {
+      "$fixture": "memo.schema.json"
+    },
+    "memo.json": {
+      "$schema": "urn:example:memo:v1",
+      "title": "定例会議"
+    },
+    "design/system.json": {
+      "$schema": "urn:semantic-agent-schema:design-system:v2",
+      "templateLanguage": {
+        "name": "html/template",
+        "version": "3.0.5"
+      },
+      "tokens": "system.tokens.json"
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "review",
+        "memo.json",
+        "--schemas",
+        "schemas",
+        "--design-system",
+        "design/system.json",
+        "--out",
+        "site"
+      ],
+      "exit": 1,
+      "events": [
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": ""
+        },
+        {
+          "/event": "rejected",
+          "/code": "schema_violation",
+          "/instanceLocation": "/templateLanguage/name"
+        }
+      ],
+      "files": {
+        "site/memo.html": null
+      }
+    }
+  ]
+}
