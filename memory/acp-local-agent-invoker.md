@@ -88,3 +88,7 @@ metadata:
 - Claude Code：`claude --bg` は約1秒で id を返す。`claude agents --json` は status ・ state だけで本文なし（本文は会話の記録ファイル）。終わっても idle で残り、動いているところへ `--bg --resume` すると写しを作る。`claude stop` のあと `--bg --resume` で同じ ID で続く。信頼したフォルダだけ。`-w` は未実測。
 - Codex：`codex app-server` は JSON-RPC（stdio ・ unix ・ ws）。thread/start ・ turn/start（すぐ返る）・ 通知 turn/completed ・ turn/steer ・ turn/interrupt。109メソッド。JSON Schema を生成できる。
 - 利用者は、ステップ6（承認待ち）の前に、これを見てステップ1の目的と範囲を見直すかを判断する。
+
+## 2026-11-15 利用者の決定（W14）
+- B（薄く作る）で進める。利用者：「これはUIUXを提供するもの」「sessionをどう管理するか、それをどう目的という部分にフォーカスしてUIUXを提供するかの問題」「常駐型はかなり使えるアイデア」。
+- 影響：ステップ1の範囲（画面は範囲外 ・ 指揮の判断は呼ぶ側）とステップ2の語（「目的」は基盤で使わない）を見直す。常駐型（記事の inbox ・ タイマー ・ outbox）を取り込むかも見直す。ステップ6は承認待ちのまま止める。

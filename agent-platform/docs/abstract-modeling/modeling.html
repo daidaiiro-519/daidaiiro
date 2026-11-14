@@ -100,7 +100,7 @@ details.more[open]{display:grid;gap:12px}
 </style>
 <main>
 <header class="card"><p class="soft">エージェント基盤 ・ ユースケース駆動モデリング</p><h1>エージェント基盤のモデリング</h1>
-<p>いまは<b>ステップ5の承認待ち</b>です。承認済みのステップは、承認したことだけを出し、図と詳細は畳んであります。</p><ol class="steps"><li><a href="#step1" class=""><span class="n">1</span><span>目的</span><span class="chip">承認済み</span></a></li><li><a href="#step2" class=""><span class="n">2</span><span>区切られた文脈の仮説</span><span class="chip">承認済み</span></a></li><li><a href="#step3" class=""><span class="n">3</span><span>ユースケースの探索</span><span class="chip">承認済み</span></a></li><li><a href="#step4" class=""><span class="n">4</span><span>状態遷移と業務ルール</span><span class="chip">承認済み</span></a></li><li><a href="#step5" class="now"><span class="n">5</span><span>担保の振り分け</span><span class="chip chg">承認待ち</span></a></li><li><a class="todo"><span class="n">6</span><span>ドメインモデルの導出</span><span class="chip keep">まだ</span></a></li><li><a class="todo"><span class="n">7</span><span>集約の導出</span><span class="chip keep">まだ</span></a></li><li><a class="todo"><span class="n">8</span><span>実装構造の選択</span><span class="chip keep">まだ</span></a></li></ol><p><a href="#ref">参考：最初の整理（第5版。JSON-RPC ・ Unix ソケットなど）</a></p></header>
+<p>いまは<b>ステップ6の承認待ち</b>です。その前に、<a href="#builtins">製品に入っている機能の実測</a>から、基盤を作るかを決めてください。承認済みのステップは、承認したことだけを出し、図と詳細は畳んであります。</p><ol class="steps"><li><a href="#step1" class=""><span class="n">1</span><span>目的</span><span class="chip">承認済み</span></a></li><li><a href="#step2" class=""><span class="n">2</span><span>区切られた文脈の仮説</span><span class="chip">承認済み</span></a></li><li><a href="#step3" class=""><span class="n">3</span><span>ユースケースの探索</span><span class="chip">承認済み</span></a></li><li><a href="#step4" class=""><span class="n">4</span><span>状態遷移と業務ルール</span><span class="chip">承認済み</span></a></li><li><a href="#step5" class=""><span class="n">5</span><span>担保の振り分け</span><span class="chip">承認済み</span></a></li><li><a href="#step6" class="now"><span class="n">6</span><span>ドメインモデルの導出</span><span class="chip chg">承認待ち</span></a></li><li><a class="todo"><span class="n">7</span><span>集約の導出</span><span class="chip keep">まだ</span></a></li><li><a class="todo"><span class="n">8</span><span>実装構造の選択</span><span class="chip keep">まだ</span></a></li></ol><p><a href="#ref">参考：最初の整理（第5版。JSON-RPC ・ Unix ソケットなど）</a></p></header>
 <section class="card step" id="step1"><div class="stephead"><h2>ステップ1 目的</h2><span class="chip">承認済み</span></div><div class="sub ask">
 <h3>承認したこと（2026-11-11）</h3>
 <ol>
@@ -564,7 +564,12 @@ details.more[open]{display:grid;gap:12px}
 <tr><td>時間の上限を外す（両方）</td><td>採った</td></tr><tr><td>記録は最後の回だけ（両方）</td><td>採った（R8）</td></tr>
 <tr><td>作業 ID を返す前に実行中にする（反証役）</td><td>採った（R7）</td></tr></table></div></details>
 </details></section>
-<section class="card step" id="step5"><div class="stephead"><h2>ステップ5 担保の振り分け</h2><span class="chip chg">承認待ち</span></div>
+<section class="card step" id="step5"><div class="stephead"><h2>ステップ5 担保の振り分け</h2><span class="chip">承認済み</span></div><div class="sub ask"><h3>承認したこと（2026-11-15）</h3><ol>
+<li><span class="badge">1</span><span>R1〜R11 を、宣言 ・ ドメインモデル ・ アダプターに振り分けます。AI ・ 人の判断で守るルールはありません</span></li>
+<li><span class="badge">2</span><span>R5 を書き直します。ID は製品の決め方で確定させ、確定した時点で（回の途中でも）作業に記録します</span></li>
+<li><span class="badge">3</span><span>ステップ6へは、不変条件 I1〜I4 だけを残します</span></li>
+<li><span class="badge">4</span><span>依頼は、入口の契約 → ポート → ドメインモデル の順に確かめます</span></li>
+</ol></div><details class="more"><summary>図と詳細を開く</summary>
 <div class="sub"><h3>この案で変える決定</h3><div class="scroll"><table><tr><th>いまの決定（出典）</th><th>この案</th><th>変える理由</th></tr>
 <tr><td>R5 ID は最初の起動より前に決める（ステップ4）</td><td>ID はアダプターが製品の決め方で確定させ、確定した時点で作業に記録する</td><td>Codex は ID を先に決められない（実測）。1行目で確定するので会話は失わない</td></tr>
 <tr><td>作業の記録は回の終わりだけ（ステップ4 R8 ・ R10）</td><td>ID が確定した時点（回の途中）にも記録する</td><td>回の途中で基盤が止まると、Codex の thread_id が残らない</td></tr>
@@ -636,12 +641,7 @@ details.more[open]{display:grid;gap:12px}
 <text class="note small" x="696" y="118" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">回の番号の照合（R10）</text>
 <circle class="badge focus" cx="160" cy="20" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="160" y="24" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">4</text>
 </svg></div></div>
-<div class="sub ask"><h3>図の 1〜4 を承認してください</h3><ol>
-<li><span class="badge">1</span><span>R1〜R11 を、宣言 ・ ドメインモデル ・ アダプターに振り分けます。AI ・ 人の判断で守るルールはありません</span></li>
-<li><span class="badge">2</span><span>R5 を書き直します。ID は製品の決め方で確定させ、確定した時点で（回の途中でも）作業に記録します</span></li>
-<li><span class="badge">3</span><span>ステップ6へは、不変条件 I1〜I4 だけを残します</span></li>
-<li><span class="badge">4</span><span>依頼は、入口の契約 → ポート → ドメインモデル の順に確かめます</span></li>
-</ol></div>
+
 <div class="sub"><h3>なぜ</h3><ul>
 <li>宣言で書けるものを宣言に寄せると、ドメインモデルに残るのは、保存された状態に依存する4つの不変条件だけになります</li>
 <li>4つの不変条件は、始める ・ 続き ・ 止める ・ 回の終わり ・ 起動し直し の5か所が使うので、ドメインモデルを1つ置いて集めます。構造はステップ8で決めます</li>
@@ -655,6 +655,115 @@ details.more[open]{display:grid;gap:12px}
 <tr><td>Claude Code は未開始のあいだ起動のたびに UUID を作り直す（ddd-advisor、推測）</td><td>採った。未ログインの起動で ID が使われるかは未実測</td></tr>
 <tr><td>ドメインモデルは小さく1つ。トランザクションスクリプトでは検査が5か所に複製される（反証役）</td><td>見解として残し、ステップ8で決める</td></tr>
 <tr><td>R11 の設定は原文で確かめる（両方）</td><td>ステップ8の前に fact-check で確かめる</td></tr></table></div></details>
+</details></section>
+<section class="card step" id="builtins"><div class="stephead"><h2>実測：製品に入っている機能（2026-11-15）</h2><span class="chip chg">判断待ち</span></div>
+<p>ステップ6の承認の前に、Claude Code と Codex に、いまのユースケースと同じ機能がどこまで入っているかを実測しました。緑はそのまま使えるもの、橙は手間があるもの、点線は無いものです。</p>
+<div class="sub"><div class="scroll"><svg viewBox="0 0 900 400" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="製品に入っている機能と基盤のユースケース" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .box.warn{fill:var(--dsvg-warn-bg,#F0E2CD);stroke:var(--dsvg-warn,#8F5410)}.dsvg .label.warn{fill:var(--dsvg-warn,#8F5410);font-size:12px}.dsvg .boundary{stroke:var(--dsvg-ink-soft,#5B6B66)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink-soft:#9DADA8;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink-soft:#9DADA8;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}</style><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="900.0" height="400.0" fill="#FFFFFF" rx="8"/>
+<text class="title" x="20" y="28" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">基盤のユースケース</text><text class="title" x="425" y="28" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">Claude Code 2.1.325</text><text class="title" x="735" y="28" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">Codex 0.166（app-server）</text>
+<rect class="box focus" x="10" y="44" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="78" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">作業を始める</text>
+<rect class="box focus" x="270" y="44" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="284" y="68" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">--bg で約1秒で返る</text>
+<text class="note small" x="284" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">信頼したフォルダだけ ・ -w は未実測</text>
+<rect class="box focus" x="590" y="44" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="68" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">thread/start → turn/start</text>
+<text class="note small" x="604" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">turn はすぐ返る（実測）</text>
+<rect class="box focus" x="10" y="114" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="148" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">続きを指示する</text>
+<rect class="box warn" x="270" y="114" width="300" height="58" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/><text class="label warn" x="284" y="138" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">stop → --bg --resume の2手</text>
+<text class="note small" x="284" y="158" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">動いているところへ送ると写しになる</text>
+<rect class="box focus" x="590" y="114" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="138" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">turn/start ・ turn/steer</text>
+<text class="note small" x="604" y="158" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">実行中の回へ差し込める</text>
+<rect class="box focus" x="10" y="184" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="218" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">状況と結果を確かめる</text>
+<rect class="box warn" x="270" y="184" width="300" height="58" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/><text class="label warn" x="284" y="208" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">agents --json は状態だけ</text>
+<text class="note small" x="284" y="228" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">本文は会話の記録ファイルから</text>
+<rect class="box focus" x="590" y="184" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="208" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">通知 turn/completed</text>
+<text class="note small" x="604" y="228" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">thread/status/changed もある</text>
+<rect class="box focus" x="10" y="254" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="288" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">実行中の作業を止める</text>
+<rect class="box focus" x="270" y="254" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="284" y="278" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">claude stop</text>
+<text class="note small" x="284" y="298" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">会話は残る</text>
+<rect class="box focus" x="590" y="254" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="278" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">turn/interrupt</text>
+<text class="note small" x="604" y="298" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">help と JSON Schema で確認</text>
+<rect class="box focus" x="10" y="324" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="358" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">製品をまたぐ1つの契約</text>
+<rect class="boundary" x="270" y="324" width="300" height="58" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/><text class="label" x="284" y="348" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">無い</text>
+<text class="note small" x="284" y="368" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">R1 busy などの決まりも無い</text>
+<rect class="boundary" x="590" y="324" width="300" height="58" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/><text class="label" x="604" y="348" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">無い</text>
+</svg></div></div>
+<div class="sub"><h3>分かったこと</h3><ul>
+<li>Codex の app-server は、JSON-RPC で、始める ・ 続き ・ 止める ・ 状況の知らせをほぼそのまま持っています。最初の整理（第5版）の形に近いものです</li>
+<li>Claude Code の裏のセッションは、続きを指示するのに「止める → 再開」の2手が要ります。結果の本文は会話の記録ファイルから読みます</li>
+<li>製品をまたぐ1つの契約と、R1（busy）などの決まりは、どちらにもありません</li>
+<li>ステップ4〜6のモデル（作業 ・ 回 ・ エージェントのセッション）は、どの機能を使っても成り立ちます。変わるのはアダプターが呼ぶものだけです</li>
+</ul></div>
+<div class="sub ask"><h3>決めてほしいこと：基盤を作るか</h3><ol>
+<li><span class="badge">A</span><span>作りません。呼ぶ側の AI が、Skill で教わった製品の機能（claude --bg ・ codex app-server）を直接使います</span></li>
+<li><span class="badge">B</span><span>薄く作ります。ステップ4〜6のモデルのまま、アダプターが製品の機能（claude -p か --bg、codex app-server）を呼びます。どれを呼ぶかはステップ8で決めます。見解はこれです</span></li>
+</ol><p class="soft">B を勧める理由：製品をまたいで同じ JSON で扱うことが、W1「広く使えるもの」と W6「通信は JSON」の中心だからです。製品の機能を使うぶん、作る量は減ります。</p></div>
+<details><summary>未実測のもの</summary><ul><li>claude -w（worktree）は試していません。試すと利用者のリポジトリに worktree を作るからです</li><li>codex queue ・ codex --worktree ・ codex agents は、help を読んだだけです</li></ul></details>
+</section>
+<section class="card step" id="alwayson"><div class="stephead"><h2>参考：常時稼働エージェントの作り方（記事 2026-11-13）</h2><span class="chip keep">参考</span></div>
+<p>記事（claude.com の「Building always-on agents」）と、それを日本語の資料にしたスライド（みのるん、2026-11-14）を読みました。製品ではなく作り方の型です。コマンド名や API 名は出てきません。</p>
+<div class="sub"><h3>記事の型と、エージェント基盤との対応</h3><div class="scroll"><table><tr><th>記事</th><th>エージェント基盤</th></tr>
+<tr><td>受付はすぐ応答する</td><td>同じです。ステップ3の「受け付けたらすぐ返す」</td></tr>
+<tr><td>ラン ・ セッション</td><td>回 ・ エージェントのセッション。ほぼ同じ分け方です</td></tr>
+<tr><td>ワーカーは同時に1つ。たまった分はまとめる</td><td>実行中は1つ（R1）までは同じです。基盤は積まずに断ります（busy）</td></tr>
+<tr><td>一覧（インボックス）を正とし、落ちてもやり直す</td><td>基盤は、起動し直したら中断にするだけです。届いた指示は残しません</td></tr>
+<tr><td>タイマー ・ メモリ ・ アウトボックス（自分から動く）</td><td>基盤にはありません。いつ何を頼むかは呼ぶ側の判断で、ステップ1で範囲外にしました</td></tr>
+</table></div></div>
+<p class="soft">見立て：記事は、指揮する側（オーケストレーターの AI）を常時稼働にする作り方です。エージェント基盤は、その中の「ラン」を実行する層にあたります。いまのモデルを壊すものではありません。取り入れるかを考える点は、続きの指示を断るか積むか（R1）の1つです。</p>
+</section>
+<section class="card step" id="step6"><div class="stephead"><h2>ステップ6 ドメインモデルの導出</h2><span class="chip chg">承認待ち</span></div>
+<div class="sub"><h3>この案で変える決定</h3><p>ありません。ステップ1〜5で承認した決定は変えません。ステップ2の見通し（推測）にあった「やり取りの記録」は、最後の回だけになりました（ステップ4 R8 のとおり）。</p></div>
+<div class="sub"><h3>案：作業のドメインモデル</h3><div class="scroll"><svg viewBox="0 0 900 470" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="ステップ6：作業のドメインモデル" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .box{fill:var(--dsvg-box-fill,#F3F7F5);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .flow{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .area{fill:var(--dsvg-area-fill,#FFFFFF);stroke:var(--dsvg-line,#7C8C86)}.dsvg .badge.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg #dsvg-06d138f6-arrow-5B6B66 path{fill:var(--dsvg-ink-soft,#5B6B66)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-ink-soft:#9DADA8;--dsvg-box-fill:#16211E;--dsvg-line:#62756F}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink:#E6EEEB;--dsvg-ink-soft:#9DADA8;--dsvg-box-fill:#16211E;--dsvg-line:#62756F}</style><defs data-dsvg="marker"><marker id="dsvg-06d138f6-arrow-5B6B66" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5B6B66"/></marker></defs><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="900.0" height="470.0" fill="#FFFFFF" rx="8"/>
+<rect class="box focus" x="300" y="20" width="300" height="270" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/>
+<text class="label" x="450" y="46" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">作業（エンティティ entity）</text>
+<text class="note small" x="318" y="74" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">作業 ID</text>
+<text class="note small" x="318" y="96" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">製品 ・ ワークツリー（作るときだけ受け取る）</text>
+<text class="note small" x="318" y="118" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">回の番号（増えるだけ）</text>
+<text class="note small" x="318" y="140" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">実行中の回（0か1）</text>
+<text class="note small" x="318" y="162" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">最後の回（0か1）</text>
+<text class="note small" x="318" y="184" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">エージェントのセッション</text>
+<text class="note small" x="318" y="214" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">状態は欄に持たない：</text>
+<text class="note small" x="318" y="234" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">実行中の回が有れば実行中、無ければ待ち</text>
+<text class="note small" x="318" y="266" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">不変条件：I1 ・ I3 ・ I4</text>
+<rect class="box" x="20" y="40" width="240" height="70" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="34" y="64" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">実行中の回（値）</text><text class="note small" x="34" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">回の番号 ・ 指示</text>
+<rect class="box" x="20" y="140" width="240" height="70" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="34" y="164" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">最後の回（値）</text><text class="note small" x="34" y="188" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">指示 ・ 終わり方 ・ 結果 ・ 返った ID</text>
+<path class="flow" d="M298,140 L262,80" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-06d138f6-arrow-5B6B66)"/><path class="flow" d="M298,162 L262,175" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-06d138f6-arrow-5B6B66)"/>
+<rect class="box" x="640" y="40" width="250" height="110" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="654" y="64" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">エージェントのセッション（値）</text>
+<text class="note small" x="654" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">未開始 ｜ 開始済み（ID）</text>
+<text class="note small" x="654" y="110" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">確定する(ID)：同じなら変えない</text>
+<text class="note small" x="654" y="130" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">違えば「セッションが違う」（I2）</text>
+<rect class="box" x="640" y="180" width="250" height="70" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="654" y="204" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">起動の仕方（値）</text><text class="note small" x="654" y="228" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">新しく始める ｜ 再開する（ID）</text>
+<path class="flow" d="M600,184 L638,110" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-06d138f6-arrow-5B6B66)"/><path class="flow" d="M600,230 H638" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-06d138f6-arrow-5B6B66)"/>
+<text class="note small" x="765" y="270" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">問い合わせで返す</text>
+<rect class="area" x="20" y="310" width="580" height="60" fill="#FFFFFF" stroke="#7C8C86" stroke-width="1" rx="8"/>
+<text class="label" x="36" y="334" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">列挙</text>
+<text class="note small" x="80" y="334" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">製品：claude-code ｜ codex</text>
+<text class="note small" x="80" y="356" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">終わり方：成功 ｜ 失敗（種類 ・ 理由）｜ 中断</text>
+<rect class="area" x="20" y="390" width="870" height="70" fill="#FFFFFF" stroke="#7C8C86" stroke-width="1" rx="8"/>
+<text class="label" x="48" y="414" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">置かないもの</text>
+<text class="note small" x="48" y="436" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">ドメインサービス 0 ・ ドメインイベント 0 ・ 回のエンティティと履歴 ・ 版の番号（ステップ7 ・ 8）・ UUID の生成（アダプター）</text>
+<text class="note small" x="48" y="452" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">WebSocket の知らせは、保存のあとにアプリケーション層が出す</text>
+<circle class="badge focus" cx="600" cy="20" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="600" y="24" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">1</text>
+<circle class="badge focus" cx="890" cy="40" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="890" y="44" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">2</text>
+<circle class="badge focus" cx="20" cy="40" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="20" y="44" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">2</text>
+<circle class="badge focus" cx="32" cy="400" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="32" y="404" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">4</text>
+</svg></div></div>
+<div class="sub"><h3><span class="badge" style="display:inline-grid;vertical-align:middle">3</span> コマンドの事前条件と事後条件</h3><div class="scroll"><table><tr><th>コマンド</th><th>事前条件（断る ・ 捨てる）</th><th>事後条件</th><th>返すもの</th></tr><tr><td>作業を始める</td><td>なし（入口の契約とポートが先に断る）</td><td>実行中の回 #1 ・ 未開始 ・ 最後の回なし（I4 ・ R7）</td><td>起動の仕方＝新しく始める</td></tr><tr><td>続きを受ける</td><td>実行中の回があれば busy で断る（I1）</td><td>回の番号を1つ増やし、実行中の回を置く。最後の回は残す（check 2a）</td><td>回の番号と起動の仕方</td></tr><tr><td>ID が確定した（番号 ・ ID）</td><td>番号がいまの回と違えば捨てる（I3）</td><td>未開始なら開始済み。同じ ID なら変えない。違う ID なら、その回を失敗「セッションが違う」で終えて待ちへ（アプリケーション層がエージェントを止める）</td><td>記録した ｜ 変わらない ｜ セッションが違う ｜ 捨てた</td></tr><tr><td>回が終わった（番号 ・ 終わり方 ・ 結果 ・ 返った ID）</td><td>番号がいまの回と違えば捨てる（I3 ・ R10）</td><td>返った ID が違えば失敗「セッションが違う」に置き換える。最後の回を記録して待ちへ（R9）</td><td>最後の回 ｜ 捨てた</td></tr><tr><td>止める</td><td>待ちなら何も変えない（stop 3a）</td><td>中断で終えて待ちへ</td><td>待ちになった ｜ 待ちだった</td></tr><tr><td>起動し直しで中断にする</td><td>実行中の作業をアプリケーション層が選ぶ</td><td>止めると同じ</td><td>なし</td></tr><tr><td>問い合わせ：起動の仕方を返す</td><td>―</td><td>変えない</td><td>未開始なら新しく始める、開始済みなら再開する（ID）</td></tr></table></div></div>
+<div class="sub ask"><h3>図の 1〜4 を承認してください</h3><ol>
+<li><span class="badge">1</span><span>エンティティは「作業」1つにします。状態は欄に持たず、実行中の回が有るか無いかで決めます</span></li>
+<li><span class="badge">2</span><span>値オブジェクトは、実行中の回 ・ 最後の回 ・ エージェントのセッション ・ 起動の仕方 の4つにします</span></li>
+<li><span class="badge">3</span><span>コマンドは上の表の6つと問い合わせ1つにします。ID の不一致は、回の途中でも失敗で終えます</span></li>
+<li><span class="badge">4</span><span>ドメインサービスとドメインイベントは置きません。WebSocket の知らせは、保存のあとにアプリケーション層が出します</span></li>
+</ol></div>
+<div class="sub"><h3>なぜ</h3><ul>
+<li>状態を別の欄に持つと、「実行中なのに回が無い」組み合わせを作れてしまいます</li>
+<li>作業 ID ・ ワークツリー ・ 製品には振る舞いが無く、形の検査は宣言が持ちます。値オブジェクトにはしません</li>
+</ul></div>
+<details><summary>ステップ8へ渡す注意</summary><ul><li>止める順：アダプターがプロセスを止めて出力を読み終えてから「止める」を呼びます。先に呼ぶと、Codex の thread.started が I3 で捨てられ、会話を失います。これは推測です</li><li>Claude Code で未開始のまま起動し直すとき、UUID を選び直すのはアダプターです</li><li>「回が終わった」「ID が確定した」は、番号が違えば捨てられるのでコマンドです。名前の形はステップ7で決めます</li></ul></details>
+<details><summary>指摘への対応（ddd-advisor ・ 反証役）</summary><div class="scroll"><table><tr><th>指摘</th><th>対応</th></tr>
+<tr><td>エンティティは作業1つ、回は値（両方）</td><td>採った</td></tr>
+<tr><td>状態は実行中の回の有無から返す（ddd-advisor）</td><td>採った</td></tr>
+<tr><td>値は10個（ddd-advisor）／ 振る舞いの無い値は作らない（反証役）</td><td>反証役を採った。値オブジェクトは4つと列挙2つ</td></tr>
+<tr><td>ID の不一致は回の途中でも失敗で終える（反証役の案A）</td><td>採った。「止める」と同じ道を通る</td></tr>
+<tr><td>ドメインサービス ・ ドメインイベントは0件（両方）</td><td>採った</td></tr>
+<tr><td>止める順（出力を読み終えてから「止める」）（ddd-advisor、推測）</td><td>ステップ8へ渡した</td></tr></table></div></details>
 </section>
 <section class="card step" id="ref"><div class="stephead"><h2>参考：最初の整理（第5版）</h2><span class="chip keep">承認前 ・ 参考の事実</span></div>
 <p>ステップ3〜6を飛ばして、先に集約と実装構造（JSON-RPC 2.0 ・ Unix ソケット ・ HTTP ・ WebSocket）を決めていた案です。決定ではありません。通信の方式は、ステップ8でこの案を材料に決め直します。</p>
