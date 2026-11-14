@@ -1,0 +1,65 @@
+{
+ "date": "2026-11-15",
+ "versions": "Claude Code 2.1.325 ・ codex-cli 0.166.0",
+ "claude_code": [
+  {
+   "what": "claude --bg \"…\"",
+   "fact": "約1秒で返り、短い id（例 0f2bb20f）を出す。信頼していないフォルダでは「Workspace not trusted」で終了 1"
+  },
+  {
+   "what": "claude agents --json（--all）",
+   "fact": "id ・ sessionId（UUID）・ kind ・ status（busy → idle）・ state（working → done ・ blocked）を返す。結果の本文は持たない"
+  },
+  {
+   "what": "結果の本文",
+   "fact": "agents には無い。claude logs は端末の画面（ANSI）。本文は ~/.claude/projects/<path>/<sessionId>.jsonl の assistant の行から読める"
+  },
+  {
+   "what": "終わったあとのプロセス",
+   "fact": "回が終わっても、裏のセッションは idle のまま動き続ける"
+  },
+  {
+   "what": "claude --bg --resume <sessionId>（動いているとき）",
+   "fact": "同じセッションは続けず、別の ID の写し（b7ee9cb2）を作る"
+  },
+  {
+   "what": "claude stop → claude --bg --resume <sessionId>",
+   "fact": "同じ sessionId で続き、前の会話を覚えている（PONG → PONG3）"
+  },
+  {
+   "what": "claude rm",
+   "fact": "一覧から消す。会話は残る"
+  },
+  {
+   "what": "claude -w（worktree）",
+   "fact": "未実測。help に「Create a new git worktree for this session」とある。試すと利用者のリポジトリに worktree を作るので控えた"
+  }
+ ],
+ "codex": [
+  {
+   "what": "codex app-server --listen stdio://",
+   "fact": "JSON-RPC。initialize → thread/start（2.3秒で thread id）→ turn/start は inProgress ですぐ返る → 通知 turn/completed（6.0秒）に agentMessage。途中に thread/status/changed ・ item/agentMessage/delta"
+  },
+  {
+   "what": "待ち受け",
+   "fact": "--listen は stdio:// ・ unix:// ・ ws://IP:PORT。WebSocket の認証（--ws-auth ・ --ws-token-file）がある（help）"
+  },
+  {
+   "what": "メソッド",
+   "fact": "109個。thread/start ・ thread/resume ・ turn/start ・ turn/steer（実行中の回に指示を差し込む）・ turn/interrupt（止める）・ thread/list ・ thread/read など。通知は turn/completed ・ thread/status/changed など"
+  },
+  {
+   "what": "契約",
+   "fact": "codex app-server generate-json-schema で JSON Schema を出せる（39ファイル）"
+  },
+  {
+   "what": "codex queue ・ codex --worktree ・ codex agents",
+   "fact": "未実測（help だけ）"
+  }
+ ],
+ "gap": {
+  "claude_code": "続きを指示するには stop と --bg --resume の2手が要る。結果の本文は会話の記録ファイルから読む。信頼したフォルダでしか動かない",
+  "codex": "app-server が、始める ・ 続き（turn/start ・ turn/steer）・ 止める（turn/interrupt）・ 状況（通知 ・ thread/read）をほぼそのまま持つ",
+  "both": "製品をまたぐ1つの契約と、R1 などの決まりは、どちらにも無い"
+ }
+}

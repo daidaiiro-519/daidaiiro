@@ -75,6 +75,7 @@ metadata:
 - 関連：[[agents-skills-creator-rebuild]] ・ [[agents-workspace-board]] ・ [[sas-light-sessions-opinion]]
 
 - ステップ5（2026-11-15 承認済み。利用者「OKです」）：正本は `agent-platform/docs/abstract-modeling/step5-guarantees.json`。R1〜R11 を宣言 ・ ドメインモデル ・ アダプターへ。AI ・ 人は0件。R5 を書き直す（ID は確定した時点で、回の途中でも記録）。ステップ6へは I1〜I4。残る確認：R11 の設定（fact-check）・ Claude 未ログインの --session-id ・ Codex の turn.failed。
+- ステップ6（承認待ち。#step6）：案は `agent-platform/docs/abstract-modeling/step6-model.json`（未コミット）。エンティティは作業1つ（状態は実行中の回の有無）、値オブジェクト4つ、列挙2つ、コマンド6つ ＋ 問い合わせ1つ、サービス ・ イベント0件。
 
 ## 2026-11-15 Codex の実測（codex-cli 0.166.0、ChatGPT でログイン）
 - `codex exec --json`：JSONL。1行目 `thread.started`（thread_id）→ `turn.started` → `item.completed`（agent_message の text）→ `turn.completed`（usage）。終了 0。
@@ -82,3 +83,8 @@ metadata:
 - `timeout 4` で中断（124）：thread.started は出ていた。その ID で resume でき、中断した指示が残る。
 - 知らない ID の resume：終了 1、stdout 空、stderr `Error: thread/resume: … no rollout found …`。
 - ID を先に指定するオプションは無い → Codex は最初の行で ID を確定する。未実測：実行中の失敗の形。記録は step4-states.json の codex_measured。
+
+## 2026-11-15 製品に入っている機能の実測（記録は agent-platform/docs/abstract-modeling/measure-builtins.json）
+- Claude Code：`claude --bg` は約1秒で id を返す。`claude agents --json` は status ・ state だけで本文なし（本文は会話の記録ファイル）。終わっても idle で残り、動いているところへ `--bg --resume` すると写しを作る。`claude stop` のあと `--bg --resume` で同じ ID で続く。信頼したフォルダだけ。`-w` は未実測。
+- Codex：`codex app-server` は JSON-RPC（stdio ・ unix ・ ws）。thread/start ・ turn/start（すぐ返る）・ 通知 turn/completed ・ turn/steer ・ turn/interrupt。109メソッド。JSON Schema を生成できる。
+- 利用者は、ステップ6（承認待ち）の前に、これを見てステップ1の目的と範囲を見直すかを判断する。
