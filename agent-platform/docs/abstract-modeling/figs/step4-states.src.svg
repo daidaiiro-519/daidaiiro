@@ -1,0 +1,31 @@
+<svg viewBox="0 0 900 480" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="ステップ4：作業の状態遷移">
+<rect class="boundary" x="20" y="54" width="200" height="44"/><text class="label" x="120" y="81" text-anchor="middle" font-weight="700">作業を始める</text>
+<path class="flow" d="M220,76 H328"/><text class="note small" x="274" y="68" text-anchor="middle">ワークツリーを作れた</text>
+<rect class="box focus" x="330" y="40" width="220" height="72"/><text class="label" x="440" y="72" text-anchor="middle" font-weight="700">実行中</text><text class="note small" x="440" y="94" text-anchor="middle">回は作業ごとに1つ（R1）</text>
+<text class="note small" x="570" y="62">続きの指示 → busy で断る</text>
+<text class="note small" x="570" y="80">止める → 中断で待ちへ</text>
+<rect class="box focus" x="330" y="230" width="220" height="72"/><text class="label" x="440" y="262" text-anchor="middle" font-weight="700">待ち</text><text class="note small" x="440" y="284" text-anchor="middle">続きを指示できる（R9）</text>
+<path class="flow" d="M400,112 V228"/><path class="flow" d="M480,228 V114"/>
+<text class="note small" x="388" y="142" text-anchor="end">終わる（成功 ・ 失敗 ・ 中断）</text>
+<text class="note small" x="388" y="160" text-anchor="end">失敗：起動できない ・ 失敗の JSON</text>
+<text class="note small" x="388" y="178" text-anchor="end">stderr だけ ・ 違う ID ・ 読めない</text>
+<text class="note small" x="388" y="196" text-anchor="end">中断：止めた ・ 基盤の起動し直し</text>
+<text class="note small" x="492" y="160">続きを指示する</text>
+<text class="note small" x="492" y="178">（ワークツリーがあるとき）</text>
+<path class="flow" d="M550,266 H638"/>
+<rect class="area" x="640" y="214" width="250" height="104"/>
+<text class="label" x="656" y="238" font-weight="700">待ちに付く値（状態にしない）</text>
+<text class="note small" x="656" y="260">最後の回の終わり方：</text>
+<text class="note small" x="656" y="278">成功 ／ 失敗（種類） ／ 中断</text>
+<text class="note small" x="656" y="300">結果は最後の回だけ持つ（R8）</text>
+<rect class="area" x="10" y="340" width="880" height="130"/>
+<text class="label" x="44" y="364" font-weight="700">エージェントのセッション（ID は決まったら替えない ・ R4）</text>
+<rect class="box" x="120" y="384" width="200" height="44"/><text class="label" x="220" y="411" text-anchor="middle" font-weight="700">未開始</text>
+<rect class="box" x="520" y="384" width="200" height="44"/><text class="label" x="620" y="411" text-anchor="middle" font-weight="700">開始済み</text>
+<path class="flow" d="M320,406 H518"/><text class="note small" x="419" y="398" text-anchor="middle">最初の起動（--session-id）</text>
+<text class="note small" x="220" y="450" text-anchor="middle">起動できなければ未開始のまま</text>
+<text class="note small" x="620" y="450" text-anchor="middle">以後は再開（--resume）</text>
+<circle class="badge focus" cx="330" cy="40" r="12"/><text class="label" x="330" y="44" text-anchor="middle" font-weight="700">1</text>
+<circle class="badge focus" cx="890" cy="214" r="12"/><text class="label" x="890" y="218" text-anchor="middle" font-weight="700">1</text>
+<circle class="badge focus" cx="22" cy="350" r="12"/><text class="label" x="22" y="354" text-anchor="middle" font-weight="700">3</text>
+</svg>
