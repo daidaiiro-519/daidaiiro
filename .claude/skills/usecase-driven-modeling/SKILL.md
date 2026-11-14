@@ -4,7 +4,7 @@ description: ユースケースを起点にドメインモデルを導き、目�
 license: MIT
 metadata:
   status: experimental
-  source: usecase-driven-modeling/plan.json（リポジトリの根。8段と原則の正本）
+  source: references/plan.json（8段と原則の正本）
 ---
 
 # ユースケースからドメインモデルを導く Skill：usecase-driven-modeling
@@ -13,7 +13,7 @@ metadata:
 
 ユースケースを起点に、ドメインモデルを導く。エンティティや集約を先に決めない。ドメインモデルの要素は、必ずどれかのユースケースを根拠に持つので、目的が必要としない要素が入らず、モデルが肥大化しない。
 
-方法の正本は、リポジトリの根の `usecase-driven-modeling/plan.json`（8段 ・ 原則 ・ 手戻りの教訓）である。この Skill は、その方法を、承認を受けながら設計と実装へ通す進め方を持つ。
+方法の正本は、この Skill の `references/plan.json`（8段 ・ 原則 ・ 手戻りの教訓）である。この Skill は、その方法を、承認を受けながら設計と実装へ通す進め方を持つ。
 
 ## 役割
 

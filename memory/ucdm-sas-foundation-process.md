@@ -6,7 +6,7 @@ metadata:
   type: project
 ---
 
-目的：この経緯は、ユースケース駆動ドメインモデリングの8ステップ（`usecase-driven-modeling/plan.json`）の事例になる。実際に、ユースケースからドメインモデルの探索が始まっている。
+目的：この経緯は、ユースケース駆動ドメインモデリングの8ステップ（usecase-driven-modeling の Skill の `references/plan.json`）の事例になる。実際に、ユースケースからドメインモデルの探索が始まっている。
 
 **いまどこに居るか（2026-11-07）**
 - 基盤（Semantic Agent Schema）の範囲は、Concrete から作るインスタンスの JSON（文書）まで。Concrete の中身には依存しない（本質 C5）。
