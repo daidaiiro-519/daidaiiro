@@ -73,3 +73,10 @@ metadata:
 2. 既存のクライアント（ACP UI ・ AgentRQ ・ Raven の Web 画面 ・ acpx）が、ASC の要件（画面の中で答える）に使えるかを調べる。
 3. platform-advisor（権限 ・ 外部との接続。配線表で必須）と ddd-advisor に通してから、ASC の構成のページに反映する（入口に HTTP、出口に AI ツールの起動を足すか）。
 - 関連：[[agents-skills-creator-rebuild]] ・ [[agents-workspace-board]] ・ [[sas-light-sessions-opinion]]
+
+## 2026-11-15 Codex の実測（codex-cli 0.166.0、ChatGPT でログイン）
+- `codex exec --json`：JSONL。1行目 `thread.started`（thread_id）→ `turn.started` → `item.completed`（agent_message の text）→ `turn.completed`（usage）。終了 0。
+- `codex exec resume --json <id> "…"`：同じ thread_id、前の会話を覚えている。
+- `timeout 4` で中断（124）：thread.started は出ていた。その ID で resume でき、中断した指示が残る。
+- 知らない ID の resume：終了 1、stdout 空、stderr `Error: thread/resume: … no rollout found …`。
+- ID を先に指定するオプションは無い → Codex は最初の行で ID を確定する。未実測：実行中の失敗の形。記録は step4-states.json の codex_measured。

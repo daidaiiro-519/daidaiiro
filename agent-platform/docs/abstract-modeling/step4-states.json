@@ -167,5 +167,20 @@
  "approved": {
   "date": "2026-11-15",
   "page": "https://claude.ai/artifact/3cWfgnoikVB8wczwUf6Weo#step4"
+ },
+ "codex_measured": {
+  "date": "2026-11-15",
+  "version": "codex-cli 0.166.0（ChatGPT でログイン）",
+  "facts": [
+   "codex exec --json は JSONL を返す。最初の行が {\"type\":\"thread.started\",\"thread_id\":…}、結果は item.completed（type: agent_message）の text、最後に turn.completed。終了 0",
+   "codex exec resume --json <thread_id> で同じ thread_id を返し、前の会話を覚えている",
+   "timeout 4 で中断（終了 124）しても、thread.started は先に出ていた。その ID で resume でき、中断した指示が会話に残っていた",
+   "知らない ID で resume すると終了 1、stdout は空、stderr に Error: thread/resume: … no rollout found",
+   "exec --help に、ID を先に指定するオプションは無い"
+  ],
+  "effect_on_rules": "R5（ID を最初の起動より前に決める）は Codex ではできない。ただし thread_id は最初の行で出るので、起動の直後に確定できる。起動して最初の行が出る前に失敗したときは未開始のまま（R6）。R4 ・ R6 はそのまま成り立つ",
+  "not_measured": [
+   "実行中の失敗（turn.failed など）の形"
+  ]
  }
 }
