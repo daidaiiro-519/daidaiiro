@@ -31,8 +31,8 @@
    "fact": "一覧から消す。会話は残る"
   },
   {
-   "what": "claude -w（worktree）",
-   "fact": "未実測。help に「Create a new git worktree for this session」とある。試すと利用者のリポジトリに worktree を作るので控えた"
+   "what": "claude -w <name> -p \"…\"（信頼したリポジトリで）",
+   "fact": "11秒で終了 0、JSON に session_id。.claude/worktrees/<name> に worktree、ブランチ worktree-<name> を作る。基点は手元の HEAD ではなく origin の既定ブランチ（ab1cf261 ＝ origin/main。手元の main は先へ進んでいた）。-p で終わっても worktree は locked のまま残る。そこで -p --resume すると同じ会話が続く。片付けは unlock → remove → branch -D（試したあと消した）"
   }
  ],
  "codex": [
@@ -69,8 +69,16 @@
    "fact": "initialize に応答が無かった。原因は未確認"
   },
   {
-   "what": "codex agents ・ codex --worktree",
-   "fact": "未実測（agents は対話の画面）"
+   "what": "codex exec --worktree",
+   "fact": "11秒で終了 0。~/.codex/worktrees/<4桁>/<repo> に、ブランチを持たない（detached HEAD）worktree を、手元の HEAD から作る。ファイルはそこに書かれた（試したあと消した）"
+  },
+  {
+   "what": "codex exec resume <thread_id>（worktree の thread）",
+   "fact": "いまのフォルダで再開する。thread を作った worktree には戻らない（pwd が元のリポジトリで、probe.txt が見えなかった）"
+  },
+  {
+   "what": "codex agents",
+   "fact": "対話の画面だけで、JSON の出力のオプションは無い。端末の無い実行では画面を取れなかった"
   }
  ],
  "gap": {

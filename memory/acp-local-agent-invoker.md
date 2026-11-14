@@ -95,3 +95,4 @@ metadata:
 - W15（同日）：UIUX は「AI にとって UX がいいもの」の意味。画面ではない。オーケストレーター次第なので、セッションの動きをハーネスし、/goal や /loop を仕組みとして、利用者が認知負荷低く回せ、AI にも利用者にも体験がよいもの。
 - ステップ1の見直し（承認待ち。1枚のページの #step1r）：案は `agent-platform/docs/abstract-modeling/step1-revision.json`（未コミット）。要約の目的に完了条件 ・ 間隔、「目的」は作業の値、判定は支援アクター、インボックスで積む、3つの時だけ返す。承認後にステップ2〜6を直し、ステップ6の承認をやり直す。
 - 2026-11-15 Codex の常駐サーバー（0.169.0、すでに動いていた）と `codex queue --thread <id> --message … --resume` を実測：0.5秒で返り、常駐サーバーが同じ thread で回を走らせる。実行中に3つ積むと順に1つずつ別の回。`codex app-server proxy` は応答なし（未解明）。
+- 2026-11-15 worktree の実測：`claude -w` は origin の既定ブランチから .claude/worktrees/<name>（ブランチ worktree-<name>、終わっても locked で残る）。`codex exec --worktree` は手元の HEAD から ~/.codex/worktrees/<4桁>/（ブランチなし）。`codex exec resume` はいまのフォルダで再開し worktree に戻らない。`codex agents` は画面だけで JSON なし。試したものは消した。
