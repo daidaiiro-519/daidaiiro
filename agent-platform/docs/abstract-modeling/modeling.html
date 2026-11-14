@@ -100,7 +100,7 @@ details.more[open]{display:grid;gap:12px}
 </style>
 <main>
 <header class="card"><p class="soft">エージェント基盤 ・ ユースケース駆動モデリング</p><h1>エージェント基盤のモデリング</h1>
-<p>いまは<b>ステップ6の承認待ち</b>です。その前に、<a href="#builtins">製品に入っている機能の実測</a>から、基盤を作るかを決めてください。承認済みのステップは、承認したことだけを出し、図と詳細は畳んであります。</p><ol class="steps"><li><a href="#step1" class=""><span class="n">1</span><span>目的</span><span class="chip">承認済み</span></a></li><li><a href="#step2" class=""><span class="n">2</span><span>区切られた文脈の仮説</span><span class="chip">承認済み</span></a></li><li><a href="#step3" class=""><span class="n">3</span><span>ユースケースの探索</span><span class="chip">承認済み</span></a></li><li><a href="#step4" class=""><span class="n">4</span><span>状態遷移と業務ルール</span><span class="chip">承認済み</span></a></li><li><a href="#step5" class=""><span class="n">5</span><span>担保の振り分け</span><span class="chip">承認済み</span></a></li><li><a href="#step6" class="now"><span class="n">6</span><span>ドメインモデルの導出</span><span class="chip chg">承認待ち</span></a></li><li><a class="todo"><span class="n">7</span><span>集約の導出</span><span class="chip keep">まだ</span></a></li><li><a class="todo"><span class="n">8</span><span>実装構造の選択</span><span class="chip keep">まだ</span></a></li></ol><p><a href="#ref">参考：最初の整理（第5版。JSON-RPC ・ Unix ソケットなど）</a></p></header>
+<p>いまは<b><a href="#step1r">ステップ1の見直し</a>の承認待ち</b>です（ステップ6は、見直しのあとに承認をやり直します）。承認済みのステップは、承認したことだけを出し、図と詳細は畳んであります。</p><ol class="steps"><li><a href="#step1r" class="now"><span class="n">1</span><span>目的</span><span class="chip chg">見直し中</span></a></li><li><a href="#step2" class=""><span class="n">2</span><span>区切られた文脈の仮説</span><span class="chip">承認済み</span></a></li><li><a href="#step3" class=""><span class="n">3</span><span>ユースケースの探索</span><span class="chip">承認済み</span></a></li><li><a href="#step4" class=""><span class="n">4</span><span>状態遷移と業務ルール</span><span class="chip">承認済み</span></a></li><li><a href="#step5" class=""><span class="n">5</span><span>担保の振り分け</span><span class="chip">承認済み</span></a></li><li><a href="#step6" class="now"><span class="n">6</span><span>ドメインモデルの導出</span><span class="chip chg">承認待ち</span></a></li><li><a class="todo"><span class="n">7</span><span>集約の導出</span><span class="chip keep">まだ</span></a></li><li><a class="todo"><span class="n">8</span><span>実装構造の選択</span><span class="chip keep">まだ</span></a></li></ol><p><a href="#ref">参考：最初の整理（第5版。JSON-RPC ・ Unix ソケットなど）</a></p></header>
 <section class="card step" id="step1"><div class="stephead"><h2>ステップ1 目的</h2><span class="chip">承認済み</span></div><div class="sub ask">
 <h3>承認したこと（2026-11-11）</h3>
 <ol>
@@ -656,20 +656,156 @@ details.more[open]{display:grid;gap:12px}
 <tr><td>ドメインモデルは小さく1つ。トランザクションスクリプトでは検査が5か所に複製される（反証役）</td><td>見解として残し、ステップ8で決める</td></tr>
 <tr><td>R11 の設定は原文で確かめる（両方）</td><td>ステップ8の前に fact-check で確かめる</td></tr></table></div></details>
 </details></section>
-<section class="card step" id="builtins"><div class="stephead"><h2>実測：製品に入っている機能（2026-11-15）</h2><span class="chip chg">判断待ち</span></div>
+<section class="card step" id="step1r"><div class="stephead"><h2>ステップ1の見直し（W14 ・ W15）</h2><span class="chip chg">承認待ち</span></div>
+<p class="quote">「AIにとってUXがいいものであるべき」「sessionの動きというものをハーネスして/goalや/loopを仕組みとして私たちが認知負荷低くまわし」（W15）</p>
+<div class="sub"><h3>この案で変える決定</h3><div class="scroll"><table><tr><th>いまの決定（出典）</th><th>この案</th><th>変える理由</th></tr>
+<tr><td>要約の目的：任せ、続けさせ、状況と結果を受け取る（ステップ1）</td><td>完了条件を満たすまで ・ 間隔ごとに続けさせ、少ない手数で受け取る</td><td>W15 の /goal ・ /loop と認知負荷</td></tr>
+<tr><td>範囲外：指揮の判断（ステップ1）</td><td>範囲外は「指示の中身」に絞る。続けるかは完了条件と上限で基盤が回す</td><td>W15「ハーネスして」</td></tr>
+<tr><td>「目的」は基盤で使わない（ステップ2）</td><td>作業が持つ値にする。作業と 1：1</td><td>W14「目的という部分にフォーカス」</td></tr>
+<tr><td>実行中の続きは断る（R1、ステップ4）</td><td>積んで、次の回でまとめて渡す</td><td>W14「常駐型はかなり使える」</td></tr>
+</table></div><p class="soft">変えない決定：主アクターは利用者、画面は範囲外、中心の語は「作業」、ステップ4〜6の骨格（待ち ・ 実行中、回、エージェントのセッション）。</p></div>
+<div class="sub"><h3>案：目的を1回任せ、基盤が回し、3つの時だけ返す</h3><div class="scroll"><svg viewBox="0 0 900 470" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="ステップ1の見直し：目的を任せ、基盤が回し、決まった時だけ返す" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .boundary{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .area.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label.focus{fill:var(--dsvg-accent,#0D5C55);font-size:12px}.dsvg .box{fill:var(--dsvg-box-fill,#F3F7F5);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .flow{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .box.warn{fill:var(--dsvg-warn-bg,#F0E2CD);stroke:var(--dsvg-warn,#8F5410)}.dsvg .label.warn{fill:var(--dsvg-warn,#8F5410);font-size:12px}.dsvg .badge.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg #dsvg-061c839b-arrow-5B6B66 path{fill:var(--dsvg-ink-soft,#5B6B66)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-ink-soft:#9DADA8;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-box-fill:#16211E;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-ink-soft:#9DADA8;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-box-fill:#16211E;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}</style><defs data-dsvg="marker"><marker id="dsvg-061c839b-arrow-5B6B66" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5B6B66"/></marker></defs><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="900.0" height="470.0" fill="#FFFFFF" rx="8"/>
+<rect class="boundary" x="10" y="60" width="150" height="60" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/><text class="title" x="85" y="86" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">利用者</text><text class="note small" x="85" y="106" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">認知負荷を低く</text>
+<rect class="boundary" x="10" y="220" width="150" height="60" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/><text class="title" x="85" y="246" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">オーケストレーター</text><text class="note small" x="85" y="266" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">の AI（代理）</text>
+<rect class="area focus" x="290" y="20" width="440" height="400" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="8"/>
+<text class="label focus" x="310" y="44" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">エージェント基盤（作業 ＝ 目的ごと）</text>
+<rect class="box" x="310" y="60" width="400" height="56" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="324" y="84" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">目的（値）</text><text class="note small" x="324" y="104" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">目的の文 ・ 完了条件 ・ 確かめ方 ・ 回数の上限 ／ 間隔</text>
+<rect class="box" x="310" y="132" width="400" height="44" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/><text class="label" x="324" y="152" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">インボックス</text><text class="note small" x="324" y="168" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">続きの指示 ・ /loop の時刻。実行中なら積み、次の回でまとめて渡す</text>
+<rect class="box focus" x="310" y="196" width="180" height="50" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="400" y="226" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">回を始める</text>
+<rect class="box focus" x="530" y="196" width="180" height="50" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="620" y="226" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">エージェントが動く</text>
+<rect class="box focus" x="530" y="276" width="180" height="50" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="620" y="300" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">確かめ方を実行</text><text class="note small" x="620" y="317" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">テストの終了コード など</text>
+<rect class="box focus" x="310" y="276" width="180" height="50" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="400" y="300" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">未達なら次の回</text><text class="note small" x="400" y="317" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">上限まで（/goal）</text>
+<path class="flow" d="M490,221 H528" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/><path class="flow" d="M620,246 V274" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/><path class="flow" d="M530,301 H492" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/><path class="flow" d="M400,276 V248" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/>
+<rect class="box warn" x="310" y="346" width="400" height="56" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/><text class="label warn" x="324" y="370" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">アウトボックス：この3つの時だけ返す</text><text class="note small" x="324" y="390" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">達成した ・ 確認が要る ・ 続けられない（上限 ・ 失敗）</text>
+<circle class="badge focus" cx="730" cy="20" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="730" y="24" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">1</text>
+<circle class="badge focus" cx="710" cy="60" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="710" y="64" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">2</text>
+<circle class="badge focus" cx="710" cy="132" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="710" y="136" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">4</text>
+<circle class="badge focus" cx="710" cy="276" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="710" y="280" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">3</text>
+<circle class="badge focus" cx="710" cy="346" r="12" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2"/><text class="label" x="710" y="350" text-anchor="middle" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">5</text>
+<path class="flow" d="M160,236 H288" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/>
+<text class="note small" x="250" y="214" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">目的を任せる</text>
+<text class="note small" x="250" y="228" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">（1回だけ）</text>
+<path class="flow" d="M310,374 H200 V92 H162" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/>
+<path class="flow" d="M200,266 H162" fill="none" stroke="#5B6B66" stroke-width="1.5" marker-end="url(#dsvg-061c839b-arrow-5B6B66)"/>
+<text class="note small" x="244" y="300" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">3つの時</text>
+<text class="note small" x="244" y="316" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">だけ返す</text>
+<text class="note small" x="820" y="200" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">どの応答にも</text>
+<text class="note small" x="820" y="218" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">状態と next_actions</text>
+<text class="note small" x="820" y="236" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">未読を読む ・ 知らせ</text>
+</svg></div></div>
+<div class="sub"><h3>体験がどう変わるか：AI がすることの前と後</h3><div class="scroll"><svg viewBox="0 0 900 470" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="見直しの前と後：オーケストレーターの AI がすること" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .area{fill:var(--dsvg-area-fill,#FFFFFF);stroke:var(--dsvg-line,#7C8C86)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .box.warn{fill:var(--dsvg-warn-bg,#F0E2CD);stroke:var(--dsvg-warn,#8F5410)}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .label.warn{fill:var(--dsvg-warn,#8F5410);font-size:12px}.dsvg .boundary{stroke:var(--dsvg-ink-soft,#5B6B66)}.dsvg .area.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label.focus{fill:var(--dsvg-accent,#0D5C55);font-size:12px}.dsvg .box{fill:var(--dsvg-box-fill,#F3F7F5);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-line:#62756F;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F;--dsvg-ink-soft:#9DADA8;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-box-fill:#16211E}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-line:#62756F;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F;--dsvg-ink-soft:#9DADA8;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-box-fill:#16211E}</style><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="900.0" height="470.0" fill="#FFFFFF" rx="8"/>
+<text class="title" x="20" y="26" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">場面：「ログインの試験を足して、npm test が全部通るまで」を任せるとき</text>
+<rect class="area" x="10" y="40" width="425" height="420" fill="#FFFFFF" stroke="#7C8C86" stroke-width="1" rx="8"/>
+<text class="label" x="26" y="64" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">見直しの前（いまのステップ3〜6）</text>
+<rect class="box warn" x="26" y="78" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="97" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="98" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">作業を始める</text>
+<rect class="box warn" x="26" y="114" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="133" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="134" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">確かめる → 実行中</text>
+<rect class="box warn" x="26" y="150" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="169" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="170" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">確かめる → 待ち ・ 結果</text>
+<rect class="box warn" x="26" y="186" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="205" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="206" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">結果を読み、テストが通ったか判断</text>
+<rect class="box warn" x="26" y="222" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="241" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="242" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">続きを指示する（失敗を直して）</text>
+<rect class="box warn" x="26" y="258" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="277" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="278" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">確かめる → 実行中</text>
+<rect class="box warn" x="26" y="294" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="313" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="314" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">確かめる → 待ち ・ 結果</text>
+<rect class="box warn" x="26" y="330" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="349" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="350" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">もう一度判断 …（通るまで繰り返す）</text>
+<rect class="boundary" x="26" y="366" width="393" height="30" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/>
+<text class="note small" x="38" y="385" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">利用者</text><text class="label" x="114" y="386" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">「どうなった？」と AI に聞く</text>
+<rect class="box warn" x="26" y="402" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="38" y="421" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="114" y="422" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">ここまでの経過を説明する</text>
+<text class="note small" x="26" y="448" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">回ごとに増える AI の呼び出しと判断 ・ 経過を追う利用者</text>
+<rect class="area focus" x="465" y="40" width="425" height="420" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="8"/>
+<text class="label focus" x="481" y="64" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#0D5C55">見直しの後</text>
+<rect class="box warn" x="481" y="78" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="97" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="569" y="98" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">目的を任せる（1回）</text>
+<rect class="box" x="481" y="114" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="133" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="134" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">回1：エージェントが試験を書く</text>
+<rect class="box" x="481" y="150" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="169" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="170" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">確かめ方：npm test → 失敗</text>
+<rect class="box" x="481" y="186" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="205" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="206" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">回2：失敗を渡して直させる</text>
+<rect class="box" x="481" y="222" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="241" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="242" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">確かめ方：npm test → 失敗</text>
+<rect class="box" x="481" y="258" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="277" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="278" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">回3：直させる</text>
+<rect class="box" x="481" y="294" width="393" height="30" fill="#F3F7F5" stroke="#0D5C55" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="313" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="314" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">確かめ方：npm test → 成功</text>
+<rect class="box focus" x="481" y="330" width="393" height="30" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/>
+<text class="note small" x="493" y="349" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">基盤</text><text class="label" x="569" y="350" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">アウトボックス：達成（3回目）</text>
+<rect class="box warn" x="481" y="366" width="393" height="30" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/>
+<text class="note small" x="493" y="385" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI</text><text class="label warn" x="569" y="386" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">未読を1回読む</text>
+<rect class="boundary" x="481" y="402" width="393" height="30" fill="none" stroke="#5B6B66" stroke-width="1.5" stroke-dasharray="4 3" rx="5"/>
+<text class="note small" x="493" y="421" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">利用者</text><text class="label" x="569" y="422" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">「達成：3回目で全部通った」1行</text>
+<text class="note small" x="481" y="448" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">AI の呼び出しは、任せる時と知らせを読む時の2回</text>
+</svg></div></div>
+<div class="sub"><h3>AI から見た JSON（例。名前と形はステップ8で決めます）</h3>
+<p class="soft">① 目的を任せる（1回だけ）</p><pre class="code" style="margin:0;padding:10px 12px;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre">{
+  &quot;repository&quot;: &quot;/home/me/app&quot;,
+  &quot;product&quot;: &quot;claude-code&quot;,
+  &quot;purpose&quot;: {
+    &quot;text&quot;: &quot;ログインの試験を足す&quot;,
+    &quot;done_when&quot;: &quot;npm test が全部通る&quot;,
+    &quot;check&quot;: &quot;npm test&quot;,
+    &quot;max_runs&quot;: 5
+  },
+  &quot;instruction&quot;: &quot;src/auth のログインに試験を足して&quot;
+}</pre>
+<p class="soft">② すぐ返ります。いま呼べる操作だけが next_actions に並びます</p><pre class="code" style="margin:0;padding:10px 12px;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre">{ &quot;work_id&quot;: &quot;w-7&quot;, &quot;state&quot;: &quot;running&quot;, &quot;run&quot;: &quot;1/5&quot;,
+  &quot;next_actions&quot;: [&quot;check&quot;, &quot;add_instruction&quot;, &quot;stop&quot;] }</pre>
+<p class="soft">③ 3回目で達成したときだけ、アウトボックスに届きます</p><pre class="code" style="margin:0;padding:10px 12px;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre">{ &quot;work_id&quot;: &quot;w-7&quot;, &quot;kind&quot;: &quot;achieved&quot;,
+  &quot;purpose&quot;: &quot;ログインの試験を足す&quot;,
+  &quot;run&quot;: &quot;3/5&quot;,
+  &quot;summary&quot;: &quot;試験を4件足し、npm test が全部通った&quot;,
+  &quot;worktree&quot;: &quot;/home/me/app/.worktrees/w-7&quot;,
+  &quot;next_actions&quot;: [&quot;check&quot;, &quot;add_instruction&quot;] }</pre>
+<p class="soft">④ 途中で判断が要るときも、アウトボックスに届きます</p><pre class="code" style="margin:0;padding:10px 12px;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre">{ &quot;work_id&quot;: &quot;w-9&quot;, &quot;kind&quot;: &quot;needs_confirmation&quot;,
+  &quot;reason&quot;: &quot;エージェントが git push の許可を求めている&quot;,
+  &quot;next_actions&quot;: [&quot;approve&quot;, &quot;deny&quot;, &quot;stop&quot;] }</pre>
+<p>利用者は、AI から「達成：3回目で全部通った」の1行を受け取ります。途中の回を追う必要はありません。気になる作業だけ、worktree を見るか、claude attach や codex resume で開きます。</p></div>
+<div class="sub ask"><h3>図の 1〜5 を承認してください</h3><ol>
+<li><span class="badge">1</span><span>要約の目的を「目的ごとにセッションを立てて並行で作業させ、完了条件を満たすまで ・ 間隔ごとに続けさせ、少ない手数で状況と結果を受け取る」にします。主な代理はオーケストレーターの AI です</span></li>
+<li><span class="badge">2</span><span>「目的」を基盤の語に戻し、作業が持つ値（目的の文 ・ 完了条件 ・ 確かめ方 ・ 回数の上限 ／ 間隔）にします</span></li>
+<li><span class="badge">3</span><span>完了したかは、確かめ方のコマンドの終了コードなどで判定し、基盤は結果だけを受け取ります。止めるのは回数の上限です</span></li>
+<li><span class="badge">4</span><span>常駐型からはインボックスだけを入れます。実行中に届いた指示は積み、次の回でまとめて渡します。タイマーは /loop の間隔として入れ、メモリは入れません</span></li>
+<li><span class="badge">5</span><span>AI へ返すのは、達成した ・ 確認が要る ・ 続けられない の3つの時だけにします。どの応答にも状態と next_actions を載せます</span></li>
+</ol></div>
+<div class="sub"><h3>なぜ</h3><ul>
+<li>オーケストレーターが毎回「続けるか」を判断すると、その判断の回数だけ利用者と AI の手間が増えます。完了条件と上限を先に渡せば、基盤が回し、手が要る時だけ返せます</li>
+<li>完了の判定を基盤の外の検査に任せると、基盤に意味の判断が入らず、ステップ5の「AI ・ 人の判断0件」のままです</li>
+</ul></div>
+<details><summary>承認のあとに直すステップ（2〜6）</summary><ul>
+<li>ステップ2：語の表の「目的：使わない」を直します</li>
+<li>ステップ3：ユースケース「目的を完了条件まで続けさせる」「作業を間隔ごとに続けさせる」「届いた結果を読む」を足します。時刻はアクターにせず、トリガーにします</li>
+<li>ステップ4：終わり方に 達成 ・ 上限 ・ 確認が要る を足し、R1 を「積む」にします</li>
+<li>ステップ5：確かめ方をポートに振り分けます</li>
+<li>ステップ6：作業に目的の値とインボックスを足して、承認をやり直します</li></ul></details>
+<details><summary>まだ確かめていないこと</summary><ul><li>製品の中にある /goal ・ /loop に当たる機能を実測していません</li><li>Claude Code の state: blocked（許可待ち）を、基盤が拾えるかを実測していません</li><li>回数の上限は、W2（サブスクの範囲）からの推測です</li></ul></details>
+<details><summary>指摘への対応（usecase-advisor ・ ux-advisor ・ 反証役）</summary><div class="scroll"><table><tr><th>指摘</th><th>対応</th></tr>
+<tr><td>作業を「目的」に呼び替える（反証役）／ 作業の値にする（usecase-advisor）</td><td>usecase-advisor を採りました。承認済みの語と構造を壊さずに済みます</td></tr>
+<tr><td>時刻はアクターにせずトリガーにする（usecase-advisor）</td><td>採りました</td></tr>
+<tr><td>完了の判定は支援アクター（usecase-advisor）</td><td>採りました</td></tr>
+<tr><td>next_actions ・ 3つの時だけ返す ・ wait（ux-advisor）</td><td>採りました</td></tr>
+<tr><td>R1 は積む（反証役）／ /loop の時刻は実行中なら飛ばす（usecase-advisor）</td><td>両方を採りました</td></tr>
+<tr><td>画面のワイヤーフレーム（ux-advisor、W15 の前）</td><td>W15 で画面は範囲外なので載せません</td></tr></table></div></details>
+</section>
+<section class="card step" id="builtins"><div class="stephead"><h2>実測：製品に入っている機能（2026-11-15）</h2><span class="chip">B に決定</span></div>
 <p>ステップ6の承認の前に、Claude Code と Codex に、いまのユースケースと同じ機能がどこまで入っているかを実測しました。緑はそのまま使えるもの、橙は手間があるもの、点線は無いものです。</p>
 <div class="sub"><div class="scroll"><svg viewBox="0 0 900 400" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="製品に入っている機能と基盤のユースケース" class="dsvg"><style data-dsvg="dark">.dsvg .canvas{fill:var(--dsvg-area-fill,#FFFFFF)}.dsvg .title{fill:var(--dsvg-ink,#111D1A);font-size:13px;font-weight:700}.dsvg .box.focus{fill:var(--dsvg-accent-bg,#D5E6E3);stroke:var(--dsvg-accent,#0D5C55)}.dsvg .label{fill:var(--dsvg-ink,#111D1A);font-size:12px}.dsvg .note.small{fill:var(--dsvg-ink-soft,#5B6B66);font-size:10px}.dsvg .box.warn{fill:var(--dsvg-warn-bg,#F0E2CD);stroke:var(--dsvg-warn,#8F5410)}.dsvg .label.warn{fill:var(--dsvg-warn,#8F5410);font-size:12px}.dsvg .boundary{stroke:var(--dsvg-ink-soft,#5B6B66)}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsvg,.dsvg:root:not([data-theme="light"]){--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink-soft:#9DADA8;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}}:root[data-theme="dark"] .dsvg{--dsvg-area-fill:#22302D;--dsvg-ink:#E6EEEB;--dsvg-accent-bg:#173330;--dsvg-accent:#6CC9B8;--dsvg-ink-soft:#9DADA8;--dsvg-warn-bg:#33281A;--dsvg-warn:#D9A35F}</style><rect data-dsvg="canvas" class="canvas" x="0.0" y="0.0" width="900.0" height="400.0" fill="#FFFFFF" rx="8"/>
 <text class="title" x="20" y="28" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">基盤のユースケース</text><text class="title" x="425" y="28" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">Claude Code 2.1.325</text><text class="title" x="735" y="28" text-anchor="middle" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" font-weight="700" fill="#111D1A">Codex 0.166（app-server）</text>
 <rect class="box focus" x="10" y="44" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="78" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">作業を始める</text>
 <rect class="box focus" x="270" y="44" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="284" y="68" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">--bg で約1秒で返る</text>
-<text class="note small" x="284" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">信頼したフォルダだけ ・ -w は未実測</text>
+<text class="note small" x="284" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">-w は origin の既定ブランチから作る（実測）</text>
 <rect class="box focus" x="590" y="44" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="68" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">thread/start → turn/start</text>
-<text class="note small" x="604" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">turn はすぐ返る（実測）</text>
+<text class="note small" x="604" y="88" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">--worktree は手元の HEAD から（実測）</text>
 <rect class="box focus" x="10" y="114" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="148" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">続きを指示する</text>
 <rect class="box warn" x="270" y="114" width="300" height="58" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/><text class="label warn" x="284" y="138" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">stop → --bg --resume の2手</text>
 <text class="note small" x="284" y="158" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">動いているところへ送ると写しになる</text>
-<rect class="box focus" x="590" y="114" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="138" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">turn/start ・ turn/steer</text>
-<text class="note small" x="604" y="158" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">実行中の回へ差し込める</text>
+<rect class="box focus" x="590" y="114" width="300" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="604" y="138" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">codex queue --resume の1手</text>
+<text class="note small" x="604" y="158" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">実行中なら積み、順に1回ずつ（実測）</text>
 <rect class="box focus" x="10" y="184" width="230" height="58" fill="#D5E6E3" stroke="#0D5C55" stroke-width="2" rx="5"/><text class="label" x="24" y="218" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#111D1A">状況と結果を確かめる</text>
 <rect class="box warn" x="270" y="184" width="300" height="58" fill="#F0E2CD" stroke="#8F5410" stroke-width="1.5" rx="5"/><text class="label warn" x="284" y="208" font-weight="700" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" fill="#8F5410">agents --json は状態だけ</text>
 <text class="note small" x="284" y="228" font-family="Noto Sans JP, Hiragino Kaku Gothic ProN, sans-serif" font-size="10" fill="#5B6B66">本文は会話の記録ファイルから</text>
@@ -687,15 +823,20 @@ details.more[open]{display:grid;gap:12px}
 </svg></div></div>
 <div class="sub"><h3>分かったこと</h3><ul>
 <li>Codex の app-server は、JSON-RPC で、始める ・ 続き ・ 止める ・ 状況の知らせをほぼそのまま持っています。最初の整理（第5版）の形に近いものです</li>
-<li>Claude Code の裏のセッションは、続きを指示するのに「止める → 再開」の2手が要ります。結果の本文は会話の記録ファイルから読みます</li>
+<li>Claude Code の裏のセッションは、続きを指示するのに「止める → 再開」の2手が要ります。結果の本文は会話の記録ファイルから読みます</li><li>Codex は常駐サーバーが動いていて、codex queue --resume の1手で続きを積めます。実行中に3つ積むと、届いた順に1つずつ別の回として走りました</li>
 <li>製品をまたぐ1つの契約と、R1（busy）などの決まりは、どちらにもありません</li>
 <li>ステップ4〜6のモデル（作業 ・ 回 ・ エージェントのセッション）は、どの機能を使っても成り立ちます。変わるのはアダプターが呼ぶものだけです</li>
 </ul></div>
-<div class="sub ask"><h3>決めてほしいこと：基盤を作るか</h3><ol>
+<div class="sub ask"><h3>決めたこと：B（薄く作る）。2026-11-15、利用者「Bで進めて」</h3><ol>
 <li><span class="badge">A</span><span>作りません。呼ぶ側の AI が、Skill で教わった製品の機能（claude --bg ・ codex app-server）を直接使います</span></li>
 <li><span class="badge">B</span><span>薄く作ります。ステップ4〜6のモデルのまま、アダプターが製品の機能（claude -p か --bg、codex app-server）を呼びます。どれを呼ぶかはステップ8で決めます。見解はこれです</span></li>
 </ol><p class="soft">B を勧める理由：製品をまたいで同じ JSON で扱うことが、W1「広く使えるもの」と W6「通信は JSON」の中心だからです。製品の機能を使うぶん、作る量は減ります。</p></div>
-<details><summary>未実測のもの</summary><ul><li>claude -w（worktree）は試していません。試すと利用者のリポジトリに worktree を作るからです</li><li>codex queue ・ codex --worktree ・ codex agents は、help を読んだだけです</li></ul></details>
+<details open><summary>worktree と一覧の実測（2026-11-15）</summary><div class="scroll"><table><tr><th>試したこと</th><th>結果</th></tr>
+<tr><td>claude -w &lt;name&gt; -p</td><td>.claude/worktrees/&lt;name&gt; に worktree と、ブランチ worktree-&lt;name&gt; を作ります。基点は手元の HEAD ではなく origin の既定ブランチでした。終わっても worktree は locked のまま残り、そこで -p --resume すると同じ会話が続きました</td></tr>
+<tr><td>codex exec --worktree</td><td>~/.codex/worktrees/&lt;4桁&gt;/ に、ブランチを持たない worktree を手元の HEAD から作ります</td></tr>
+<tr><td>codex exec resume（worktree の thread）</td><td>いまのフォルダで再開し、thread を作った worktree には戻りません。続けるときは、その worktree へ移ってから呼ぶ必要があります</td></tr>
+<tr><td>codex agents</td><td>対話の画面だけで、JSON の出力はありません。端末の無い実行では画面を取れませんでした</td></tr>
+</table></div><p class="soft">試した worktree とブランチは、確かめたあとに消しました。</p></details>
 </section>
 <section class="card step" id="alwayson"><div class="stephead"><h2>参考：常時稼働エージェントの作り方（記事 2026-11-13）</h2><span class="chip keep">参考</span></div>
 <p>記事（claude.com の「Building always-on agents」）と、それを日本語の資料にしたスライド（みのるん、2026-11-14）を読みました。製品ではなく作り方の型です。コマンド名や API 名は出てきません。</p>
