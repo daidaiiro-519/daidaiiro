@@ -1,0 +1,40 @@
+<svg viewBox="0 0 900 620" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="構想の全体図：目的を1回渡すと、基盤が回し、判定で次の指示を差し込む">
+<rect class="boundary" x="120" y="10" width="200" height="54"/><text class="title" x="220" y="34" text-anchor="middle">オーケストレーターの AI</text><text class="note small" x="220" y="52" text-anchor="middle">利用者の代理</text>
+<rect class="boundary" x="400" y="10" width="200" height="54"/><text class="title" x="500" y="34" text-anchor="middle">利用者</text><text class="note small" x="500" y="52" text-anchor="middle">認知負荷を低く</text>
+<path class="flow" d="M200,64 V108"/><text class="note small" x="192" y="90" text-anchor="end">目的を1回任せる</text>
+<path class="flow" d="M250,108 V66"/><path class="flow" d="M500,108 V66"/><text class="note small" x="510" y="90">3つの時だけ返す</text>
+<rect class="area focus" x="10" y="110" width="580" height="290"/>
+<text class="label focus" x="30" y="134" font-weight="700">エージェント基盤（薄く作る ・ これから）</text>
+<rect class="box" x="30" y="146" width="540" height="40"/><text class="label" x="44" y="166" font-weight="700">目的（作業の値）</text><text class="note small" x="44" y="180">目的の文 ・ 完了条件 ・ 確かめ方 ・ 回数の上限 ／ 間隔</text>
+<rect class="box" x="30" y="196" width="540" height="34"/><text class="label" x="44" y="218" font-weight="700">インボックス</text><text class="note small" x="150" y="218">続きの指示 ・ /loop の時刻。実行中なら積む</text>
+<rect class="box focus" x="30" y="244" width="160" height="44"/><text class="label" x="110" y="271" text-anchor="middle" font-weight="700">回を始める</text>
+<rect class="box focus" x="220" y="244" width="160" height="44"/><text class="label" x="300" y="271" text-anchor="middle" font-weight="700">エージェントが動く</text>
+<rect class="box focus" x="410" y="244" width="160" height="44"/><text class="label" x="490" y="271" text-anchor="middle" font-weight="700">確かめ方を呼ぶ</text>
+<path class="flow" d="M190,266 H218"/><path class="flow" d="M380,266 H408"/>
+<path class="flow" d="M490,288 V302 H110 V290"/>
+<text class="note small" x="300" y="320" text-anchor="middle">未達なら、直す依頼を次の指示にして次の回（上限まで）</text>
+<rect class="box warn" x="30" y="334" width="540" height="50"/><text class="label warn" x="44" y="354" font-weight="700">アウトボックス</text><text class="note small" x="44" y="372">達成 ・ 確認が要る ・ 続けられない ／ どの応答にも状態と next_actions</text>
+<path class="flow" d="M570,266 H608"/>
+<rect class="area focus" x="610" y="110" width="280" height="290"/>
+<text class="label focus" x="626" y="134" font-weight="700">確かめ方（支援アクター）</text>
+<rect class="box" x="626" y="148" width="248" height="52"/><text class="label" x="640" y="170" font-weight="700">コマンドの終了コード</text><text class="note small" x="640" y="188">npm test など（機械で判定）</text>
+<rect class="box focus" x="626" y="212" width="248" height="172"/><text class="label" x="640" y="234" font-weight="700">Semantic Agent Schema</text><text class="note small" x="640" y="252">作ってある</text>
+<text class="note small" x="640" y="276">validate：機械の検証 ＋ 判定の依頼</text>
+<text class="note small" x="640" y="298">checker の AI が判定</text>
+<text class="note small" x="640" y="320">judge：判定と理由を記録</text>
+<text class="note small" x="640" y="342">違反なら直す依頼を返す</text>
+<text class="note small" x="640" y="364">history ・ improve</text>
+<path class="flow" d="M300,400 V428"/><text class="note small" x="310" y="418">アダプター（製品の差を吸収）</text>
+<rect class="area" x="10" y="430" width="880" height="180"/>
+<text class="label" x="30" y="454" font-weight="700">コーディングエージェント（製品の機能を使う ・ 実測済み）</text>
+<rect class="box" x="30" y="468" width="410" height="128"/><text class="label" x="44" y="492" font-weight="700">Claude Code</text>
+<text class="note small" x="44" y="516">-p --resume（1手 ・ 終わるまで待つ）</text>
+<text class="note small" x="44" y="538">--bg ・ stop ・ agents --json（再開は2手）</text>
+<text class="note small" x="44" y="560">-w は origin の既定ブランチから worktree</text>
+<text class="note small" x="44" y="582">--session-id で ID を先に決める</text>
+<rect class="box" x="460" y="468" width="410" height="128"/><text class="label" x="474" y="492" font-weight="700">Codex</text>
+<text class="note small" x="474" y="516">app-server（JSON-RPC ・ すぐ返る ・ 知らせ）</text>
+<text class="note small" x="474" y="538">queue --resume（1手 ・ 積んで順に走る）</text>
+<text class="note small" x="474" y="560">--worktree は手元の HEAD から</text>
+<text class="note small" x="474" y="582">ID は1行目 thread.started で確定</text>
+</svg>

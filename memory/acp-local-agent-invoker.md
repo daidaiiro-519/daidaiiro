@@ -97,3 +97,4 @@ metadata:
 - 2026-11-15 Codex の常駐サーバー（0.169.0、すでに動いていた）と `codex queue --thread <id> --message … --resume` を実測：0.5秒で返り、常駐サーバーが同じ thread で回を走らせる。実行中に3つ積むと順に1つずつ別の回。`codex app-server proxy` は応答なし（未解明）。
 - 2026-11-15 worktree の実測：`claude -w` は origin の既定ブランチから .claude/worktrees/<name>（ブランチ worktree-<name>、終わっても locked で残る）。`codex exec --worktree` は手元の HEAD から ~/.codex/worktrees/<4桁>/（ブランチなし）。`codex exec resume` はいまのフォルダで再開し worktree に戻らない。`codex agents` は画面だけで JSON なし。試したものは消した。
 - 次：ステップ2〜6を見直しに合わせて直し（目的の値 ・ /goal ・ /loop ・ インボックス ・ アウトボックス ・ 終わり方）、ステップ6の承認をやり直す。積んだ指示を「まとめる」か「1つずつ」（Codex は1つずつ）もステップ4で決める。
+- 2026-11-15 構想のまとめを1枚のページの先頭（#concept）に置いた：目的を1回渡す → 基盤が回す → 確かめ方（コマンド ・ Semantic Agent Schema ＋ checker）→ 3つの時だけ返す。製品の機能はアダプターが使う。
