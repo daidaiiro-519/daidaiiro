@@ -60,8 +60,10 @@ metadata:
 - 抽象モデルの頁（第 5 版）にあるのは、目的 ・ 区切られた文脈 ・ 集約 ・ ポート ・ 値 ・ 入口だけ。主成功シナリオ ・ 拡張 ・ 状態遷移 ・ 業務ルール ・ 担保の振り分けは 0 件（語で数えた）。usecase-advisor も通していない。集約を先に決めていて、Skill のガードレール「集約は導出の結果」と逆。
 - 次：段1（目的）から回す。いまの 2 頁は参考の事実として扱い、答えにしない。H1 の結果（中断 ・ `already in use` ・ 予算の失敗）は段3の拡張の材料。
 - 置き場所：リポジトリ直下の `agent-platform/`（Semantic Agent Schema と同じ形。名前は仮）。ステップ0：`agent-platform/docs/essence/essence.json`（利用者の原文 W1〜W13）。段1の案：`agent-platform/docs/abstract-modeling/step1-purpose.json` と図 `figs/step1-scope.svg`。いずれも未コミット。
+- **モデリングの1枚のページ（2026-11-14 から。ステップごとにここを更新し、ページを分けない）**：https://claude.ai/artifact/3cWfgnoikVB8wczwUf6Weo 。元の HTML は `agent-platform/docs/abstract-modeling/modeling.html`。最初の整理（第5版の抽象 ・ 具体モデル）も「参考」の節として同じページに取り込んだ。ステップごとの古いページ3枚は 2026-11-14 に削除した（下の URL は開けない）。
 - 段1の承認のページ（2026-11-11 承認済み）：https://claude.ai/artifact/5Te9k21oYm3am7XqiN2GvN 。usecase-advisor と反証を通した。承認を求めた3点：主アクターは利用者1つ（AI ・ 画面 ・ CLI は代理）／ 指揮の判断は基盤の外（呼ぶ側）／ 要約の目的で段2へ。
 - 段2の承認のページ（2026-11-11 承認済み。利用者「イメージあいますね」）：https://claude.ai/artifact/R3BTiRVkGmtzsm41oYCT4h 。正本は `agent-platform/docs/abstract-modeling/step2-contexts.json`。中心の語は「作業」（ddd-advisor は「セッション」を推したが、W1 の「セッション」はエージェント側なので反証役の案を採った）。利用者が「ドメインモデルが想像できない」と言ったので、作業の集約の見通し（推測）と1つの作業の流れの図を足した。次は段3（ユースケースの探索）。
+- ステップ3（2026-11-14 承認済み。利用者「それでは次に進みますか」）：正本は `agent-platform/docs/abstract-modeling/step3-usecases.json`。次はステップ4（状態遷移と業務ルール）。ユーザー目的3つ ＋ サブ機能「指示を実行させる」。受け付けたらすぐ返す。中止は入れ、取り込み ・ 片付けは範囲外。
 
 （以下は 2026-11-10 の記録。上の現在地が新しい）
 
