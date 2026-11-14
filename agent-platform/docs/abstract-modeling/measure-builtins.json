@@ -53,13 +53,29 @@
    "fact": "codex app-server generate-json-schema で JSON Schema を出せる（39ファイル）"
   },
   {
-   "what": "codex queue ・ codex --worktree ・ codex agents",
-   "fact": "未実測（help だけ）"
+   "what": "常駐サーバー（app-server daemon）",
+   "fact": "すでに動いていた（codex app-server daemon version：status running、0.169.0、socket ~/.codex/app-server-control/app-server-control.sock）。起動 ・ 停止はしていない"
+  },
+  {
+   "what": "codex queue --thread <id> --message \"…\" --resume",
+   "fact": "0.5秒で返り「Queued message … for thread …」を出す。常駐サーバーが同じ thread で回を走らせ、約3秒で PONG4 と答えた（会話の記録ファイルで確認）"
+  },
+  {
+   "what": "実行中に3つ続けて queue",
+   "fact": "積まれ、届いた順に1つずつ別の回として走った（1〜40 → PONG5 → PONG6）。まとめて1回にはならない"
+  },
+  {
+   "what": "codex app-server proxy（常駐サーバーへの stdio）",
+   "fact": "initialize に応答が無かった。原因は未確認"
+  },
+  {
+   "what": "codex agents ・ codex --worktree",
+   "fact": "未実測（agents は対話の画面）"
   }
  ],
  "gap": {
   "claude_code": "続きを指示するには stop と --bg --resume の2手が要る。結果の本文は会話の記録ファイルから読む。信頼したフォルダでしか動かない",
-  "codex": "app-server が、始める ・ 続き（turn/start ・ turn/steer）・ 止める（turn/interrupt）・ 状況（通知 ・ thread/read）をほぼそのまま持つ",
+  "codex": "常駐サーバーと codex queue --resume で、続きを1手で積める（実測）。app-server の JSON-RPC で始める ・ 知らせ（実測）",
   "both": "製品をまたぐ1つの契約と、R1 などの決まりは、どちらにも無い"
  }
 }
