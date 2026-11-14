@@ -74,6 +74,8 @@ metadata:
 3. platform-advisor（権限 ・ 外部との接続。配線表で必須）と ddd-advisor に通してから、ASC の構成のページに反映する（入口に HTTP、出口に AI ツールの起動を足すか）。
 - 関連：[[agents-skills-creator-rebuild]] ・ [[agents-workspace-board]] ・ [[sas-light-sessions-opinion]]
 
+- ステップ5（2026-11-15 承認済み。利用者「OKです」）：正本は `agent-platform/docs/abstract-modeling/step5-guarantees.json`。R1〜R11 を宣言 ・ ドメインモデル ・ アダプターへ。AI ・ 人は0件。R5 を書き直す（ID は確定した時点で、回の途中でも記録）。ステップ6へは I1〜I4。残る確認：R11 の設定（fact-check）・ Claude 未ログインの --session-id ・ Codex の turn.failed。
+
 ## 2026-11-15 Codex の実測（codex-cli 0.166.0、ChatGPT でログイン）
 - `codex exec --json`：JSONL。1行目 `thread.started`（thread_id）→ `turn.started` → `item.completed`（agent_message の text）→ `turn.completed`（usage）。終了 0。
 - `codex exec resume --json <id> "…"`：同じ thread_id、前の会話を覚えている。

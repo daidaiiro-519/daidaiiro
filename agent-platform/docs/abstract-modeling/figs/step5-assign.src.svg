@@ -1,0 +1,27 @@
+<svg viewBox="0 0 900 430" width="100%" style="max-width:900px;min-width:740px" role="img" aria-label="ステップ5：業務ルールの担保の振り分け">
+<rect class="area" x="10" y="10" width="210" height="300"/><text class="label" x="115" y="34" text-anchor="middle" font-weight="700">宣言（JSON Schema）</text>
+<rect class="area focus" x="230" y="10" width="250" height="300"/><text class="label focus" x="355" y="34" text-anchor="middle" font-weight="700">ドメインモデル（作業）</text>
+<rect class="area" x="490" y="10" width="210" height="300"/><text class="label" x="595" y="34" text-anchor="middle" font-weight="700">アダプター（製品ごと）</text>
+<rect class="area" x="710" y="10" width="180" height="300"/><text class="label" x="800" y="34" text-anchor="middle" font-weight="700">AI ・ 人の判断</text>
+<rect class="box" x="24" y="50" width="182" height="44"/><text class="label" x="36" y="70" font-weight="700">R2 ワークツリー</text><text class="note small" x="36" y="86">保存で必須 ・ 続きに置かない</text>
+<rect class="box" x="24" y="102" width="182" height="44"/><text class="label" x="36" y="122" font-weight="700">R3 製品</text><text class="note small" x="36" y="138">始めるの入力だけに enum</text>
+<rect class="box" x="24" y="154" width="182" height="44"/><text class="label" x="36" y="174" font-weight="700">R8 結果は最後の回だけ</text><text class="note small" x="36" y="190">last_run は1つのオブジェクト</text>
+<rect class="box" x="24" y="206" width="182" height="44"/><text class="label" x="36" y="226" font-weight="700">R9 失敗の種類</text><text class="note small" x="36" y="242">種類と次にすることの対応</text>
+<rect class="box focus" x="244" y="50" width="222" height="44"/><text class="label" x="256" y="70" font-weight="700">R1 実行中は1つ（busy）</text><text class="note small" x="256" y="86">版の番号付きの1回の更新</text>
+<rect class="box focus" x="244" y="102" width="222" height="44"/><text class="label" x="256" y="122" font-weight="700">R4 ID は替えない</text><text class="note small" x="256" y="138">確定したときに照合</text>
+<rect class="box focus" x="244" y="154" width="222" height="44"/><text class="label" x="256" y="174" font-weight="700">R6 起動の仕方を返す</text><text class="note small" x="256" y="190">未開始なら新しく ・ 開始済みなら再開</text>
+<rect class="box focus" x="244" y="206" width="222" height="44"/><text class="label" x="256" y="226" font-weight="700">R7 ・ R9 ・ R10</text><text class="note small" x="256" y="242">回 #1 で作る ・ 待ちへ ・ 番号で照合</text>
+<rect class="box" x="504" y="50" width="182" height="44"/><text class="label" x="516" y="70" font-weight="700">R5 ID の確定</text><text class="note small" x="516" y="86">時点は製品ごとに違う</text>
+<rect class="box" x="504" y="102" width="182" height="44"/><text class="label" x="516" y="122" font-weight="700">R6 引数へ直す</text><text class="note small" x="516" y="138">製品の引数（再開の形）</text>
+<rect class="box warn" x="504" y="154" width="182" height="44"/><text class="label warn" x="516" y="174" font-weight="700">R11 課金の設定</text><text class="note small" x="516" y="190">見る設定は未確認</text>
+<text class="note small" x="800" y="80" text-anchor="middle">0件</text>
+<text class="note small" x="800" y="100" text-anchor="middle">指示の中身と結果のよさは</text>
+<text class="note small" x="800" y="118" text-anchor="middle">呼ぶ側の判断（範囲外）</text>
+<path class="flow" d="M355,310 V338"/>
+<rect class="area focus" x="230" y="340" width="660" height="80"/>
+<text class="label focus" x="250" y="364" font-weight="700">ステップ6へ残るもの（不変条件 invariant）</text>
+<text class="note small" x="250" y="386">I1 実行中の回は高々1つ ／ I2 確定した ID は替わらない</text>
+<text class="note small" x="250" y="406">I3 回の番号は増えるだけ ・ いまの回の終わりだけ記録 ／ I4 実行中の回 #1 を持って作る</text>
+<circle class="badge focus" cx="220" cy="10" r="12"/><text class="label" x="220" y="14" text-anchor="middle" font-weight="700">1</text>
+<circle class="badge focus" cx="890" cy="340" r="12"/><text class="label" x="890" y="344" text-anchor="middle" font-weight="700">3</text>
+</svg>
